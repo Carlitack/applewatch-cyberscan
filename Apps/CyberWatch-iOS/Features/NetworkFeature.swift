@@ -113,7 +113,7 @@ struct DiffRows: View {
             if !diff.appeared.isEmpty { Label("Apparus : " + diff.appeared.map(\.description).joined(separator: ", "), systemImage: "plus.circle").foregroundStyle(CW.green) }
             if !diff.silent.isEmpty { Label("Sans réponse : " + diff.silent.map(\.description).joined(separator: ", "), systemImage: "minus.circle").foregroundStyle(CW.secondary) }
             ForEach(diff.portChanges, id: \.ip) { c in
-                Label("\(c.ip)" + (c.opened.isEmpty ? "" : " · ouverts \(c.opened.map(String.init).joined(separator: ", "))")
+                Label(c.ip.description + (c.opened.isEmpty ? "" : " · ouverts \(c.opened.map(String.init).joined(separator: ", "))")
                     + (c.closed.isEmpty ? "" : " · fermés \(c.closed.map(String.init).joined(separator: ", "))"), systemImage: "arrow.left.arrow.right").foregroundStyle(CW.orange)
             }
         }.font(.caption).cyberRow()

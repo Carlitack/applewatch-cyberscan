@@ -11,6 +11,8 @@ import VulnerabilityMonitor
 
 public enum CyberDatabase {
     public static func container(inMemory: Bool = false) throws -> ModelContainer {
+        // Absent au tout premier lancement : CoreData s'en remet, mais après une longue série d'erreurs.
+        if !inMemory { try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true) }
         let schema = Schema(versionedSchema: SchemaV1.self)
         let configuration = ModelConfiguration("CyberWatch", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, migrationPlan: CyberWatchMigrationPlan.self, configurations: configuration)
@@ -179,7 +181,7 @@ public final class Repository {
         let last = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence, order: .reverse)], limit: 1).first
         s.auditSequence += 1
         let entry = CommandHistoryRecord(operation: o, sequence: s.auditSequence)
-        entry.hash = AuditChain.hash(previous: last?.hash ?? s.auditAnchor, content: entry.canonical)
+        entry.chainHash = AuditChain.hash(previous: last?.chainHash ?? s.auditAnchor, content: entry.canonical)
         context.insert(entry)
         try save()
     }
@@ -187,7 +189,7 @@ public final class Repository {
     /// Numéro de séquence de la première entrée altérée, ou nil si le journal est intact.
     public func firstTamperedSequence() throws -> Int? {
         let entries = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)])
-        let i = AuditChain.firstBrokenIndex(entries.map { .init(content: $0.canonical, hash: $0.hash) }, anchor: try settings().auditAnchor)
+        let i = AuditChain.firstBrokenIndex(entries.map { .init(content: $0.canonical, hash: $0.chainHash) }, anchor: try settings().auditAnchor)
         return i.map { entries[$0].sequence }
     }
 
@@ -204,7 +206,7 @@ public final class Repository {
         try fetch(#Predicate<SecurityAlertRecord> { $0.isAcknowledged && $0.date < limit }).forEach(context.delete)
         // Purge un préfixe continu du journal, puis ancre la chaîne sur la dernière entrée retirée.
         let old = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)]).prefix { $0.finishedAt < limit }
-        if let last = old.last { s.auditAnchor = last.hash }
+        if let last = old.last { s.auditAnchor = last.chainHash }
         old.forEach(context.delete)
         try save()
     }
@@ -213,7 +215,7 @@ public final class Repository {
     public func exportHistory() throws -> Data {
         struct Row: Encodable { let sequence: Int, date: Date, module: String, action: String, scope: String?, status: String, result: String?, hash: String }
         return try JSONEncoder.export.encode(try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)]).map {
-            Row(sequence: $0.sequence, date: $0.date, module: $0.module, action: $0.action, scope: $0.scope, status: $0.status, result: $0.result, hash: $0.hash)
+            Row(sequence: $0.sequence, date: $0.date, module: $0.module, action: $0.action, scope: $0.scope, status: $0.status, result: $0.result, hash: $0.chainHash)
         })
     }
 }

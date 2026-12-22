@@ -272,10 +272,11 @@ public enum SchemaV1: VersionedSchema {
         public var scope: String?
         public var status: String
         public var result: String?
-        public var hash: String
+        /// Ne pas nommer « hash » : collision avec NSObject.hash à la lecture par CoreData.
+        public var chainHash: String
         public init(operation o: CyberOperation, sequence: Int) {
             uuid = o.id; self.sequence = sequence; date = o.createdAt; finishedAt = o.updatedAt; module = o.module.rawValue
-            action = o.action; scope = o.scope; status = o.status.rawValue; result = o.result; hash = ""
+            action = o.action; scope = o.scope; status = o.status.rawValue; result = o.result; chainHash = ""
         }
         /// Forme canonique signée par la chaîne. L'encodage JSON évite toute ambiguïté de séparateur.
         public var canonical: String {
