@@ -42,6 +42,7 @@ public struct OpenPort: Hashable, Codable, Sendable, Identifiable {
     public var id: UInt16 { port }
     public let port: UInt16
     public let latencyMS: Double
+    public init(port: UInt16, latencyMS: Double) { self.port = port; self.latencyMS = latencyMS }
     /// Service habituel pour ce port : hypothèse, pas une identification.
     public var usualService: String? { WellKnownPorts.names[port] }
 }

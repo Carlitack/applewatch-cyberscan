@@ -1,0 +1,39 @@
+# Sécurité
+
+## Principes
+
+- **Refus par défaut** : aucune analyse réseau ni connexion SSH hors de la liste blanche (`ScopePolicy`), vérifiée dans le moteur et non dans l'interface. Une autorisation exige une justification et peut expirer.
+- **Non intrusif** : connexions TCP standard et écoute BLE passive. Ni exploitation, ni force brute, ni furtivité.
+- **OSINT** : seules des sources publiques sont interrogées. Le certificat est lu par une connexion HTTPS ordinaire au site ; cette lecture ne requiert pas d'entrée dans la liste blanche.
+
+## Mesures
+
+| Risque | Mesure |
+|---|---|
+| Vol de secrets | Clés SSH, clé NVD et clé des preuves dans le trousseau, `AfterFirstUnlockThisDeviceOnly`, sans iCloud. Jamais dans SwiftData, ni envoyées à la montre |
+| Interception SSH | Empreinte à approuver au premier contact ; tout changement bloque la connexion et lève une alerte critique |
+| Injection shell | Catalogue fermé de commandes ; seul paramètre, un nom de service validé par expression régulière |
+| Action destructrice | Confirmation vérifiée dans le moteur, plus Face ID sur iPhone. Désactivée par défaut depuis la montre |
+| Commande Watch rejouée ou tardive | UUID mémorisé sur disque, durée de vie de 120 s |
+| Interception HTTPS | ATS et validation système, TLS 1.2 minimum, redirections HTTP refusées |
+| Preuves altérées | AES-256-GCM lié au nom du fichier, plus SHA-256 du contenu |
+| Journal falsifié | Chaîne SHA-256 vérifiable depuis l'app |
+| Abus de débit | 96 connexions simultanées au plus ; quotas NVD respectés ; arrêt d'urgence |
+
+Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n'est superposé.
+
+## Limites assumées
+
+- `AfterFirstUnlock` est nécessaire pour que la montre interroge un serveur alors que l'iPhone est verrouillé. En contrepartie, ces clés sont lisibles par l'app verrouillée.
+- La chaîne du journal détecte une modification partielle, pas une réécriture complète par quelqu'un qui contrôle l'appareil.
+- Les domaines recherchés sont visibles du résolveur DNS choisi et des registres ; les produits déclarés sont visibles du NVD.
+- La découverte Bonjour ouvre une brève connexion vers chaque service annoncé sur le réseau local pour en connaître l'adresse ; les réponses hors périmètre sont ensuite ignorées.
+- Le verrouillage de l'app protège l'affichage, il ne chiffre pas la base au-delà de la protection des fichiers d'iOS.
+
+## Compte de serveur conseillé
+
+Utilisez un compte dédié non privilégié. Si vous activez les actions sensibles, limitez sudo :
+
+```
+cyberwatch ALL=(root) NOPASSWD: /usr/bin/systemctl restart -- nginx, /usr/bin/systemctl reboot
+```

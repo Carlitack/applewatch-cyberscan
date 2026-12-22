@@ -49,16 +49,17 @@ final class SSHIntegrationTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
     }
     func testHealthProbe() async throws {
-        let s = try setup()
         #if !os(Linux)
         throw XCTSkip("La sonde lit /proc : serveur Linux requis")
-        #endif
+        #else
+        let s = try setup()
         let o = try await SSHClient().run(ServerHealth.probeCommand, on: endpoint(s, s.fingerprint), key: s.key)
         let h = try ServerHealth(parsing: o.standardOutput)
         XCTAssertNotNil(h.cpuPercent)
         XCTAssertNotNil(h.memoryPercent)
         XCTAssertNotNil(h.uptimeSeconds)
         XCTAssertFalse(h.disks.isEmpty)
+        #endif
     }
     func testConnectionRefused() async throws {
         do { _ = try await SSHClient().run("true", on: SSHEndpoint(host: "127.0.0.1", port: 1, user: "x", trustedFingerprint: nil), key: SSHKeyPair()); XCTFail() }

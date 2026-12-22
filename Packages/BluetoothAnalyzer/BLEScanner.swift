@@ -26,7 +26,10 @@ public final class BLEScanner: NSObject, CBCentralManagerDelegate, @unchecked Se
                 // La création du gestionnaire déclenche la demande d'autorisation système.
                 self.central = CBCentralManager(delegate: self, queue: self.queue, options: [CBCentralManagerOptionShowPowerAlertKey: true])
             }
-            c.onTermination = { [weak self] _ in self?.queue.async { self?.stop() } }
+            c.onTermination = { [weak self] _ in
+                guard let self else { return }
+                queue.async { self.stop() }
+            }
         }
     }
 

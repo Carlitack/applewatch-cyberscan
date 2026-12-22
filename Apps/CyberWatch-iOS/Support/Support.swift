@@ -65,7 +65,7 @@ enum PDFExport {
             }
         }
     }
-    private final class A4Renderer: UIPrintPageRenderer {
+    private nonisolated final class A4Renderer: UIPrintPageRenderer {
         static let paper = CGRect(x: 0, y: 0, width: 595, height: 842)
         override var paperRect: CGRect { Self.paper }
         override var printableRect: CGRect { Self.paper.insetBy(dx: 48, dy: 56) }

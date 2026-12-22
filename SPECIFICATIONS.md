@@ -1,0 +1,61 @@
+# Spécifications
+
+## Modules
+
+| Module | Fonctionnement | Limites |
+|---|---|---|
+| Réseau | Connexions TCP complètes sur un réseau autorisé (/22 maximum), annonces Bonjour, DNS inverse, historique, comparaison, export JSON/CSV | Un hôte totalement silencieux est invisible. Pas de MAC. Constructeur seulement si l'appareil l'annonce |
+| Wi-Fi | SSID, BSSID, sécurité, IP, passerelle, DNS, latence TCP, connectivité, changements | SSID soumis à localisation et entitlement. Pas de réseaux voisins, ni mode moniteur, ni injection |
+| Bluetooth | Écoute BLE passive, RSSI lissé, services, constructeur annoncé, historique | Premier plan uniquement. Pas d'adresse Bluetooth, ni de direction, ni de distance |
+| OSINT | A, AAAA, MX, NS, TXT, CNAME, SOA, PTR, RDAP domaine et IP, chaîne TLS, favoris, export JSON/PDF | Certains registres nationaux n'offrent pas RDAP. Contacts personnels volontairement ignorés |
+| Vulnérabilités | NVD 2.0, CISA KEV, FIRST EPSS, rapprochement avec les logiciels déclarés | Une correspondance n'est jamais présentée comme une preuve |
+| Serveurs | SSH par clé Ed25519, empreinte approuvée, CPU, RAM, disques, services, commandes prédéfinies | Linux avec `/proc`. Ni mot de passe, ni RSA, ni phrase secrète, ni terminal libre |
+| Pentest | Projets, périmètre, checklist OWASP WSTG, constats, CVSS 3.1, preuves chiffrées, rapport PDF/Markdown | Aucun test lancé automatiquement |
+| Centre | Score, alertes, journal, notifications | Voir ci-dessous |
+
+## Niveaux de preuve
+
+- **Observé** : réponse TCP, enregistrement DNS, champ de certificat.
+- **Déclaré** : modèle Bonjour, constructeur BLE. L'appareil peut mentir.
+- **Supposé** : service déduit d'un numéro de port.
+
+## Score de sécurité
+
+`score = 100 × points obtenus ÷ poids des indicateurs mesurés`. Bon = poids entier, partiel = moitié, à corriger = 0. Un indicateur non mesuré est exclu. Sous 30 % de couverture, aucun score n'est affiché.
+
+| Indicateur | Poids | Bon | Partiel | À corriger |
+|---|---|---|---|---|
+| Verrouillage de l'app | 10 | activé | – | désactivé |
+| Chiffrement du Wi-Fi | 15 | WPA et suivants | – | ouvert ou WEP |
+| Appareils reconnus (analyse < 7 j) | 15 | tous | 1 ou 2 inconnus | 3 et plus |
+| Services en clair : ports 21, 23, 5900 (< 7 j) | 15 | aucun | – | au moins un |
+| Vulnérabilités à vérifier (< 7 j) | 25 | aucune critique | critique (≥ 9) | exploitée (KEV) |
+| Santé des serveurs | 10 | sans anomalie | certains | tous |
+| Constats de pentest élevés ou critiques | 10 | aucun ouvert | – | au moins un |
+
+## Seuils serveur
+
+Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥ 95 % moyen ; service systemd en échec élevé.
+
+## Rapprochement CVE
+
+| Verdict | Signification |
+|---|---|
+| Version dans la plage publiée | NVD liste la version. À vérifier : correctif éventuellement rétroporté |
+| Plage concernée sous conditions | NVD exige aussi un autre composant |
+| Version hors plage | Non retenue |
+| Non déterminable | Version non comparable ou plage non précisée. Non retenue dans la liste à vérifier |
+
+Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
+
+## Impossible sous iOS / watchOS
+
+| Demande | Raison | Alternative retenue |
+|---|---|---|
+| Adresses MAC du réseau | Masquées depuis iOS 7 | Nom DNS et annonces Bonjour |
+| Scan Wi-Fi des réseaux voisins, mode moniteur, injection | Aucune API publique | Informations du réseau connecté |
+| Scan SYN, UDP brut, ARP | Pas de paquets bruts | Connexion TCP complète |
+| Analyses permanentes en arrière-plan | Suspension par le système | Actualisation opportuniste (CVE, serveurs), à l'heure choisie par iOS |
+| Radar BLE en arrière-plan sans filtre | Interdit par CoreBluetooth | Premier plan, iPhone ou montre |
+| Alertes en temps réel garanties | Exigerait un serveur de push | Alerte dès qu'une analyse la détecte |
+| Énumérer tous les services Bonjour | Entitlement multicast sur demande à Apple | Liste déclarée dans Info.plist |
