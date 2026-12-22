@@ -42,9 +42,9 @@ struct SettingsForm: View {
                         Text(s.target).font(.caption.monospaced())
                         Text(s.justification + (s.expiresAt.map { " · jusqu'au \($0.formatted(date: .numeric, time: .omitted))" } ?? "")).font(.caption).foregroundStyle(CW.secondary)
                     }.cyberRow()
-                }.onDelete { set in app.services.attempt { set.map { scopes[$0] }.forEach(app.services.repository.context.delete); try app.services.repository.save() } }
+                }.onDelete { set in app.services.attempt { try set.map { scopes[$0] }.forEach(app.services.repository.delete) } }
                 Button("Autoriser une cible", systemImage: "plus") { addingScope = true }.cyberRow()
-            } header: { Text("Cibles autorisées") } footer: { Text("Aucune opération active n'est possible en dehors de cette liste.") }
+            } header: { Text("Cibles autorisées") } footer: { Text("Aucune opération active n'est possible en dehors de cette liste. Supprimer une cible efface ses appareils et analyses.") }
 
             Section("Notifications") {
                 Toggle("Activer", isOn: Binding(get: { settings.notificationsEnabled }, set: { on in

@@ -42,6 +42,14 @@ public final class Repository {
     }
     public func policy() throws -> ScopePolicy { ScopePolicy(scopes: try fetch(nil as Predicate<ScopeRecord>?).compactMap(\.value)) }
 
+    /// Retire l'autorisation et les réseaux, appareils et analyses qui en dépendent.
+    public func delete(_ scope: ScopeRecord) throws {
+        let prefix = scope.uuid.uuidString
+        try fetch(nil as Predicate<NetworkRecord>?).filter { $0.key.hasPrefix(prefix) }.forEach(context.delete)
+        context.delete(scope)
+        try save()
+    }
+
     // MARK: Réseau
 
     public struct ScanOutcome {

@@ -6,6 +6,16 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var services = app.services
+        Group {
+            // Remplace l'interface au lieu de la recouvrir : une feuille ouverte resterait visible au-dessus d'un calque.
+            if app.isLocked { LockView() } else { tabs }
+        }
+        .alert("CYBER WATCH", isPresented: Binding(get: { services.message != nil }, set: { if !$0 { services.message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(services.message ?? "") }
+    }
+
+    private var tabs: some View {
         TabView {
             Tab("Centre", systemImage: "shield.lefthalf.filled") { NavigationStack { DashboardView() } }
             Tab("Réseau", systemImage: "network") { NavigationStack { NetworkView() } }
@@ -13,16 +23,13 @@ struct RootView: View {
             Tab("Outils", systemImage: "wrench.and.screwdriver") { NavigationStack { ToolsView() } }
             Tab("Réglages", systemImage: "gearshape") { NavigationStack { SettingsView() } }
         }
-        // Masque aussi le contenu dans le sélecteur d'apps.
-        .overlay { if app.isLocked { LockView() } }
-        .alert("CYBER WATCH", isPresented: Binding(get: { services.message != nil }, set: { if !$0 { services.message = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(services.message ?? "") }
     }
 }
 
 struct LockView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @State private var prompted = false
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.shield").font(.system(size: 64)).foregroundStyle(CW.green)
@@ -30,7 +37,11 @@ struct LockView: View {
             Button("Déverrouiller") { Task { await app.unlock() } }.buttonStyle(.borderedProminent).foregroundStyle(.black)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(CW.background)
-        .task { await app.unlock() }
+        // Une seule demande automatique par retour au premier plan : la feuille Face ID rend elle-même l'app inactive.
+        .onChange(of: phase, initial: true) { _, p in
+            if p == .background { prompted = false }
+            if p == .active, !prompted { prompted = true; Task { await app.unlock() } }
+        }
     }
 }
 

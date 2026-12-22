@@ -32,6 +32,15 @@ final class DatabaseTests: XCTestCase {
         XCTAssertTrue(try r.fetch(nil as Predicate<ScanResultRecord>?).isEmpty, "suppression en cascade")
         XCTAssertTrue(try r.fetch(nil as Predicate<DeviceRecord>?).isEmpty)
     }
+    func testDeletingScopeRemovesItsData() throws {
+        let r = try repo(), scope = try AuthorizedScope(label: "labo", target: .network(net), justification: "propriétaire")
+        let record = ScopeRecord(scope)
+        r.context.insert(record)
+        _ = try r.store(report(["10.0.0.1"]), scope: scope)
+        try r.delete(record)
+        XCTAssertTrue(try r.policy().scopes.isEmpty)
+        XCTAssertTrue(try r.fetch(nil as Predicate<DeviceRecord>?).isEmpty)
+    }
     func testAlertsAreDeduplicatedUntilAcknowledged() throws {
         let r = try repo()
         func event() -> SecurityEvent { .init(module: .network, severity: .high, title: "t", detail: "d", key: "k") }
