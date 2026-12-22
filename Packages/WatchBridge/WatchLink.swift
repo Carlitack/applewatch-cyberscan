@@ -15,6 +15,7 @@ public final class WatchLink {
 
     @ObservationIgnored public var onMessage: (@MainActor (WatchMessage) async -> WatchMessage?)?
     @ObservationIgnored public var onStateChange: (@MainActor () -> Void)?
+    @ObservationIgnored private var hasHeardFromCounterpart = false
     @ObservationIgnored private var proxy: SessionProxy?
 
     public init() {}
@@ -50,7 +51,7 @@ public final class WatchLink {
     public func publish(_ snapshot: DashboardSnapshot) {
         guard WCSession.default.activationState == .activated else { return }
         #if os(iOS)
-        guard WCSession.default.isWatchAppInstalled else { return }
+        guard isCounterpartInstalled || WCSession.default.isWatchAppInstalled else { return }
         #endif
         do {
             let m = WatchMessage(module: .securityCenter, payload: .snapshot(snapshot.trimmed()))
@@ -59,12 +60,14 @@ public final class WatchLink {
         } catch { lastError = error.localizedDescription }
     }
 
+    fileprivate func forgetCounterpart() { hasHeardFromCounterpart = false; refreshState() }
+
     fileprivate func refreshState(error: String? = nil) {
         let s = WCSession.default
         isActivated = s.activationState == .activated
         isReachable = isActivated && s.isReachable
         #if os(iOS)
-        isCounterpartInstalled = isActivated && s.isWatchAppInstalled
+        isCounterpartInstalled = isActivated && (s.isWatchAppInstalled || s.isReachable || hasHeardFromCounterpart)
         #else
         isCounterpartInstalled = isActivated && s.isCompanionAppInstalled
         #endif
@@ -73,6 +76,8 @@ public final class WatchLink {
     }
 
     fileprivate func receive(_ data: Data) async -> Data {
+        // Un message reçu prouve la présence de l'autre app, même si le système tarde à la déclarer installée.
+        if !hasHeardFromCounterpart { hasHeardFromCounterpart = true; refreshState() }
         do {
             let reply = await onMessage?(try WatchMessage(decoding: data))
             return try reply?.encoded() ?? Data()
@@ -108,7 +113,10 @@ private final class SessionProxy: NSObject, WCSessionDelegate, @unchecked Sendab
     #if os(iOS)
     func sessionDidBecomeInactive(_ s: WCSession) { update() }
     /// Changement de montre : réactiver pour la nouvelle.
-    func sessionDidDeactivate(_ s: WCSession) { s.activate() }
+    func sessionDidDeactivate(_ s: WCSession) {
+        Task { @MainActor [weak link] in link?.forgetCounterpart() }
+        s.activate()
+    }
     func sessionWatchStateDidChange(_ s: WCSession) { update() }
     #else
     func sessionCompanionAppInstalledDidChange(_ s: WCSession) { update() }
