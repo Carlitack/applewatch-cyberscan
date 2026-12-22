@@ -1,0 +1,174 @@
+import CyberCore
+import Database
+import NetworkScanner
+import PentestManager
+import SecurityEngine
+import SSHManager
+import SwiftData
+import UIKit
+import VulnerabilityMonitor
+import WatchBridge
+
+/// Exécute les commandes de la montre et lui renvoie des états confirmés par le moteur.
+@Observable
+final class WatchCoordinator {
+    let link = WatchLink()
+    private let services: AppServices
+    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel
+    @ObservationIgnored private var ledger: CommandLedger
+    @ObservationIgnored private var fromWatch: Set<UUID> = []
+    @ObservationIgnored private var lastPosture: Posture?
+    private static let ledgerKey = "watch.ledger"
+
+    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel) {
+        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers
+        ledger = UserDefaults.standard.data(forKey: Self.ledgerKey).flatMap { try? JSONDecoder().decode(CommandLedger.self, from: $0) } ?? CommandLedger()
+    }
+
+    func start() {
+        link.onMessage = { [weak self] in await self?.handle($0) }
+        link.onStateChange = { [weak self] in self?.republish() }
+        link.activate()
+    }
+
+    private func handle(_ message: WatchMessage) async -> WatchMessage? {
+        let decision = ledger.receive(message)
+        // Persisté avant exécution : en cas d'arrêt brutal, la commande ne sera pas rejouée.
+        UserDefaults.standard.set(try? JSONEncoder().encode(ledger), forKey: Self.ledgerKey)
+        switch decision {
+        case .reject(let reason):
+            return reply(message, .failed, reason)
+        case .duplicate:
+            if let o = services.operations.operation(message.id) { return WatchMessage(module: o.module, payload: .operation(o)) }
+            return reply(message, .pending, nil)
+        case .execute(.refresh):
+            guard let s = snapshot() else { return reply(message, .failed, "Données indisponibles") }
+            return WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed()))
+        case .execute(.stopAll):
+            return reply(message, .completed, "\(services.operations.stopAll()) opération(s) interrompue(s)")
+        case .execute(.cancel(let id)):
+            services.operations.cancel(id)
+            return reply(message, .completed, "Annulation demandée")
+        case .execute(.acknowledgeAlert(let id)):
+            let done = services.attempt { () -> Bool in
+                guard let a = try services.repository.fetch(#Predicate<SecurityAlertRecord> { $0.uuid == id }, limit: 1).first else { return false }
+                a.isAcknowledged = true
+                try services.repository.save()
+                return true
+            }
+            return reply(message, done == true ? .completed : .failed, done == true ? "Alerte acquittée" : "Alerte introuvable")
+        case .execute(let action):
+            fromWatch.insert(message.id)
+            // La montre a pu réveiller l'app : demander à iOS le temps de terminer (environ 30 s).
+            let background = BackgroundTime(name: action.title)
+            Task {
+                await perform(action, id: message.id)
+                background.end()
+            }
+            // Seulement « en attente » : les états suivants viendront du moteur.
+            return reply(message, .pending, nil)
+        }
+    }
+
+    private func perform(_ action: WatchAction, id: UUID) async {
+        switch action {
+        case .scanNetwork(let scope): await network.scan(scopeID: scope, profile: .discovery, id: id)
+        case .lookup(let domain): await osint.lookup(domain, id: id)
+        case .refreshVulnerabilities: await vulnerabilities.refreshDeclared(id: id)
+        case .checkServer(let server): await servers.check(server, id: id)
+        case .runCommand(let server, let command, let confirmed): await servers.run(command, service: nil, on: server, confirmed: confirmed, origin: .watch, id: id)
+        case .refresh, .stopAll, .cancel, .acknowledgeAlert: break // traités de façon synchrone ci-dessus
+        }
+    }
+
+    private func reply(_ m: WatchMessage, _ status: OperationStatus, _ result: String?) -> WatchMessage {
+        var action = "Commande"
+        if case .action(let a) = m.payload { action = a.title }
+        var o = CyberOperation(id: m.id, createdAt: m.date, module: m.module, action: action, scope: "Apple Watch")
+        if status == .completed { try? o.transition(to: .running) }
+        if status != .pending {
+            try? o.transition(to: status, result: result)
+            services.attempt { try services.repository.log(o) }
+        }
+        return WatchMessage(module: m.module, payload: .operation(o))
+    }
+
+    func operationChanged(_ o: CyberOperation) {
+        guard fromWatch.contains(o.id) else { return }
+        var o = o
+        if o.status.isFinal {
+            fromWatch.remove(o.id)
+            o.output = servers.output[o.id].map { String($0.suffix(1500)) }
+        }
+        let m = WatchMessage(module: o.module, payload: .operation(o))
+        Task {
+            do { _ = try await link.send(m) }
+            // Un résultat final est livré plus tard si la montre est injoignable ; un état intermédiaire serait périmé.
+            catch { if o.status.isFinal { link.queue(m) } }
+        }
+    }
+
+    func alertRaised(_ a: SecurityAlertRecord) {
+        link.queue(WatchMessage(module: a.moduleID, payload: .alert(a.watchAlert)))
+    }
+
+    func publish(_ posture: Posture) { lastPosture = posture; republish() }
+    private func republish() { if let s = snapshot() { link.publish(s) } }
+
+    private func snapshot() -> DashboardSnapshot? {
+        do {
+            let r = services.repository, n = DashboardSnapshot.listLimit
+            var s = DashboardSnapshot()
+            s.date = Date()
+            s.score = lastPosture?.score
+            s.coverage = lastPosture?.coveragePercent ?? 0
+            s.deviceCount = try r.count(#Predicate<DeviceRecord> { $0.respondedLastScan })
+            s.alertCount = try r.count(#Predicate<SecurityAlertRecord> { !$0.isAcknowledged })
+            s.vulnerabilityCount = try r.count(#Predicate<VulnerabilityEntry> { !$0.isDismissed && ($0.verdict != nil || $0.isFavorite) })
+            s.lastAnalysis = try r.fetch(nil as Predicate<ScanSessionRecord>?, sort: [SortDescriptor(\.finishedAt, order: .reverse)], limit: 1).first?.finishedAt
+            s.scopes = try r.policy().scopes.compactMap { x in
+                guard case .network(let net) = x.target, !x.isExpired(at: Date()) else { return nil }
+                return .init(id: x.id, label: x.label, network: net.description)
+            }
+            s.devices = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan }, sort: [SortDescriptor(\.lastSeen, order: .reverse)], limit: n).map {
+                .init(id: $0.key, title: $0.displayName, detail: $0.ip, severity: $0.isAcknowledged ? nil : .medium)
+            }
+            s.vulnerabilities = try r.fetch(#Predicate<VulnerabilityEntry> { !$0.isDismissed && ($0.verdict != nil || $0.isFavorite) },
+                                            sort: [SortDescriptor(\.published, order: .reverse)], limit: n).map {
+                .init(id: $0.cveID, title: $0.cveID, detail: $0.matchedSoftware.map { "\($0) · à vérifier" } ?? $0.summary, severity: $0.score.map(Severity.init(cvssScore:)))
+            }
+            s.projects = try r.fetch(#Predicate<PentestProjectRecord> { !$0.isArchived }, sort: [SortDescriptor(\.updatedAt, order: .reverse)], limit: n).map { p in
+                let open = p.findings.filter { $0.status == FindingStatus.open.rawValue }
+                return .init(id: p.uuid.uuidString, title: p.name, detail: "\(open.count) constat(s) ouvert(s)", severity: open.compactMap { Severity(rawValue: $0.severity) }.max())
+            }
+            s.lookups = try r.fetch(nil as Predicate<DomainRecord>?, sort: [SortDescriptor(\.updatedAt, order: .reverse)], limit: n).map {
+                .init(id: $0.name, title: $0.name, detail: $0.decodedReport?.watchSummary ?? "")
+            }
+            s.alerts = try r.fetch(#Predicate<SecurityAlertRecord> { !$0.isAcknowledged }, sort: [SortDescriptor(\.date, order: .reverse)], limit: n).map(\.watchAlert)
+            s.servers = try r.fetch(nil as Predicate<ServerRecord>?, sort: [SortDescriptor(\.name)], limit: n).map { x in
+                let m = x.metrics.max { $0.date < $1.date }
+                return .init(id: x.uuid, name: x.name, checkedAt: x.lastCheckedAt, cpu: m?.cpu, memory: m?.memory, disk: m?.disk, issue: x.lastIssue)
+            }
+            let sensitive = try r.settings().allowSensitiveFromWatch
+            s.commands = ServerCommand.catalog.filter { !$0.takesService && ($0.risk == .readOnly || sensitive) }.map {
+                .init(id: $0.id, title: $0.title, symbol: $0.symbol, sensitive: $0.risk == .sensitive)
+            }
+            return s
+        } catch { services.message = error.localizedDescription; return nil }
+    }
+}
+
+/// Assertion d'arrière-plan, libérée exactement une fois.
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init(name: String) { id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
+extension SecurityAlertRecord {
+    var watchAlert: WatchAlert { WatchAlert(id: uuid, date: date, module: moduleID, severity: level, title: title, detail: detail) }
+}

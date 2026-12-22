@@ -1,0 +1,91 @@
+import CyberCore
+@testable import NetworkScanner
+import WiFiAnalyzer
+import XCTest
+
+final class FakeProber: PortProbing, @unchecked Sendable {
+    let table: [String: ProbeOutcome]
+    private let lock = NSLock()
+    private var _calls: [String] = [], current = 0, _peak = 0
+    var calls: [String] { lock.withLock { _calls } }
+    var peak: Int { lock.withLock { _peak } }
+    init(_ t: [String: ProbeOutcome]) { table = t }
+    func probe(host: String, port: UInt16, timeout: Duration) async -> ProbeOutcome {
+        lock.withLock { _calls.append("\(host):\(port)"); current += 1; _peak = max(_peak, current) }
+        await Task.yield()
+        lock.withLock { current -= 1 }
+        return table["\(host):\(port)"] ?? .noResponse
+    }
+}
+struct FakeNames: NameResolving {
+    func reverseName(of ip: IPv4) async -> String? { ip.description == "10.0.0.1" ? "routeur.local" : nil }
+}
+struct FakeBrowser: ServiceBrowsing {
+    let services: [AnnouncedService]
+    func browse(for d: Duration) async throws -> [AnnouncedService] { services }
+}
+
+final class NetworkTests: XCTestCase {
+    let net = IPv4Network("10.0.0.0/28")!
+    func policy() throws -> ScopePolicy { ScopePolicy(scopes: [try AuthorizedScope(label: "labo", target: .network(net), justification: "propriétaire")]) }
+
+    func testScanMergesSourcesAndStaysInScope() async throws {
+        let p = FakeProber(["10.0.0.1:80": .open(latencyMS: 2), "10.0.0.1:443": .refused(latencyMS: 1), "10.0.0.3:80": .refused(latencyMS: 5)])
+        let b = FakeBrowser(services: [
+            .init(name: "Salon", type: "_googlecast._tcp", ip: IPv4("10.0.0.9"), txt: ["md": "Chromecast"]),
+            .init(name: "Ailleurs", type: "_http._tcp", ip: IPv4("10.9.9.9")),
+        ])
+        var o = ScanEngine.Options()
+        o.maxConcurrent = 5
+        let r = try await ScanEngine(prober: p, resolver: FakeNames(), browser: b, options: o).scan(net, ports: [80, 443, 80], policy: try policy())
+        XCTAssertEqual(r.hosts.map(\.ip.description), ["10.0.0.1", "10.0.0.3", "10.0.0.9"])
+        XCTAssertEqual(r.hosts[0].hostname, "routeur.local")
+        XCTAssertEqual(r.hosts[0].openPorts.map(\.port), [80])
+        XCTAssertEqual(r.hosts[0].latencyMS, 1)
+        XCTAssertTrue(r.hosts[1].openPorts.isEmpty, "un port fermé révèle l'hôte sans être déclaré ouvert")
+        XCTAssertEqual(r.hosts[2].declaredModel, "Chromecast")
+        XCTAssertEqual(p.calls.count, 28)
+        XCTAssertEqual(Set(p.calls).count, 28)
+        XCTAssertLessThanOrEqual(p.peak, 5)
+        let decoded = try JSONDecoder().decode(ScanReport.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(decoded.hosts, r.hosts)
+        XCTAssertTrue(r.csv().contains("10.0.0.1,routeur.local,80"))
+    }
+    func testPermissionDeniedIsReported() async throws {
+        let e = ScanEngine(prober: FakeProber(["10.0.0.1:80": .permissionDenied]), resolver: FakeNames(), browser: nil)
+        do { _ = try await e.scan(net, ports: [80], policy: try policy()); XCTFail() }
+        catch CyberError.permissionDenied {}
+    }
+    func testDiff() {
+        func report(_ ports: [UInt16], _ h: [HostObservation]) -> ScanReport { .init(network: net, startedAt: .now, finishedAt: .now, ports: ports, hosts: h) }
+        func host(_ ip: String, _ p: [UInt16]) -> HostObservation { .init(ip: IPv4(ip)!, openPorts: p.map { .init(port: $0, latencyMS: 1) }, lastSeen: .now) }
+        let d = ScanDiff(from: report([22, 80], [host("10.0.0.1", [22]), host("10.0.0.2", [])]),
+                         to: report([22, 80, 443], [host("10.0.0.1", [80, 443]), host("10.0.0.5", [])]))
+        XCTAssertEqual(d.appeared, [IPv4("10.0.0.5")!])
+        XCTAssertEqual(d.silent, [IPv4("10.0.0.2")!])
+        XCTAssertEqual(d.portChanges.first?.opened, [80], "443 n'était pas testé auparavant : pas un changement")
+        XCTAssertEqual(d.portChanges.first?.closed, [22])
+    }
+    func testLatencyStats() {
+        XCTAssertNil(LatencyStats(samples: [nil, nil]))
+        let s = LatencyStats(samples: [10, nil, 20, 12])!
+        XCTAssertEqual(s.averageMS, 14)
+        XCTAssertEqual(s.jitterMS, 9)
+        XCTAssertEqual(s.lossPercent, 25)
+    }
+    func testLatencyMeterFallsBackToAnsweringPort() async throws {
+        let p = FakeProber(["10.0.0.1:80": .refused(latencyMS: 3)])
+        let s = try await LatencyMeter(prober: p).measure(host: "10.0.0.1", count: 3, interval: .zero)
+        XCTAssertEqual(s?.received, 3)
+        let none = try await LatencyMeter(prober: p).measure(host: "10.0.0.2", count: 3, interval: .zero)
+        XCTAssertNil(none)
+    }
+    func testConnectionChanges() {
+        let a = ConnectionSnapshot(date: .now, interface: .wifi, ssid: "Maison", gateway: "10.0.0.1", dnsServers: ["1.1.1.1", "8.8.8.8"])
+        var b = a
+        b.dnsServers.reverse()
+        XCTAssertTrue(b.changes(since: a).isEmpty)
+        b.ssid = "Café"
+        XCTAssertEqual(b.changes(since: a), ["SSID : Maison → Café"])
+    }
+}

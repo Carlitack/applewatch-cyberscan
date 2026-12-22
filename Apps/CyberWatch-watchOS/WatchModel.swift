@@ -1,0 +1,120 @@
+import BluetoothAnalyzer
+import CyberCore
+import Foundation
+import WatchBridge
+import WatchKit
+import WidgetKit
+
+@Observable
+final class WatchModel {
+    let link = WatchLink()
+    private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
+    private(set) var pending = PendingCommands()
+    var message: String?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+
+    var hasData: Bool { snapshot.date != .distantPast }
+    var latest: PendingCommands.Entry? { pending.entries.first }
+    func entry(_ id: UUID?) -> PendingCommands.Entry? { pending.entries.first { $0.id == id } }
+
+    func start() {
+        guard ticker == nil else { return }
+        link.onMessage = { [weak self] in self?.receive($0); return nil }
+        link.onStateChange = { [weak self] in self?.connectionChanged() }
+        link.activate()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                self?.pending.expire()
+            }
+        }
+    }
+
+    private func connectionChanged() {
+        guard link.isReachable else { return }
+        // Même identifiant : l'iPhone reconnaît un renvoi et ne l'exécute pas deux fois.
+        for m in pending.resendable() { Task { await transmit(m) } }
+        refresh()
+    }
+
+    func refresh() {
+        guard link.isReachable else { return }
+        Task {
+            do { if let r = try await link.send(.command(.refresh)) { receive(r) } }
+            catch { message = error.localizedDescription }
+        }
+    }
+
+    /// Reste « en attente » jusqu'à confirmation de l'iPhone. Renvoie l'identifiant de suivi.
+    @discardableResult
+    func perform(_ action: WatchAction) -> UUID {
+        let m = WatchMessage.command(action)
+        pending.add(m)
+        WKInterfaceDevice.current().play(.click)
+        Task { await transmit(m) }
+        return m.id
+    }
+
+    private func transmit(_ m: WatchMessage) async {
+        // Échec d'envoi : la commande est conservée et renvoyée à la reconnexion pendant deux minutes.
+        if let r = try? await link.send(m) { receive(r) }
+    }
+
+    private func receive(_ m: WatchMessage) {
+        switch m.payload {
+        case .operation(let o):
+            let before = entry(o.id)?.operation.status
+            pending.apply(o)
+            if let now = entry(o.id)?.operation.status, now != before, now.isFinal {
+                WKInterfaceDevice.current().play(now == .completed ? .success : .failure)
+                refresh()
+            }
+        case .snapshot(let s):
+            // L'applicationContext peut arriver après une réponse plus récente.
+            guard s.date >= snapshot.date else { return }
+            snapshot = s
+            ComplicationStore.save(s)
+            WidgetCenter.shared.reloadAllTimelines()
+        case .alert(let a):
+            guard !snapshot.alerts.contains(where: { $0.id == a.id }) else { return }
+            snapshot.alerts.insert(a, at: 0)
+            snapshot.alertCount += 1
+            ComplicationStore.save(snapshot)
+            if a.severity >= .high { WKInterfaceDevice.current().play(.notification) }
+        case .failure(let reason): message = reason
+        case .action: break
+        }
+    }
+
+    func acknowledge(_ a: WatchAlert) { perform(.acknowledgeAlert(id: a.id)) }
+}
+
+/// Radar exécuté par la montre elle-même, sans l'iPhone, tant que l'app est à l'écran.
+@Observable
+final class RadarModel {
+    private(set) var devices: [TrackedPeripheral] = []
+    private(set) var isScanning = false
+    private(set) var problem: String?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func start() {
+        guard !isScanning else { return }
+        isScanning = true
+        problem = nil
+        task = Task {
+            var tracker = BLETracker(historyLimit: 20), last = ContinuousClock.now
+            loop: for await e in BLEScanner().events() {
+                switch e {
+                case .ready: break
+                case .unavailable(let r): problem = r; break loop
+                case .advertisement(let ad):
+                    tracker.ingest(ad)
+                    if ContinuousClock.now - last > .seconds(1) { devices = tracker.filtered(); last = .now }
+                }
+            }
+            devices = tracker.filtered()
+            isScanning = false
+        }
+    }
+    func stop() { task?.cancel() }
+}

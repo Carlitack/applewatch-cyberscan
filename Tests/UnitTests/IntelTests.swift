@@ -1,0 +1,129 @@
+import CyberCore
+@testable import OSINT
+@testable import VulnerabilityMonitor
+import XCTest
+
+struct StubHTTP: HTTPClient {
+    let respond: @Sendable (URL) throws -> String
+    func get(_ r: HTTPRequest) async throws -> Data { Data(try respond(r.url).utf8) }
+}
+
+final class OSINTTests: XCTestCase {
+    func testDNSParsing() throws {
+        let a = try DNSClient.parse(Data(#"{"Status":0,"AD":true,"Answer":[{"name":"x.fr.","type":15,"TTL":60,"data":"10 mail.x.fr."},{"name":"x.fr","type":16,"TTL":5,"data":"\"v=spf1 \" \"-all\""},{"name":"x.fr","type":46,"TTL":5,"data":"rrsig"}]}"#.utf8))
+        XCTAssertEqual(a.records.map(\.value), ["10 mail.x.fr", "v=spf1 -all"])
+        XCTAssertTrue(a.authenticated)
+        XCTAssertFalse(try DNSClient.parse(Data(#"{"Status":3}"#.utf8)).exists)
+        XCTAssertThrowsError(try DNSClient.parse(Data(#"{"Status":2}"#.utf8)))
+        XCTAssertThrowsError(try DNSClient.parse(Data("<html>".utf8)))
+    }
+    func testRDAPIgnoresIndividuals() throws {
+        let j = #"{"objectClassName":"domain","ldhName":"X.FR","events":[{"eventAction":"registration","eventDate":"2001-02-03T04:05:06Z"},{"eventAction":"expiration","eventDate":"2030-01-01T00:00:00.123Z"}],"nameservers":[{"ldhName":"NS1.X.FR"}],"secureDNS":{"delegationSigned":false},"entities":[{"roles":["registrar"],"vcardArray":["vcard",[["kind",{},"text","individual"],["fn",{},"text","Jean Dupont"]]]},{"roles":["registrar"],"vcardArray":["vcard",[["fn",{},"text","Gandi"]]]}]}"#
+        let d = try RDAPClient.parseDomain(Data(j.utf8))
+        XCTAssertEqual(d.registrar, "Gandi")
+        XCTAssertEqual(d.nameservers, ["ns1.x.fr"])
+        XCTAssertNotNil(d.registeredAt)
+        XCTAssertNotNil(d.expiresAt)
+        XCTAssertEqual(d.dnssecSigned, false)
+    }
+    func testInvestigationReportsFailuresAndClimbsToRegisteredDomain() async throws {
+        let http = StubHTTP { url in
+            if url.host == "rdap.org" {
+                if url.path == "/domain/x.fr" { return #"{"ldhName":"x.fr"}"# }
+                throw url.path.hasPrefix("/ip") ? CyberError.http(status: 500, host: "rdap.org") : CyberError.notFound("rdap.org")
+            }
+            if url.query!.hasSuffix("type=MX") { throw CyberError.timeout("dns") }
+            return url.query!.hasSuffix("type=A") ? #"{"Status":0,"Answer":[{"name":"www.x.fr","type":1,"TTL":1,"data":"9.9.9.9"}]}"# : #"{"Status":0}"#
+        }
+        let r = try await OSINTInvestigator(http: http, tls: nil).investigate("www.x.fr")
+        XCTAssertEqual(r.registration?.name, "x.fr")
+        XCTAssertEqual(Set(r.failures.keys), ["DNS MX", "RDAP 9.9.9.9"])
+        XCTAssertEqual(try JSONDecoder().decode(OSINTReport.self, from: JSONEncoder().encode(r)), r)
+    }
+    func testPrivateAddressRejected() async {
+        do { _ = try await OSINTInvestigator(http: StubHTTP { _ in "" }, tls: nil).investigate("192.168.1.1"); XCTFail() } catch {}
+    }
+    /// Certificat généré par OpenSSL pour ce test (CN=test.exemple.fr, O=Exemple, C=FR).
+    func testCertificateParsing() throws {
+        let c = try CertificateInfo(der: Data(base64Encoded: Fixtures.certificate)!)
+        XCTAssertEqual(c.subject, "CN=test.exemple.fr, O=Exemple, C=FR")
+        XCTAssertEqual(c.issuer, c.subject)
+        XCTAssertEqual(c.alternativeNames, ["test.exemple.fr", "*.exemple.fr", "10.0.0.1"])
+        XCTAssertEqual(c.sha256, Fixtures.certificateSHA256)
+        XCTAssertEqual(c.notAfter.timeIntervalSince(c.notBefore), 365 * 86400)
+        XCTAssertEqual(c.notBefore.ISO8601Format(), Fixtures.certificateNotBefore)
+    }
+    func testCertificateGarbageNeverCrashes() {
+        let der = Array(Data(base64Encoded: Fixtures.certificate)!)
+        for i in stride(from: 0, to: der.count, by: 3) {
+            _ = try? CertificateInfo(der: Data(der.prefix(i)))
+            var m = der
+            m[i] ^= 0xFF
+            _ = try? CertificateInfo(der: Data(m))
+        }
+    }
+}
+
+final class VulnerabilityTests: XCTestCase {
+    func testVersionComparison() {
+        func cmp(_ a: String, _ b: String) -> ComparisonResult? { VersionComparator.compare(a, b) }
+        XCTAssertEqual(cmp("1.2.10", "1.2.9"), .orderedDescending)
+        XCTAssertEqual(cmp("1.2", "1.2.0"), .orderedSame)
+        XCTAssertEqual(cmp("9.6p1", "9.6"), .orderedDescending)
+        XCTAssertEqual(cmp("1.0.2a", "1.0.2"), .orderedDescending)
+        XCTAssertEqual(cmp("1.0.2k", "1.0.2zg"), .orderedAscending)
+        XCTAssertEqual(cmp("2.0-beta9", "2.0"), .orderedAscending)
+        XCTAssertEqual(cmp("2.0-rc1", "2.0-rc2"), .orderedAscending)
+        XCTAssertEqual(cmp("v3.1", "3.1"), .orderedSame)
+        XCTAssertNil(cmp("latest", "1.0"))
+        XCTAssertNil(cmp("", "1.0"))
+        XCTAssertNil(cmp("99999999999999999999999", "1"))
+    }
+    func record(_ m: [CPEMatch], conditional: Bool = false) -> VulnerabilityRecord {
+        .init(id: "CVE-2024-0001", summary: "", references: [], configurations: [.init(matches: m, conditional: conditional)])
+    }
+    func testMatchingVerdicts() throws {
+        let c = "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"
+        func verdict(_ v: String, _ m: [CPEMatch], conditional: Bool = false) throws -> MatchVerdict {
+            MatchingEngine.evaluate(try DeclaredSoftware(vendor: "OpenBSD", product: "openssh", version: v), against: record(m, conditional: conditional))
+        }
+        let range = [CPEMatch(criteria: c, startIncluding: "8.5", endExcluding: "9.8")]
+        XCTAssertEqual(try verdict("9.6p1", range), .versionListed)
+        XCTAssertEqual(try verdict("9.8", range), .notListed)
+        XCTAssertEqual(try verdict("8.4", range), .notListed)
+        XCTAssertEqual(try verdict("9.6", range, conditional: true), .conditional)
+        XCTAssertEqual(try verdict("", range), .undetermined)
+        XCTAssertEqual(try verdict("9.6", [CPEMatch(criteria: "cpe:2.3:a:autre:openssh:9.6:*:*:*:*:*:*:*")]), .undetermined)
+        XCTAssertEqual(try verdict("9.6", [CPEMatch(vulnerable: false, criteria: c)]), .undetermined)
+        XCTAssertEqual(try verdict("8.5p1", [CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:8.5:p1:*:*:*:*:*:*")]), .versionListed)
+    }
+    func testCPEEscapes() {
+        let c = CPEName(#"cpe:2.3:a:acme:foo\:bar\!:1.0:*:*:*:*:*:*:*"#)
+        XCTAssertEqual(c?.product, "foo:bar!")
+        XCTAssertNil(CPEName("cpe:/a:old:format"))
+    }
+    func testNVDParsing() throws {
+        let j = #"{"totalResults":1,"vulnerabilities":[{"cve":{"id":"CVE-2021-44228","published":"2021-12-10T10:15:09.143","vulnStatus":"Analyzed","cisaExploitAdd":"2021-12-10","descriptions":[{"lang":"es","value":"hola"},{"lang":"en","value":"Log4j"}],"metrics":{"cvssMetricV31":[{"type":"Secondary","cvssData":{"version":"3.1","baseScore":9.0,"vectorString":"b"}},{"type":"Primary","cvssData":{"version":"3.1","baseScore":10.0,"vectorString":"a"}}]},"references":[{"url":"https://a"},{"url":"https://a"}],"configurations":[{"operator":"AND","nodes":[{"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*","versionEndExcluding":"2.15.0"}]}]}]}}]}"#
+        let r = try NVDClient.parse(Data(j.utf8)).records[0]
+        XCTAssertEqual(r.summary, "Log4j")
+        XCTAssertEqual(r.cvss?.score, 10)
+        XCTAssertEqual(r.severity, .critical)
+        XCTAssertNotNil(r.published)
+        XCTAssertEqual(r.references, ["https://a"])
+        XCTAssertTrue(r.configurations[0].conditional)
+    }
+    func testEnrichmentFailureDoesNotHideNVD() async throws {
+        let http = StubHTTP { url in
+            guard url.host == "services.nvd.nist.gov" else { throw CyberError.http(status: 503, host: url.host!) }
+            return #"{"totalResults":1,"vulnerabilities":[{"cve":{"id":"CVE-2024-6387","descriptions":[]}}]}"#
+        }
+        let r = try await VulnerabilityService(http: http).search("cve-2024-6387")
+        XCTAssertEqual(r.map(\.id), ["CVE-2024-6387"])
+        XCTAssertNil(r[0].epss)
+    }
+    func testIdentifierValidation() {
+        XCTAssertEqual(NVDClient.normalizeID(" cve-2024-12345 "), "CVE-2024-12345")
+        XCTAssertNil(NVDClient.normalizeID("CVE-24-1"))
+        XCTAssertThrowsError(try DeclaredSoftware(vendor: "a:*", product: "b", version: "1"))
+    }
+}

@@ -1,0 +1,291 @@
+import CyberCore
+import CyberDesign
+import Database
+import NetworkScanner
+import SecurityEngine
+import SwiftData
+import SwiftUI
+
+@Observable
+final class NetworkModel {
+    private let services: AppServices
+    private let engine: ScanEngine
+    private(set) var lastDiff: ScanDiff?
+
+    init(_ s: AppServices) {
+        services = s
+        let types = Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String] ?? []
+        engine = ScanEngine(prober: TCPProbe(), resolver: SystemNameResolver(), browser: BonjourBrowser(types: types))
+    }
+
+    @discardableResult
+    func scan(scopeID: UUID, profile: PortProfile, id: UUID = UUID()) async -> CyberOperation {
+        let scope = (try? services.repository.policy())?.scopes.first { $0.id == scopeID }
+        return await services.operations.run(id: id, module: .network, action: "Analyse réseau (\(profile.title.lowercased()))", scope: scope?.target.description) { [self] progress in
+            guard let scope, case .network(let network) = scope.target else { throw CyberError.notFound("périmètre réseau") }
+            let report = try await engine.scan(network, ports: profile.ports, policy: services.repository.policy()) { await progress($0) }
+            let outcome = try services.repository.store(report, scope: scope)
+            lastDiff = outcome.diff
+            for d in outcome.newDevices {
+                services.raise(SecurityEvent(module: .network, severity: .medium, title: "Nouvel appareil", detail: "\(d.displayName) (\(d.ip)) sur \(scope.label)", key: "device|\(d.key)"))
+            }
+            services.onDataChange?()
+            return "\(report.hosts.count) appareil(s) ont répondu, \(outcome.newDevices.count) nouveau(x)"
+        }
+    }
+
+    /// Test de ports ciblé sur un appareil du périmètre.
+    func testPorts(of device: DeviceRecord) async {
+        guard let ip = IPv4(device.ip), let target = IPv4Network(address: ip, prefix: 32) else { return }
+        await services.operations.run(module: .network, action: "Test de ports", scope: device.ip) { [self] progress in
+            let report = try await engine.scan(target, ports: PortProfile.extended.ports, policy: services.repository.policy()) { await progress($0) }
+            guard let h = report.hosts.first else { return "Aucune réponse de \(device.ip)" }
+            try services.repository.update(device, with: h)
+            return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
+        }
+    }
+}
+
+struct NetworkView: View {
+    @Environment(AppModel.self) private var app
+    @Query(sort: \ScopeRecord.createdAt) private var scopes: [ScopeRecord]
+    @Query(sort: \DeviceRecord.sortKey) private var devices: [DeviceRecord]
+    @State private var selection: UUID?
+    @State private var profile = PortProfile.common
+    @State private var addingScope = false
+    @State private var search = ""
+
+    private var networks: [AuthorizedScope] {
+        scopes.compactMap(\.value).filter { if case .network = $0.target { !$0.isExpired(at: Date()) } else { false } }
+    }
+    private var selected: AuthorizedScope? { networks.first { $0.id == selection } ?? networks.first }
+    private var visible: [DeviceRecord] {
+        guard let id = selected?.id.uuidString else { return [] }
+        return devices.filter { d in
+            d.key.hasPrefix(id) && (search.isEmpty || [d.ip, d.displayName, d.declaredModel ?? ""].contains { $0.localizedCaseInsensitiveContains(search) })
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if networks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Aucun réseau autorisé").font(.headline)
+                        Text("Déclarez d'abord un réseau que vous possédez ou êtes autorisé à analyser.").font(.caption).foregroundStyle(CW.secondary)
+                        Button("Autoriser un réseau", systemImage: "plus") { addingScope = true }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    }.cyberRow()
+                } else {
+                    Picker("Réseau", selection: Binding(get: { selected?.id }, set: { selection = $0 })) {
+                        ForEach(networks) { Text("\($0.label) · \($0.target.description)").tag(UUID?.some($0.id)) }
+                    }.cyberRow()
+                    Picker("Ports", selection: $profile) { ForEach(PortProfile.allCases) { Text("\($0.title) (\($0.ports.count))").tag($0) } }.cyberRow()
+                    if app.services.operations.isRunning(.network) { RunningRow(module: .network) }
+                    else {
+                        Button("Lancer l'analyse", systemImage: "play.fill") {
+                            if let s = selected { Task { await app.network.scan(scopeID: s.id, profile: profile) } }
+                        }.fontWeight(.semibold).cyberRow()
+                    }
+                }
+            } footer: { if !networks.isEmpty { Text("Connexions TCP standard et annonces Bonjour. Un appareil totalement silencieux reste invisible.") } }
+
+            if let d = app.network.lastDiff, !d.isEmpty { Section("Depuis l'analyse précédente") { DiffRows(diff: d) } }
+
+            Section("Appareils (\(visible.count { $0.respondedLastScan }) présents)") {
+                ForEach(visible) { d in NavigationLink { DeviceView(device: d) } label: { DeviceRow(device: d) }.cyberRow() }
+                if visible.isEmpty && !networks.isEmpty { Text("Lancez une analyse pour découvrir les appareils.").foregroundStyle(CW.secondary).cyberRow() }
+            }
+        }
+        .searchable(text: $search, prompt: "IP, nom, modèle")
+        .navigationTitle("Réseau").cyberScreen()
+        .toolbar {
+            NavigationLink { ScanHistoryView() } label: { Label("Historique", systemImage: "clock.arrow.circlepath") }
+            Button("Autoriser un réseau", systemImage: "plus") { addingScope = true }
+        }
+        .sheet(isPresented: $addingScope) { ScopeEditor(suggestion: LocalInterface.wifi()?.network.description) }
+    }
+}
+
+struct DiffRows: View {
+    let diff: ScanDiff
+    var body: some View {
+        Group {
+            if !diff.appeared.isEmpty { Label("Apparus : " + diff.appeared.map(\.description).joined(separator: ", "), systemImage: "plus.circle").foregroundStyle(CW.green) }
+            if !diff.silent.isEmpty { Label("Sans réponse : " + diff.silent.map(\.description).joined(separator: ", "), systemImage: "minus.circle").foregroundStyle(CW.secondary) }
+            ForEach(diff.portChanges, id: \.ip) { c in
+                Label("\(c.ip)" + (c.opened.isEmpty ? "" : " · ouverts \(c.opened.map(String.init).joined(separator: ", "))")
+                    + (c.closed.isEmpty ? "" : " · fermés \(c.closed.map(String.init).joined(separator: ", "))"), systemImage: "arrow.left.arrow.right").foregroundStyle(CW.orange)
+            }
+        }.font(.caption).cyberRow()
+    }
+}
+
+struct DeviceRow: View {
+    let device: DeviceRecord
+    var body: some View {
+        HStack {
+            Image(systemName: device.respondedLastScan ? "circle.fill" : "circle").font(.caption2)
+                .foregroundStyle(device.respondedLastScan ? CW.green : CW.secondary)
+                .accessibilityLabel(device.respondedLastScan ? "Présent" : "Sans réponse")
+            VStack(alignment: .leading) {
+                Text(device.displayName).font(.subheadline.bold()).lineLimit(1)
+                Text(device.ip).font(.caption.monospaced()).foregroundStyle(CW.secondary)
+            }
+            Spacer()
+            if !device.isAcknowledged { Text("À identifier").font(.caption2).foregroundStyle(CW.orange) }
+        }
+    }
+}
+
+struct DeviceView: View {
+    @Environment(AppModel.self) private var app
+    @Bindable var device: DeviceRecord
+    var body: some View {
+        let o = device.decodedObservation
+        List {
+            Section("Identité") {
+                TextField("Nom personnalisé", text: Binding(get: { device.customName ?? "" }, set: { device.customName = $0.isEmpty ? nil : $0 })).cyberRow()
+                LabeledContent("Adresse IP", value: device.ip).cyberRow()
+                LabeledContent("Nom DNS", value: device.hostname ?? "Non publié").cyberRow()
+                if let m = device.declaredModel { LabeledContent("Modèle (déclaré)", value: m).cyberRow() }
+                if let v = device.declaredVendor { LabeledContent("Constructeur (déclaré)", value: v).cyberRow() }
+                LabeledContent("Adresse MAC", value: "Inaccessible sur iOS").cyberRow()
+                Toggle("Appareil reconnu", isOn: $device.isAcknowledged).cyberRow()
+            }
+            Section("Présence") {
+                LabeledContent("État", value: device.respondedLastScan ? "A répondu" : "Sans réponse").cyberRow()
+                LabeledContent("Vu la première fois", value: device.firstSeen.formatted(date: .abbreviated, time: .shortened)).cyberRow()
+                LabeledContent("Vu la dernière fois", value: device.lastSeen.formatted(date: .abbreviated, time: .shortened)).cyberRow()
+                if let l = o?.latencyMS { LabeledContent("Latence TCP", value: String(format: "%.1f ms", l)).cyberRow() }
+            }
+            Section {
+                ForEach(o?.openPorts ?? []) { p in
+                    HStack {
+                        Text("\(p.port)").font(.body.monospaced()).foregroundStyle(CleartextPorts.all.contains(p.port) ? CW.orange : CW.green)
+                        Spacer()
+                        Text(p.usualService.map { "\($0) (supposé)" } ?? "Service inconnu").font(.caption).foregroundStyle(CW.secondary)
+                    }.cyberRow()
+                }
+                if o?.openPorts.isEmpty != false { Text("Aucun port ouvert parmi ceux testés").foregroundStyle(CW.secondary).cyberRow() }
+                if app.services.operations.isRunning(.network) { RunningRow(module: .network) }
+                else { Button("Tester \(PortProfile.extended.ports.count) ports", systemImage: "bolt.horizontal") { Task { await app.network.testPorts(of: device) } }.cyberRow() }
+            } header: { Text("Ports TCP ouverts") } footer: { Text("Le service est déduit du numéro de port, pas identifié avec certitude.") }
+            if let s = o?.services, !s.isEmpty {
+                Section("Annonces Bonjour") {
+                    ForEach(s, id: \.self) { a in VStack(alignment: .leading) { Text(a.name); Text(a.type).font(.caption.monospaced()).foregroundStyle(CW.secondary) }.cyberRow() }
+                }
+            }
+        }
+        .navigationTitle(device.displayName).cyberScreen()
+        .onDisappear { app.services.attempt { try app.services.repository.save() } }
+    }
+}
+
+struct ScanHistoryView: View {
+    @Environment(AppModel.self) private var app
+    @Query(sort: \ScanSessionRecord.startedAt, order: .reverse) private var sessions: [ScanSessionRecord]
+    var body: some View {
+        List {
+            ForEach(sessions) { s in
+                NavigationLink { ScanSessionView(session: s) } label: {
+                    VStack(alignment: .leading) {
+                        Text(s.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline.bold())
+                        Text("\(s.network?.label ?? "Réseau supprimé") · \(s.hostCount) appareils · \(s.portCount) ports").font(.caption).foregroundStyle(CW.secondary)
+                    }
+                }.cyberRow()
+            }
+            .onDelete { set in app.services.attempt { set.map { sessions[$0] }.forEach(app.services.repository.context.delete); try app.services.repository.save() } }
+        }
+        .overlay { if sessions.isEmpty { ContentUnavailableView("Aucune analyse", systemImage: "network.slash") } }
+        .navigationTitle("Analyses").cyberScreen()
+    }
+}
+
+struct ScanSessionView: View {
+    @Environment(AppModel.self) private var app
+    let session: ScanSessionRecord
+    @State private var reference: ScanSessionRecord?
+    @State private var export: ExportFile?
+    private var others: [ScanSessionRecord] { (session.network?.sessions ?? []).filter { $0.uuid != session.uuid }.sorted { $0.startedAt > $1.startedAt } }
+
+    var body: some View {
+        let report = try? app.services.repository.decodeReport(session)
+        List {
+            Section("Comparer avec") {
+                Picker("Analyse de référence", selection: $reference) {
+                    Text("Aucune").tag(ScanSessionRecord?.none)
+                    ForEach(others) { Text($0.startedAt.formatted(date: .numeric, time: .shortened)).tag(ScanSessionRecord?.some($0)) }
+                }.cyberRow()
+                if let r = reference, let old = try? app.services.repository.decodeReport(r), let report {
+                    let d = r.startedAt < session.startedAt ? ScanDiff(from: old, to: report) : ScanDiff(from: report, to: old)
+                    if d.isEmpty { Text("Aucune différence").foregroundStyle(CW.secondary).cyberRow() } else { DiffRows(diff: d) }
+                }
+            }
+            Section("Appareils") {
+                ForEach(report?.hosts ?? []) { h in
+                    VStack(alignment: .leading) {
+                        Text(h.displayName).font(.subheadline.bold())
+                        Text("\(h.ip) · \(h.openPorts.isEmpty ? "aucun port ouvert" : h.openPorts.map { "\($0.port)" }.joined(separator: ", "))").font(.caption.monospaced()).foregroundStyle(CW.secondary)
+                    }.cyberRow()
+                }
+            }
+        }
+        .navigationTitle(session.startedAt.formatted(date: .numeric, time: .shortened)).cyberScreen()
+        .toolbar {
+            if let report {
+                Menu("Exporter", systemImage: "square.and.arrow.up") {
+                    Button("JSON") { export = app.services.attempt { try ExportFile(name: "scan.json", data: report.json()) } }
+                    Button("CSV") { export = app.services.attempt { try ExportFile(name: "scan.csv", data: Data(report.csv().utf8)) } }
+                }
+            }
+        }
+        .sheet(item: $export) { ShareSheet(file: $0) }
+    }
+}
+
+/// Déclaration d'une cible autorisée.
+struct ScopeEditor: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    var suggestion: String?
+    @State private var target = ""
+    @State private var label = ""
+    @State private var justification = ""
+    @State private var expires = false
+    @State private var expiry = Date().addingTimeInterval(30 * 86400)
+    @State private var attested = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("192.168.1.0/24, serveur.fr, *.exemple.fr", text: $target).textInputAutocapitalization(.never).autocorrectionDisabled().font(.body.monospaced())
+                    if let s = suggestion, target != s { Button("Utiliser le réseau Wi-Fi actuel (\(s))") { target = s } }
+                    TextField("Nom (ex. Maison)", text: $label)
+                } header: { Text("Cible") }
+                Section("Autorisation") {
+                    TextField("Base de l'autorisation (propriétaire, contrat n°…)", text: $justification, axis: .vertical)
+                    Toggle("Date de fin", isOn: $expires)
+                    if expires { DatePicker("Expire le", selection: $expiry, in: Date()..., displayedComponents: .date) }
+                    Toggle("Je possède cette cible ou dispose d'une autorisation explicite pour la tester", isOn: $attested)
+                }
+                if let error { Text(error).foregroundStyle(CW.red) }
+            }
+            .navigationTitle("Cible autorisée").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Autoriser", action: save).disabled(!attested || target.isEmpty) }
+            }
+        }
+    }
+    private func save() {
+        do {
+            let s = try AuthorizedScope(label: label, target: .init(parsing: target), justification: justification, expiresAt: expires ? expiry : nil)
+            app.services.repository.context.insert(ScopeRecord(s))
+            try app.services.repository.save()
+            app.services.onDataChange?()
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+}
