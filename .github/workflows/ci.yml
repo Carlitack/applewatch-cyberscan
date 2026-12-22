@@ -1,0 +1,13 @@
+name: CI
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - run: xcodebuild -version; swift --version; xcrun simctl list devices available | grep -E '^--|17 Pro Max|Ultra'
