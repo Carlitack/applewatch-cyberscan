@@ -31,7 +31,7 @@ final class WatchCoordinator {
         link.activate()
     }
 
-    private func handle(_ message: WatchMessage) async -> WatchMessage? {
+    func handle(_ message: WatchMessage) async -> WatchMessage? {
         let decision = ledger.receive(message)
         // Persisté avant exécution : en cas d'arrêt brutal, la commande ne sera pas rejouée.
         UserDefaults.standard.set(try? JSONEncoder().encode(ledger), forKey: Self.ledgerKey)

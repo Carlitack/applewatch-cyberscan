@@ -91,7 +91,7 @@ struct NetworkView: View {
 
             if let d = app.network.lastDiff, !d.isEmpty { Section("Depuis l'analyse précédente") { DiffRows(diff: d) } }
 
-            Section("Appareils (\(visible.count { $0.respondedLastScan }) présents)") {
+            Section("Appareils (\(visible.count { $0.respondedLastScan }) en ligne)") {
                 ForEach(visible) { d in NavigationLink { DeviceView(device: d) } label: { DeviceRow(device: d) }.cyberRow() }
                 if visible.isEmpty && !networks.isEmpty { Text("Lancez une analyse pour découvrir les appareils.").foregroundStyle(CW.secondary).cyberRow() }
             }
@@ -225,7 +225,7 @@ struct ScanSessionView: View {
                 ForEach(report?.hosts ?? []) { h in
                     VStack(alignment: .leading) {
                         Text(h.displayName).font(.subheadline.bold())
-                        Text("\(h.ip) · \(h.openPorts.isEmpty ? "aucun port ouvert" : h.openPorts.map { "\($0.port)" }.joined(separator: ", "))").font(.caption.monospaced()).foregroundStyle(CW.secondary)
+                        Text("\(h.ip.description) · \(h.openPorts.isEmpty ? "aucun port ouvert" : h.openPorts.map { "\($0.port)" }.joined(separator: ", "))").font(.caption.monospaced()).foregroundStyle(CW.secondary)
                     }.cyberRow()
                 }
             }

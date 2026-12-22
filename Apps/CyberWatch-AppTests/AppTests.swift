@@ -3,6 +3,7 @@ import CyberCore
 @testable import CyberWatch
 import Database
 import PDFKit
+import WatchBridge
 import XCTest
 
 /// Tests hébergés par l'app : trousseau réel, composition, parcours transverses.
@@ -44,6 +45,22 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(refused.result?.contains("désactivées") == true, refused.result ?? "")
         let unconfirmed = await a.servers.run("reboot", service: nil, on: s.uuid, confirmed: false, origin: .watch)
         XCTAssertTrue(unconfirmed.result?.contains("Confirmation") == true)
+    }
+    func testWatchCommandsAreConfirmedByTheEngineAndRunOnce() async throws {
+        let a = try app()
+        a.start()
+        guard case .snapshot? = await a.watch.handle(.command(.refresh))?.payload else { return XCTFail("instantané attendu") }
+
+        let m = WatchMessage.command(.scanNetwork(scopeID: UUID()))
+        guard case .operation(let first)? = await a.watch.handle(m)?.payload else { return XCTFail() }
+        XCTAssertEqual(first.status, .pending, "rien n'est annoncé avant le moteur")
+        for _ in 0..<100 where a.services.operations.operation(m.id)?.status.isFinal != true { try await Task.sleep(for: .milliseconds(20)) }
+        guard case .operation(let second)? = await a.watch.handle(m)?.payload else { return XCTFail() }
+        XCTAssertEqual(second.status, .failed)
+        XCTAssertEqual(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).count, 1, "le renvoi ne relance rien")
+
+        guard case .operation(let old)? = await a.watch.handle(.command(.stopAll, date: .now.addingTimeInterval(-600)))?.payload else { return XCTFail() }
+        XCTAssertEqual(old.status, .failed)
     }
     func testPDFPaginates() {
         let d = PDFDocument(data: PDFExport.render("# Titre\n" + String(repeating: "ligne accentuée é\n", count: 300)))

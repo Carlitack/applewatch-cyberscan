@@ -12,21 +12,38 @@ echo "Runtimes : $phone_rt / $watch_rt — montre : $watch_type"
 phone=$(xcrun simctl create CW-iPhone com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max "$phone_rt")
 watch=$(xcrun simctl create CW-Watch "$watch_type" "$watch_rt")
 trap 'xcrun simctl shutdown "$phone"; xcrun simctl shutdown "$watch"; xcrun simctl delete "$phone" "$watch"' EXIT
-xcrun simctl pair "$watch" "$phone"
+pair=$(xcrun simctl pair "$watch" "$phone")
+xcrun simctl pair_activate "$pair" || true
 xcrun simctl boot "$phone" & xcrun simctl boot "$watch" & wait
 xcrun simctl bootstatus "$phone" >/dev/null & xcrun simctl bootstatus "$watch" >/dev/null & wait
 xcrun simctl install "$phone" "$phone_app"
 xcrun simctl install "$watch" "$watch_app"
-xcrun simctl launch "$phone" com.carlitack.cyberwatch -uiTesting
-xcrun simctl launch "$watch" com.carlitack.cyberwatch.watchkitapp
-sleep 25
+launch() {
+  xcrun simctl launch --terminate-running-process "$phone" com.carlitack.cyberwatch -uiTesting
+  xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp
+}
+# Preuve de communication : l'app Watch n'écrit cet instantané qu'après réception d'un message de l'iPhone.
+received() {
+  local group
+  group=$(xcrun simctl get_app_container "$watch" com.carlitack.cyberwatch.watchkitapp groups 2>/dev/null | awk '/group.com.carlitack.cyberwatch/{print $NF}')
+  [ -n "$group" ] && plutil -p "$group/Library/Preferences/group.com.carlitack.cyberwatch.plist" 2>/dev/null | grep -q snapshot
+}
+# Une paire neuve met jusqu'à quelques minutes à se connecter.
+for _ in $(seq 30); do xcrun simctl list pairs | grep -A3 "$pair" | grep -q '(active, connected)' && break; sleep 3; done
+xcrun simctl list pairs | grep -A3 "$pair"
+ok=0
+for _ in 1 2 3 4; do
+  launch
+  for _ in $(seq 15); do if received; then ok=1; break 2; fi; sleep 3; done
+done
+sleep 5
 xcrun simctl io "$phone" screenshot "$out/paire-iphone.png"
 xcrun simctl io "$watch" screenshot "$out/paire-watch.png"
-# Preuve de communication : l'app Watch n'écrit cet instantané qu'après réception d'un message de l'iPhone.
-group=$(xcrun simctl get_app_container "$watch" com.carlitack.cyberwatch.watchkitapp groups | awk '/group.com.carlitack.cyberwatch/{print $NF}')
-plist="$group/Library/Preferences/group.com.carlitack.cyberwatch.plist"
-if [ -n "$group" ] && plutil -p "$plist" 2>/dev/null | grep -q snapshot; then
+if [ $ok = 1 ]; then
   echo "WATCHCONNECTIVITY: instantané de l'iPhone reçu par la montre"
 else
+  for d in "$phone" "$watch"; do
+    xcrun simctl spawn "$d" log show --last 4m --style compact --predicate 'subsystem == "com.apple.wcd" OR subsystem == "com.apple.WatchConnectivity"' 2>/dev/null | cut -c1-260 | tail -40 || true
+  done
   echo "::warning::WATCHCONNECTIVITY: aucun instantané reçu sur la paire de simulateurs"
 fi

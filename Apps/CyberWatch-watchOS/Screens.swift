@@ -10,14 +10,13 @@ struct DashboardScreen: View {
         @Bindable var model = model
         let s = model.snapshot
         List {
-            HStack(spacing: 12) {
-                ScoreRing(score: s.score, caption: "score").frame(width: 72, height: 72)
+            HStack(spacing: 8) {
+                ScoreRing(score: s.score, caption: "score").frame(width: 60, height: 60)
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(model.link.isReachable ? "iPhone connecté" : "iPhone absent", systemImage: model.link.isReachable ? "iphone" : "iphone.slash")
-                        .font(.caption2).foregroundStyle(model.link.isReachable ? CW.green : CW.orange)
-                    Text(model.hasData ? "Reçu \(s.date.formatted(.relative(presentation: .named)))" : "Aucune donnée reçue").font(.caption2).foregroundStyle(CW.secondary)
-                    Text(s.lastAnalysis.map { "Analyse \($0.formatted(.relative(presentation: .named)))" } ?? "Aucune analyse").font(.caption2).foregroundStyle(CW.secondary)
-                }
+                    Text(model.link.isReachable ? "iPhone connecté" : "iPhone absent").foregroundStyle(model.link.isReachable ? CW.green : CW.orange)
+                    Text(model.hasData ? "Reçu \(s.date.formatted(.relative(presentation: .named)))" : "Rien reçu").foregroundStyle(CW.secondary)
+                    Text(s.lastAnalysis.map { "Analyse \($0.formatted(.relative(presentation: .named)))" } ?? "Aucune analyse").foregroundStyle(CW.secondary)
+                }.font(.caption2).minimumScaleFactor(0.8)
             }.listRowBackground(Color.clear)
             if let e = model.latest { CommandRow(entry: e) }
             link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }

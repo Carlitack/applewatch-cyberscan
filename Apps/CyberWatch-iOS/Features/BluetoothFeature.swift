@@ -97,10 +97,12 @@ struct BluetoothView: View {
         .searchable(text: $search, prompt: "Nom")
         .navigationTitle("Radar").cyberScreen()
         .toolbar {
-            Picker("Type", selection: $category) {
-                Text("Tous les types").tag(BLECategory?.none)
-                ForEach(BLECategory.allCases) { Text($0.title).tag(BLECategory?.some($0)) }
-            }
+            Menu {
+                Picker("Type", selection: $category) {
+                    Text("Tous les types").tag(BLECategory?.none)
+                    ForEach(BLECategory.allCases) { Text($0.title).tag(BLECategory?.some($0)) }
+                }
+            } label: { Label("Filtrer par type", systemImage: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
         }
     }
 }
