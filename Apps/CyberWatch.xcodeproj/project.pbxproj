@@ -1,0 +1,883 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E69CF9D8641E6413DED94569 = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "F3E59B7D042D742EA05600EC";
+		};
+		4799472D25EC2A4C47B1350C = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "DF5DCE41F94121E8A40E713C";
+			"settings" = {
+				"ATTRIBUTES" = (
+					"RemoveHeadersOnCopy",
+				);
+			};
+		};
+		DAED12DEC651D8D4C4D2480B = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "9FB9FFD08A5869BC2E14F3D1";
+		};
+		93CDE9E412F91B90242D75B0 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "93619CEA5D2912853E39D765";
+			"settings" = {
+				"ATTRIBUTES" = (
+					"RemoveHeadersOnCopy",
+				);
+			};
+		};
+		0CF156419747B5D5C675E810 = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "415E86EF6A46AC966CBEE95C";
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4E823386164CB20F5283DE48 = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "84100A6D1D60944A71E78511";
+			"remoteInfo" = "CyberWatch Watch App";
+		};
+		6E3A7853C004987CD40C9990 = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "66A968FCDB8E52747D145503";
+			"remoteInfo" = "CyberWatchWidgets";
+		};
+		3C6448030DAD835B66507EC6 = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "E527D6ADE7B55DAA85F1AEF1";
+			"remoteInfo" = "CyberWatch";
+		};
+		5E9831460977EE701F35E02E = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "E527D6ADE7B55DAA85F1AEF1";
+			"remoteInfo" = "CyberWatch";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B17E2E48BB87CCCC20CBEE96 = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"dstPath" = "$(CONTENTS_FOLDER_PATH)/Watch";
+			"dstSubfolderSpec" = "16";
+			"name" = "Embed Watch Content";
+			"runOnlyForDeploymentPostprocessing" = "0";
+			"files" = (
+				"4799472D25EC2A4C47B1350C",
+			);
+		};
+		6099BAE4E2247FC86E07FB79 = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"dstPath" = "";
+			"dstSubfolderSpec" = "13";
+			"name" = "Embed Foundation Extensions";
+			"runOnlyForDeploymentPostprocessing" = "0";
+			"files" = (
+				"93CDE9E412F91B90242D75B0",
+			);
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		DC4BBCBE025812D5096E5450 = {
+			"isa" = "PBXFileReference";
+			"path" = "iOS-Info.plist";
+			"sourceTree" = "<group>";
+			"lastKnownFileType" = "text.plist.xml";
+		};
+		BDEB867FDB59414CD1AD5FC1 = {
+			"isa" = "PBXFileReference";
+			"path" = "iOS.entitlements";
+			"sourceTree" = "<group>";
+			"lastKnownFileType" = "text.plist.entitlements";
+		};
+		D9B27FA48222D5294A186A97 = {
+			"isa" = "PBXFileReference";
+			"path" = "watchOS-Info.plist";
+			"sourceTree" = "<group>";
+			"lastKnownFileType" = "text.plist.xml";
+		};
+		7B7B56EB0ECB8A2761EE8860 = {
+			"isa" = "PBXFileReference";
+			"path" = "watchOS.entitlements";
+			"sourceTree" = "<group>";
+			"lastKnownFileType" = "text.plist.entitlements";
+		};
+		73E9A95DC9353FF05A972353 = {
+			"isa" = "PBXFileReference";
+			"path" = "Widgets-Info.plist";
+			"sourceTree" = "<group>";
+			"lastKnownFileType" = "text.plist.xml";
+		};
+		5B25225F76105166D51011F7 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "CyberWatch.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		DF5DCE41F94121E8A40E713C = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "CyberWatch Watch App.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		93619CEA5D2912853E39D765 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = "0";
+			"path" = "CyberWatchWidgets.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		6ACD94A611C1830B81232DAA = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = "0";
+			"path" = "CyberWatchAppTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		093D79A578E341F206E4B8C8 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = "0";
+			"path" = "CyberWatchUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		C5A6BD3BD199173F82F7678B = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-iOS";
+			"sourceTree" = "<group>";
+		};
+		F10FF65C23A4957E1770D146 = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-watchOS";
+			"sourceTree" = "<group>";
+		};
+		62ED4E3C0A08FDE3DC80AC7D = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-Widgets";
+			"sourceTree" = "<group>";
+		};
+		34150627C7E71AAD84EB43ED = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Shared";
+			"sourceTree" = "<group>";
+		};
+		91A2F346F1B483A6F0CF1144 = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-AppTests";
+			"sourceTree" = "<group>";
+		};
+		5476644603C66402BA1384B7 = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-UITests";
+			"sourceTree" = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		ACF5FEA1AC5E704A1538192B = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"E69CF9D8641E6413DED94569",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		1D6153703C282AA149FE2169 = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"DAED12DEC651D8D4C4D2480B",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		A37C89D5574E803EC774667E = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"0CF156419747B5D5C675E810",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		59F770786149C24A079FFD4B = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		29034F081EE8D48AF30AC342 = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2245023265AE4CF87D02C8B6 = {
+			"isa" = "PBXGroup";
+			"path" = "Config";
+			"sourceTree" = "<group>";
+			"children" = (
+				"DC4BBCBE025812D5096E5450",
+				"BDEB867FDB59414CD1AD5FC1",
+				"D9B27FA48222D5294A186A97",
+				"7B7B56EB0ECB8A2761EE8860",
+				"73E9A95DC9353FF05A972353",
+			);
+		};
+		86024CAD1E83101D97359D73 = {
+			"isa" = "PBXGroup";
+			"name" = "Products";
+			"sourceTree" = "<group>";
+			"children" = (
+				"5B25225F76105166D51011F7",
+				"DF5DCE41F94121E8A40E713C",
+				"93619CEA5D2912853E39D765",
+				"6ACD94A611C1830B81232DAA",
+				"093D79A578E341F206E4B8C8",
+			);
+		};
+		FAD58DE7366495DB4650CFEF = {
+			"isa" = "PBXGroup";
+			"sourceTree" = "<group>";
+			"children" = (
+				"C5A6BD3BD199173F82F7678B",
+				"F10FF65C23A4957E1770D146",
+				"62ED4E3C0A08FDE3DC80AC7D",
+				"34150627C7E71AAD84EB43ED",
+				"91A2F346F1B483A6F0CF1144",
+				"5476644603C66402BA1384B7",
+				"2245023265AE4CF87D02C8B6",
+				"86024CAD1E83101D97359D73",
+			);
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E527D6ADE7B55DAA85F1AEF1 = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatch";
+			"productName" = "CyberWatch";
+			"productType" = "com.apple.product-type.application";
+			"productReference" = "5B25225F76105166D51011F7";
+			"buildConfigurationList" = "715FB58EC93725C3B9EE0748";
+			"buildPhases" = (
+				"4E90A2A8D0504DDEC1B62E52",
+				"ACF5FEA1AC5E704A1538192B",
+				"913C70BAC96B849A749853D1",
+				"B17E2E48BB87CCCC20CBEE96",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"7BEFB40058B15406C9282B6C",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"C5A6BD3BD199173F82F7678B",
+			);
+			"packageProductDependencies" = (
+				"F3E59B7D042D742EA05600EC",
+			);
+		};
+		84100A6D1D60944A71E78511 = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatch Watch App";
+			"productName" = "CyberWatch Watch App";
+			"productType" = "com.apple.product-type.application";
+			"productReference" = "DF5DCE41F94121E8A40E713C";
+			"buildConfigurationList" = "4713FE14FDC4C1E25AF345A3";
+			"buildPhases" = (
+				"FA13C2EDF5431149FD5CAE4C",
+				"1D6153703C282AA149FE2169",
+				"BBE608673ADC4E5513FD49C2",
+				"6099BAE4E2247FC86E07FB79",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"942319B806C95F302655B535",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"F10FF65C23A4957E1770D146",
+				"34150627C7E71AAD84EB43ED",
+			);
+			"packageProductDependencies" = (
+				"9FB9FFD08A5869BC2E14F3D1",
+			);
+		};
+		66A968FCDB8E52747D145503 = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatchWidgets";
+			"productName" = "CyberWatchWidgets";
+			"productType" = "com.apple.product-type.app-extension";
+			"productReference" = "93619CEA5D2912853E39D765";
+			"buildConfigurationList" = "D56E50FBF2928C1A77C446BA";
+			"buildPhases" = (
+				"A2A6E7955C85B563D230C070",
+				"A37C89D5574E803EC774667E",
+				"FC8036B475F58747E2763CE6",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+			);
+			"fileSystemSynchronizedGroups" = (
+				"62ED4E3C0A08FDE3DC80AC7D",
+				"34150627C7E71AAD84EB43ED",
+			);
+			"packageProductDependencies" = (
+				"415E86EF6A46AC966CBEE95C",
+			);
+		};
+		F4D2DEF9E2B67CAA78847CA2 = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatchAppTests";
+			"productName" = "CyberWatchAppTests";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+			"productReference" = "6ACD94A611C1830B81232DAA";
+			"buildConfigurationList" = "0949DD569973CFA7FFF87215";
+			"buildPhases" = (
+				"CBD12C12928AFEE827D57D74",
+				"59F770786149C24A079FFD4B",
+				"E3932479DE19D605AEBEE5B0",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"EBD0F28FC399BF4B1D55643A",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"91A2F346F1B483A6F0CF1144",
+			);
+			"packageProductDependencies" = (
+			);
+		};
+		75D05009281D8292F79E719F = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatchUITests";
+			"productName" = "CyberWatchUITests";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+			"productReference" = "093D79A578E341F206E4B8C8";
+			"buildConfigurationList" = "7605E1E49FD3D4AB5174D8DC";
+			"buildPhases" = (
+				"98965066E6A9A34D3051FBE7",
+				"29034F081EE8D48AF30AC342",
+				"68AB31A38985E5B440F1A592",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"29D75805A83157851A32D47A",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"5476644603C66402BA1384B7",
+			);
+			"packageProductDependencies" = (
+			);
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastSwiftUpdateCheck" = "2600";
+				"LastUpgradeCheck" = "2600";
+				"TargetAttributes" = {
+					"F4D2DEF9E2B67CAA78847CA2" = {
+						"TestTargetID" = "E527D6ADE7B55DAA85F1AEF1";
+					};
+					"75D05009281D8292F79E719F" = {
+						"TestTargetID" = "E527D6ADE7B55DAA85F1AEF1";
+					};
+				};
+			};
+			"buildConfigurationList" = "F9FBB92E94E3EF23FA14607F";
+			"developmentRegion" = "fr";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = (
+				"fr",
+				"Base",
+			);
+			"mainGroup" = "FAD58DE7366495DB4650CFEF";
+			"minimizedProjectReferenceProxies" = "1";
+			"packageReferences" = (
+				"A46A1BCE0B67C45BEC8F435B",
+			);
+			"preferredProjectObjectVersion" = "77";
+			"productRefGroup" = "86024CAD1E83101D97359D73";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (
+				"E527D6ADE7B55DAA85F1AEF1",
+				"84100A6D1D60944A71E78511",
+				"66A968FCDB8E52747D145503",
+				"F4D2DEF9E2B67CAA78847CA2",
+				"75D05009281D8292F79E719F",
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		913C70BAC96B849A749853D1 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		BBE608673ADC4E5513FD49C2 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		FC8036B475F58747E2763CE6 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		E3932479DE19D605AEBEE5B0 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		68AB31A38985E5B440F1A592 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4E90A2A8D0504DDEC1B62E52 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		FA13C2EDF5431149FD5CAE4C = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		A2A6E7955C85B563D230C070 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		CBD12C12928AFEE827D57D74 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		98965066E6A9A34D3051FBE7 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7BEFB40058B15406C9282B6C = {
+			"isa" = "PBXTargetDependency";
+			"target" = "84100A6D1D60944A71E78511";
+			"targetProxy" = "4E823386164CB20F5283DE48";
+		};
+		942319B806C95F302655B535 = {
+			"isa" = "PBXTargetDependency";
+			"target" = "66A968FCDB8E52747D145503";
+			"targetProxy" = "6E3A7853C004987CD40C9990";
+		};
+		EBD0F28FC399BF4B1D55643A = {
+			"isa" = "PBXTargetDependency";
+			"target" = "E527D6ADE7B55DAA85F1AEF1";
+			"targetProxy" = "3C6448030DAD835B66507EC6";
+		};
+		29D75805A83157851A32D47A = {
+			"isa" = "PBXTargetDependency";
+			"target" = "E527D6ADE7B55DAA85F1AEF1";
+			"targetProxy" = "5E9831460977EE701F35E02E";
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		EB4C1B4C394F61E79CB9D24C = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
+				"PRODUCT_NAME" = "CyberWatch";
+				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.utilities";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "iOS exige la localisation pour communiquer le nom du réseau Wi-Fi. Votre position n’est ni lue ni enregistrée.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+			};
+		};
+		42567FB85BD7615DF245C009 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
+				"PRODUCT_NAME" = "CyberWatch";
+				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.utilities";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "iOS exige la localisation pour communiquer le nom du réseau Wi-Fi. Votre position n’est ni lue ni enregistrée.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+			};
+		};
+		550A02884D99311B93965CE6 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchkitapp";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"INFOPLIST_FILE" = "Config/watchOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/watchOS.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SKIP_INSTALL" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+				"INFOPLIST_KEY_WKCompanionAppBundleIdentifier" = "com.carlitack.cyberwatch";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+			};
+		};
+		0CD592A4DBE073F63F169BB2 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchkitapp";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"INFOPLIST_FILE" = "Config/watchOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/watchOS.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SKIP_INSTALL" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+				"INFOPLIST_KEY_WKCompanionAppBundleIdentifier" = "com.carlitack.cyberwatch";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+			};
+		};
+		B16D0B2BA161160F1BB178BB = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchkitapp.widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"INFOPLIST_FILE" = "Config/Widgets-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/watchOS.entitlements";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+			};
+		};
+		64BDB354F8723E6BA7FDF1D5 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchkitapp.widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"INFOPLIST_FILE" = "Config/Widgets-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/watchOS.entitlements";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"INFOPLIST_KEY_CFBundleDisplayName" = "CYBER WATCH";
+			};
+		};
+		F3275B26CEB30DF6CDADC592 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.tests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/CyberWatch.app/CyberWatch";
+			};
+		};
+		1C5EFD0C8C190466C42D14D8 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.tests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/CyberWatch.app/CyberWatch";
+			};
+		};
+		6870778A365041688580AEBC = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.uitests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"TEST_TARGET_NAME" = "CyberWatch";
+			};
+		};
+		F55D5351E0B30048F8B2E2BB = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.uitests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"TEST_TARGET_NAME" = "CyberWatch";
+			};
+		};
+		7087447C25FFC1B42559D411 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"DEVELOPMENT_TEAM" = "";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"LOCALIZATION_PREFERS_STRING_CATALOGS" = "YES";
+				"GCC_NO_COMMON_BLOCKS" = "YES";
+				"COPY_PHASE_STRIP" = "NO";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"GCC_OPTIMIZATION_LEVEL" = "0";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+			};
+		};
+		A0D2B0A60FAAE6AC394C0746 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"DEVELOPMENT_TEAM" = "";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"SWIFT_VERSION" = "6.0";
+				"SWIFT_EMIT_LOC_STRINGS" = "NO";
+				"LOCALIZATION_PREFERS_STRING_CATALOGS" = "YES";
+				"GCC_NO_COMMON_BLOCKS" = "YES";
+				"COPY_PHASE_STRIP" = "NO";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"VALIDATE_PRODUCT" = "YES";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		715FB58EC93725C3B9EE0748 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"EB4C1B4C394F61E79CB9D24C",
+				"42567FB85BD7615DF245C009",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		4713FE14FDC4C1E25AF345A3 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"550A02884D99311B93965CE6",
+				"0CD592A4DBE073F63F169BB2",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		D56E50FBF2928C1A77C446BA = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"B16D0B2BA161160F1BB178BB",
+				"64BDB354F8723E6BA7FDF1D5",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		0949DD569973CFA7FFF87215 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"F3275B26CEB30DF6CDADC592",
+				"1C5EFD0C8C190466C42D14D8",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		7605E1E49FD3D4AB5174D8DC = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"6870778A365041688580AEBC",
+				"F55D5351E0B30048F8B2E2BB",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		F9FBB92E94E3EF23FA14607F = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"7087447C25FFC1B42559D411",
+				"A0D2B0A60FAAE6AC394C0746",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A46A1BCE0B67C45BEC8F435B = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "..";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F3E59B7D042D742EA05600EC = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "A46A1BCE0B67C45BEC8F435B";
+			"productName" = "CyberWatchKit";
+		};
+		9FB9FFD08A5869BC2E14F3D1 = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "A46A1BCE0B67C45BEC8F435B";
+			"productName" = "CyberWatchRemote";
+		};
+		415E86EF6A46AC966CBEE95C = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "A46A1BCE0B67C45BEC8F435B";
+			"productName" = "CyberWatchRemote";
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}
