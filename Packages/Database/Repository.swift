@@ -21,7 +21,9 @@ public enum CyberDatabase {
 @MainActor
 public final class Repository {
     public let context: ModelContext
-    public init(container: ModelContainer) { context = container.mainContext }
+    /// Retenu explicitement : `mainContext` ne garde pas son conteneur en vie.
+    private let container: ModelContainer
+    public init(container: ModelContainer) { self.container = container; context = container.mainContext }
 
     public func fetch<T: PersistentModel>(_ predicate: Predicate<T>? = nil, sort: [SortDescriptor<T>] = [], limit: Int? = nil) throws -> [T] {
         var d = FetchDescriptor(predicate: predicate, sortBy: sort)
