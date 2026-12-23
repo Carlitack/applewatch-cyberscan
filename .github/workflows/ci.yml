@@ -18,9 +18,3 @@ jobs:
       - run: swift --version && sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server && sudo mkdir -p /run/sshd
       - run: swift test
       - run: Scripts/ssh-integration.sh --skip-build
-      - name: Diagnostic en cas d'échec
-        if: failure()
-        run: |
-          sudo apt-get install -y -qq strace
-          strace -f -e trace=network,openat -o trace.txt Scripts/ssh-integration.sh --skip-build > /dev/null 2>&1 || true
-          grep -E 'EACCES|22422' trace.txt | head -40
