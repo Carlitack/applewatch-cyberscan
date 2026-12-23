@@ -1,0 +1,43 @@
+# Même méthode qu'OBD-DIAG : IPA non signée, installée par AltStore-Watch.
+# Modifier BUILD_REQUEST (ou « Start new build ») lance la construction. Aucun certificat requis.
+workflows:
+  cyberwatch-ipa:
+    name: CYBER WATCH IPA (non signée)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: 26.6
+    triggering:
+      events: [push]
+      branch_patterns:
+        - { pattern: main, include: true }
+        - { pattern: "claude/*", include: true }
+      cancel_previous_builds: true
+    when:
+      changeset:
+        includes: [BUILD_REQUEST]
+    scripts:
+      - name: Tests des moteurs
+        script: |
+          set -o pipefail
+          swift test 2>&1 | tail -60
+      - name: Plateforme watchOS
+        script: xcodebuild -showsdks | grep -q watchos || xcodebuild -downloadPlatform watchOS
+      - name: IPA iPhone et Watch
+        script: Scripts/build-ipa.sh "$((1000 + BUILD_NUMBER))"
+    artifacts:
+      - CyberWatch.ipa
+      - build/archive.log
+  tests-simulateur:
+    name: Tests de l'app (simulateur, à la main)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: 26.6
+    scripts:
+      - name: Tests de l'app et parcours d'interface
+        script: |
+          set -o pipefail
+          xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' -parallel-testing-enabled NO 2>&1 \
+            | grep -E "error:|Test Case|Executed|\*\* TEST"

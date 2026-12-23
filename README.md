@@ -9,9 +9,12 @@ Suite de cybersécurité défensive pour iPhone et Apple Watch, en Swift 6 et Sw
 | [SECURITY.md](SECURITY.md) | Mesures et limites |
 | [DATABASE.md](DATABASE.md) | Schéma et migrations |
 | [ROADMAP.md](ROADMAP.md) | État réel, validation restante |
+| [docs/ALTSTORE.md](docs/ALTSTORE.md) | Installation sans Mac, compte gratuit |
 | [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md) | Publication |
 
 ## Installer sur vos appareils
+
+Sans Mac : [docs/ALTSTORE.md](docs/ALTSTORE.md). Avec Xcode :
 
 Il faut un Mac avec Xcode 26 ou plus récent, et un compte Apple Developer **payant** : la capacité « Access Wi-Fi Information » et TestFlight l'exigent.
 
@@ -40,4 +43,4 @@ xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```
 
-La CI (`.github/workflows/ci.yml`) exécute ces étapes sur des machines macOS. Sur un dépôt privé, elles consomment le quota GitHub Actions à un tarif majoré.
+À chaque envoi, GitHub teste les moteurs sous Linux. Les tests macOS, simulateurs compris, se lancent en modifiant `.github/macos-request`, car leurs minutes comptent dix fois sur un dépôt privé.

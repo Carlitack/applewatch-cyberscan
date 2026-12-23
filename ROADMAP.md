@@ -17,7 +17,8 @@
 | Écrans Watch | Compilation, tableau de bord affiché | Les huit autres écrans |
 | Complications | Compilation | Affichage sur un cadran |
 | Face ID, notifications, actualisation en arrière-plan | Compilation | iPhone réel |
-| Archive et TestFlight | Non exécuté | Compte développeur requis |
+| IPA non signée | Construite et vérifiée sur macOS | Installation par AltStore-Watch |
+| TestFlight | Non exécuté | Compte développeur payant |
 
 ## Ordre de validation sur vos appareils
 

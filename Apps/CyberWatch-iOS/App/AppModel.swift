@@ -13,7 +13,8 @@ import WiFiAnalyzer
 /// Racine de composition : crée les services, les modèles de module et le pont vers la montre.
 @Observable
 final class AppModel {
-    static let refreshTaskID = "com.carlitack.cyberwatch.refresh"
+    /// Lu dans Info.plist : AltStore renomme cet identifiant en même temps que l'app.
+    static let refreshTaskID = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? "com.carlitack.cyberwatch.refresh"
 
     let container: ModelContainer
     let services: AppServices
