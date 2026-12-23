@@ -36,6 +36,14 @@ public struct AppReport: Codable, Sendable, Equatable {
     public let urlSchemes: [String]
     public let findings: [AppFinding]
     public let date: Date
+    public init(name: String, bundleID: String, version: String, minimumOS: String, architectures: [String], isEncrypted: Bool,
+                isPIE: Bool, hasStackProtection: Bool, usesARC: Bool, isCodeSigned: Bool, linkedDylibs: [String],
+                instrumentation: [String], permissions: [String: String], urlSchemes: [String], findings: [AppFinding], date: Date) {
+        self.name = name; self.bundleID = bundleID; self.version = version; self.minimumOS = minimumOS; self.architectures = architectures
+        self.isEncrypted = isEncrypted; self.isPIE = isPIE; self.hasStackProtection = hasStackProtection; self.usesARC = usesARC
+        self.isCodeSigned = isCodeSigned; self.linkedDylibs = linkedDylibs; self.instrumentation = instrumentation
+        self.permissions = permissions; self.urlSchemes = urlSchemes; self.findings = findings; self.date = date
+    }
 }
 
 public enum AppAnalyzer {
