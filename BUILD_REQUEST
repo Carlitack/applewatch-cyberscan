@@ -6,3 +6,4 @@ flipper + analyse ipa 1797996791
 flipper fix 1797996904
 captures wifi/subghz/nfc/rfid 1797998435
 flipper sd + audit risques reseau 1798037312
+fix import 1798037777
