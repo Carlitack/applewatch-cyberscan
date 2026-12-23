@@ -3,9 +3,11 @@ import CyberCore
 import CyberDesign
 import SwiftUI
 import WatchBridge
+import WatchKit
 
 struct DashboardScreen: View {
     @Environment(WatchModel.self) private var model
+    @Environment(RadarModel.self) private var radar
     var body: some View {
         @Bindable var model = model
         let s = model.snapshot
@@ -30,6 +32,8 @@ struct DashboardScreen: View {
             Button { model.perform(.stopAll) } label: { Label("Tout arrêter", systemImage: "stop.circle.fill").foregroundStyle(CW.red) }
         }
         .navigationTitle("CYBER")
+        // Retour au tableau de bord : le radar rend la radio.
+        .onAppear { radar.stop() }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }
     }
     private func link(_ title: String, _ symbol: String, _ count: Int?, warn: Bool = false, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
@@ -111,16 +115,51 @@ struct RadarScreen: View {
     @Environment(RadarModel.self) private var radar
     var body: some View {
         List {
-            RadarView(blips: radar.devices.prefix(30).map { .init(id: $0.id, strength: $0.strength, highlighted: false) }, isActive: radar.isScanning)
+            RadarView(blips: radar.devices.filter { $0.isRecent(at: .now) }.prefix(30).map { .init(id: $0.id, strength: $0.strength, highlighted: false) }, isActive: radar.isScanning)
                 .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             Button(radar.isScanning ? "Arrêter" : "Démarrer", systemImage: radar.isScanning ? "stop.fill" : "play.fill") { radar.isScanning ? radar.stop() : radar.start() }
+            if radar.isScanning, radar.devices.isEmpty {
+                Text(radar.isListening ? "En écoute…" : "Autorisez le Bluetooth si la montre le demande.").font(.caption2).foregroundStyle(CW.secondary)
+            }
             if let p = radar.problem { Text(p).font(.caption2).foregroundStyle(CW.orange) }
             Section("\(radar.devices.count) appareils") {
                 ForEach(radar.devices.prefix(20)) { p in
-                    HStack { Text(p.displayName).font(.caption).lineLimit(1); Spacer(); Text("\(Int(p.smoothedRSSI))").font(.caption.monospaced()).foregroundStyle(CW.green) }
+                    NavigationLink { FinderScreen(id: p.id) } label: {
+                        HStack {
+                            if p.notice != nil { Image(systemName: "exclamationmark.triangle").foregroundStyle(CW.orange).accessibilityLabel("À regarder") }
+                            Text(p.displayName).font(.caption).lineLimit(1)
+                            Spacer()
+                            Text("\(Int(p.smoothedRSSI))").font(.caption.monospaced()).foregroundStyle(CW.green)
+                        }
+                    }
                 }
             }
-        }.navigationTitle("Radar").onDisappear { radar.stop() }
+        }.navigationTitle("Radar").task { radar.start() }
+    }
+}
+
+/// Guide « chaud / froid » au poignet, sans l'iPhone.
+struct FinderScreen: View {
+    @Environment(RadarModel.self) private var radar
+    let id: UUID
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let p = radar.device(id), heard = p?.isRecent(at: t.date) == true, s = heard ? p?.strength ?? 0 : 0
+            VStack(spacing: 6) {
+                Gauge(value: s) { Text("Signal") } currentValueLabel: { Text(heard ? "\(Int(s * 100))" : "—") }
+                    .gaugeStyle(.accessoryCircular).tint(CW.green).scaleEffect(1.5).padding(18)
+                Text(!heard ? "Signal perdu" : s > 0.75 ? "Très proche" : s > 0.5 ? "Vous chauffez" : "Encore loin").font(.headline)
+                if let n = p?.notice { Text(n).font(.system(size: 10)).foregroundStyle(CW.orange).multilineTextAlignment(.center) }
+            }.frame(maxWidth: .infinity)
+        }
+        .navigationTitle(radar.device(id)?.displayName ?? "Localiser")
+        .task {
+            while !Task.isCancelled {
+                let p = radar.device(id), heard = p?.isRecent(at: .now) == true
+                if heard { WKInterfaceDevice.current().play(.click) }
+                try? await Task.sleep(for: .seconds(heard ? max(0.4, 2 * (1 - (p?.strength ?? 0))) : 1.5))
+            }
+        }
     }
 }
 

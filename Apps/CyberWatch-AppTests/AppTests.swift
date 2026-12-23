@@ -1,7 +1,9 @@
+import BluetoothAnalyzer
 import CryptoSecurity
 import CyberCore
 @testable import CyberWatch
 import Database
+import NetworkScanner
 import PDFKit
 import WatchBridge
 import XCTest
@@ -69,5 +71,41 @@ final class AppTests: XCTestCase {
     }
     func testBonjourTypesAreDeclared() {
         XCTAssertFalse((Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String] ?? []).isEmpty)
+    }
+    /// Régression : le scanner était libéré dès sa création et le radar restait muet.
+    func testScannerLivesAsLongAsItsStream() async throws {
+        weak var scanner: BLEScanner?
+        var stream: AsyncStream<BLEScanner.Event>? = {
+            let s = BLEScanner()
+            scanner = s
+            return s.events()
+        }()
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNotNil(stream)
+        XCTAssertNotNil(scanner, "le flux doit retenir le scanner")
+        stream = nil
+        for _ in 0..<40 where scanner != nil { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(scanner, "le scanner doit être libéré avec son flux")
+    }
+    /// Le simulateur n'a pas de Bluetooth : le radar doit le dire, pas attendre en silence.
+    func testRadarReportsWhyItHearsNothing() async throws {
+        let a = try app()
+        a.start()
+        let listening = Task { await a.bluetooth.start() }
+        for _ in 0..<100 where a.bluetooth.problem == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNotNil(a.bluetooth.problem)
+        a.bluetooth.stop()
+        await listening.value
+        XCTAssertFalse(a.bluetooth.isScanning)
+    }
+    func testQuickScanScopeIsRecordedOnceAndBounded() throws {
+        let a = try app()
+        let big = LocalInterface(name: "en0", ip: IPv4("10.1.2.3")!, network: IPv4Network("10.0.0.0/8")!)
+        XCTAssertEqual(NetworkModel.scannable(big).description, "10.1.2.0/24")
+        let n = IPv4Network("192.168.1.0/24")!
+        XCTAssertNil(a.network.scopeID(covering: n), "rien n'est autorisé par défaut")
+        let id = try a.network.authorizeOwned(n)
+        XCTAssertEqual(try a.network.authorizeOwned(n), id)
+        XCTAssertEqual(a.network.scopeID(covering: n), id)
     }
 }

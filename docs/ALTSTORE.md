@@ -13,13 +13,13 @@ Ensuite, modifier `BUILD_REQUEST` relance une construction. Autre voie : le work
 ## Installer
 
 1. Wi-Fi et LocalDevVPN actifs, montre au poignet, déverrouillée, hors chargeur.
-2. AltStore-Watch › *My Apps* › **+** › `CyberWatch.ipa`. Gardez les extensions si la question est posée.
+2. AltStore-Watch › *My Apps* › **+** › `CyberWatch.ipa`. L'IPA ne contient pas les complications : la première version, qui les embarquait, était refusée par iOS (« intégrité non vérifiée »), cause exacte non établie.
 3. Restez dans AltStore jusqu'à la fin. Le transfert vers la montre vient après l'iPhone et peut demander plusieurs essais.
 4. Mode développeur actif sur les deux appareils.
 
 ## Limites du compte gratuit
 
 - 3 apps actives au maximum sur l'iPhone, AltStore et SideStore compris.
-- 10 identifiants d'app par semaine ; CYBER WATCH en utilise 3 (iPhone, montre, complications).
+- 10 identifiants d'app par semaine ; CYBER WATCH en utilise 2 (iPhone et montre).
 - Renouvellement tous les 7 jours, depuis AltStore, montre déverrouillée.
 - Nom, point d'accès et sécurité du Wi-Fi indisponibles : l'entitlement exige un compte payant.

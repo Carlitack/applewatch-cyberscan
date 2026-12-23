@@ -6,7 +6,7 @@
 |---|---|---|
 | Réseau | Connexions TCP complètes sur un réseau autorisé (/22 maximum), annonces Bonjour, DNS inverse, historique, comparaison, export JSON/CSV | Un hôte totalement silencieux est invisible. Pas de MAC. Constructeur seulement si l'appareil l'annonce |
 | Wi-Fi | SSID, BSSID, sécurité, IP, passerelle, DNS, latence TCP, connectivité, changements | SSID soumis à localisation et entitlement. Pas de réseaux voisins, ni mode moniteur, ni injection |
-| Bluetooth | Écoute BLE passive, RSSI lissé, services, constructeur annoncé, historique | Premier plan uniquement. Pas d'adresse Bluetooth, ni de direction, ni de distance |
+| Bluetooth | Écoute BLE passive, RSSI lissé, services, constructeur annoncé, balises et Flipper Zero supposés, guide chaud/froid (iPhone et montre), lecture batterie/modèle après accord, historique | Premier plan uniquement. Pas d'adresse Bluetooth, ni de direction, ni de distance |
 | OSINT | A, AAAA, MX, NS, TXT, CNAME, SOA, PTR, RDAP domaine et IP, chaîne TLS, favoris, export JSON/PDF | Certains registres nationaux n'offrent pas RDAP. Contacts personnels volontairement ignorés |
 | Vulnérabilités | NVD 2.0, CISA KEV, FIRST EPSS, rapprochement avec les logiciels déclarés | Une correspondance n'est jamais présentée comme une preuve |
 | Serveurs | SSH par clé Ed25519, empreinte approuvée, CPU, RAM, disques, services, commandes prédéfinies | Linux avec `/proc`. Ni mot de passe, ni RSA, ni phrase secrète, ni terminal libre |

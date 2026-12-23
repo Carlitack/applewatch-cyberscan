@@ -12,12 +12,12 @@
 | App iPhone | Ouverture de chaque écran, autorisation puis analyse de la boucle locale, recherche OSINT réelle (simulateur) | iPhone réel |
 | Analyse d'un réseau local, Bonjour | Boucle locale | Wi-Fi réel, autorisation « réseau local » |
 | Wi-Fi (SSID, sécurité) | Écran seulement | iPhone réel, entitlement signé |
-| Radar BLE, iPhone et montre | Suivi et filtrage avec données de test | Matériel obligatoire : pas de Bluetooth en simulateur |
+| Radar BLE, iPhone et montre | Suivi, filtrage, durée de vie du scanner (panne constatée sur appareil réel, corrigée) | Réception réelle, guide chaud/froid, lecture détaillée |
 | Lien iPhone–Watch | Données reçues par une Ultra 2 simulée jumelée ; traitement des commandes testé côté iPhone | Commandes touchées sur la montre, déconnexion et reprise réelles |
 | Écrans Watch | Compilation, tableau de bord affiché | Les huit autres écrans |
 | Complications | Compilation | Affichage sur un cadran |
 | Face ID, notifications, actualisation en arrière-plan | Compilation | iPhone réel |
-| IPA non signée | Construite et vérifiée sur macOS | Installation par AltStore-Watch |
+| IPA non signée | Construite sur macOS ; variante sans complications installée par AltStore-Watch | Complications sur appareil réel |
 | TestFlight | Non exécuté | Compte développeur payant |
 
 ## Ordre de validation sur vos appareils

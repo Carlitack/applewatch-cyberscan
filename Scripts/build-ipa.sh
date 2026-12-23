@@ -1,5 +1,5 @@
 #!/bin/bash
-# Construit CyberWatch.ipa (iPhone + Apple Watch + complications) sans certificat, pour AltStore-Watch.
+# Construit CyberWatch.ipa (iPhone + Apple Watch, sans complications) sans certificat, pour AltStore-Watch.
 # Usage, sur un Mac : Scripts/build-ipa.sh [numéro de build]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,17 +11,24 @@ xcodebuild archive -project Apps/CyberWatch.xcodeproj -scheme CyberWatch -config
   > "$work/archive.log" 2>&1 || { grep -E 'error:' "$work/archive.log" | sort -u; tail -40 "$work/archive.log"; exit 1; }
 cp -R "$work/CyberWatch.xcarchive/Products/Applications/CyberWatch.app" "$work/Payload/"
 app="$work/Payload/CyberWatch.app"
-watch=$(find "$app/Watch" -maxdepth 1 -name '*.app'); widget=$(find "$watch/PlugIns" -maxdepth 1 -name '*.appex')
-# Signature ad hoc : AltStore y lit l'App Group des complications, puis signe avec votre compte.
-# L'entitlement Wi-Fi est omis, un compte gratuit ne peut pas l'obtenir.
-codesign -f -s - --entitlements Apps/Config/watchOS.entitlements "$widget"
-codesign -f -s - --entitlements Apps/Config/watchOS.entitlements "$watch"
-codesign -f -s - "$app"
-codesign --verify --deep --strict "$app"
-for b in "$widget" "$watch"; do codesign -d --entitlements - --xml "$b" 2>/dev/null | grep -q group.com.carlitack.cyberwatch; done
+watch="$app/Watch/CyberWatchRemote.app"
+mv "$(find "$app/Watch" -maxdepth 1 -name '*.app')" "$watch"
+# Structure acceptée sur un iPhone réel : sans extension, sans signature, noms sans espace.
+# La première IPA (complications, signature ad hoc) était refusée par iOS (« intégrité non vérifiée »).
+rm -rf "$watch/PlugIns"
+mv "$watch/$(plutil -extract CFBundleExecutable raw "$watch/Info.plist")" "$watch/CyberWatchRemote"
+for k in CFBundleExecutable CFBundleName; do plutil -replace $k -string CyberWatchRemote "$watch/Info.plist"; done
+plutil -replace WKRunsIndependentlyOfCompanionApp -bool NO "$watch/Info.plist"
+plutil -remove 'MinimumOSVersion~ipad' "$watch/Info.plist" 2>/dev/null || true
+for f in "$app"/Frameworks/*.dylib; do
+  [ -e "$f" ] || continue
+  if lipo -archs "$f" | grep -q arm64e; then lipo "$f" -thin arm64 -output "$f.thin"; mv "$f.thin" "$f"; fi
+done
+for b in "$app/CyberWatch" "$watch/CyberWatchRemote"; do codesign --remove-signature "$b" 2>/dev/null || true; done
+find "$app" -name _CodeSignature -prune -exec rm -rf {} +
 id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 [ "$(plutil -extract WKCompanionAppBundleIdentifier raw "$watch/Info.plist")" = "$id" ]
-[ "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = "$id.watchkitapp.widgets" ]
+[ "$(plutil -extract CFBundleIdentifier raw "$watch/Info.plist")" = "$id.watchkitapp" ]
 lipo -archs "$watch/$(plutil -extract CFBundleExecutable raw "$watch/Info.plist")"
 (cd "$work" && zip -qr -X "$out" Payload)
 unzip -tq "$out"

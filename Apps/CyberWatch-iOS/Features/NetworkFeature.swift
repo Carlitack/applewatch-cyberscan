@@ -15,7 +15,29 @@ final class NetworkModel {
     init(_ s: AppServices) {
         services = s
         let types = Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String] ?? []
-        engine = ScanEngine(prober: TCPProbe(), resolver: SystemNameResolver(), browser: BonjourBrowser(types: types))
+        var options = ScanEngine.Options()
+        options.permissionGrace = .seconds(30)
+        engine = ScanEngine(prober: TCPProbe(), resolver: SystemNameResolver(), browser: BonjourBrowser(types: types), options: options)
+    }
+
+    /// Le réseau Wi-Fi actuel, ramené au /24 de l'iPhone s'il est trop vaste.
+    static func scannable(_ i: LocalInterface) -> IPv4Network {
+        i.network.addressCount <= ScanEngine.maxAddresses ? i.network : IPv4Network(address: i.ip, prefix: 24) ?? i.network
+    }
+    func scopeID(covering n: IPv4Network) -> UUID? {
+        (try? services.repository.policy())?.scopes.first {
+            if case .network(let s) = $0.target { !$0.isExpired(at: Date()) && s.contains(n) && s.addressCount <= ScanEngine.maxAddresses } else { false }
+        }?.id
+    }
+    /// Inscrit le réseau dans la liste blanche, après que l'utilisateur a déclaré le posséder ou y être autorisé.
+    @discardableResult
+    func authorizeOwned(_ n: IPv4Network) throws -> UUID {
+        if let id = scopeID(covering: n) { return id }
+        let s = try AuthorizedScope(label: "Mon Wi-Fi", target: .network(n), justification: "Propriété ou autorisation déclarée par l'utilisateur dans l'app")
+        services.repository.context.insert(ScopeRecord(s))
+        try services.repository.save()
+        services.onDataChange?()
+        return s.id
     }
 
     @discardableResult
@@ -46,6 +68,34 @@ final class NetworkModel {
     }
 }
 
+/// Analyse du Wi-Fi actuel en un geste. La déclaration d'autorisation n'est demandée qu'une fois par réseau.
+struct QuickScanButton: View {
+    @Environment(AppModel.self) private var app
+    @State private var asking: IPv4Network?
+    var body: some View {
+        if app.services.operations.isRunning(.network) { RunningRow(module: .network) }
+        else {
+            Button {
+                guard let i = LocalInterface.wifi() else { app.services.message = "Connectez l'iPhone à un réseau Wi-Fi."; return }
+                let n = NetworkModel.scannable(i)
+                if app.network.scopeID(covering: n) == nil { asking = n } else { scan(n) }
+            } label: { Label("Analyser mon Wi-Fi", systemImage: "wifi").fontWeight(.semibold) }
+                .cyberRow()
+                .confirmationDialog("Le réseau \(asking?.description ?? "") est-il à vous, ou êtes-vous autorisé à l'analyser ?",
+                                    isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { n in
+                    Button("Oui, analyser") { scan(n) }
+                }
+        }
+    }
+    private func scan(_ n: IPv4Network) {
+        guard let id = app.services.attempt({ try app.network.authorizeOwned(n) }) else { return }
+        Task {
+            let o = await app.network.scan(scopeID: id, profile: .common)
+            if o.status == .failed { app.services.message = o.result }
+        }
+    }
+}
+
 struct NetworkView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \ScopeRecord.createdAt) private var scopes: [ScopeRecord]
@@ -70,9 +120,10 @@ struct NetworkView: View {
         List {
             Section {
                 if networks.isEmpty {
+                    QuickScanButton()
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Aucun réseau autorisé").font(.headline)
-                        Text("Déclarez d'abord un réseau que vous possédez ou êtes autorisé à analyser.").font(.caption).foregroundStyle(CW.secondary)
+                        Text("Autre réseau").font(.headline)
+                        Text("Déclarez un réseau précis que vous possédez ou êtes autorisé à analyser.").font(.caption).foregroundStyle(CW.secondary)
                         Button("Autoriser un réseau", systemImage: "plus") { addingScope = true }.buttonStyle(.borderedProminent).foregroundStyle(.black)
                     }.cyberRow()
                 } else {
@@ -140,6 +191,13 @@ struct DeviceRow: View {
 struct DeviceView: View {
     @Environment(AppModel.self) private var app
     @Bindable var device: DeviceRecord
+    private static func page(_ ip: String, _ port: UInt16) -> URL? {
+        switch port {
+        case 80, 3000, 8080, 8123: URL(string: "http://\(ip):\(port)")
+        case 443, 8006, 8443: URL(string: "https://\(ip):\(port)")
+        default: nil
+        }
+    }
     var body: some View {
         let o = device.decodedObservation
         List {
@@ -164,6 +222,7 @@ struct DeviceView: View {
                         Text("\(p.port)").font(.body.monospaced()).foregroundStyle(CleartextPorts.all.contains(p.port) ? CW.orange : CW.green)
                         Spacer()
                         Text(p.usualService.map { "\($0) (supposé)" } ?? "Service inconnu").font(.caption).foregroundStyle(CW.secondary)
+                        if let u = Self.page(device.ip, p.port) { Link(destination: u) { Image(systemName: "safari") }.accessibilityLabel("Ouvrir dans Safari") }
                     }.cyberRow()
                 }
                 if o?.openPorts.isEmpty != false { Text("Aucun port ouvert parmi ceux testés").foregroundStyle(CW.secondary).cyberRow() }

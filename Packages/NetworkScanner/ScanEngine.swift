@@ -7,6 +7,8 @@ public struct ScanEngine: Sendable {
     public struct Options: Sendable {
         public var timeout: Duration = .milliseconds(900)
         public var maxConcurrent = 96
+        /// Temps laissé pour répondre à la demande « Réseau local » : iOS refuse les connexions tant qu'elle est affichée.
+        public var permissionGrace: Duration = .zero
         public var browseDuration: Duration = .seconds(4)
         public init() {}
     }
@@ -30,6 +32,7 @@ public struct ScanEngine: Sendable {
         }
         let ports = Array(Set(ports.filter { $0 > 0 })).sorted()
         guard !ports.isEmpty else { throw CyberError.invalidInput("Aucun port à tester.") }
+        try await waitForPermission(network, ports[0])
         let start = Date()
 
         async let announced = browse()
@@ -47,6 +50,15 @@ public struct ScanEngine: Sendable {
         try Task.checkCancellation()
         return ScanReport(network: network, startedAt: start, finishedAt: Date(), ports: ports,
                           hosts: found.values.sorted { $0.ip < $1.ip })
+    }
+
+    private func waitForPermission(_ network: IPv4Network, _ port: UInt16) async throws {
+        guard options.permissionGrace > .zero, let ip = network.hosts.first else { return }
+        let deadline = ContinuousClock.now + options.permissionGrace
+        while await prober.probe(host: ip.description, port: port, timeout: options.timeout) == .permissionDenied, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        try Task.checkCancellation()
     }
 
     /// Bonjour est complémentaire : son échec n'invalide pas le balayage TCP.

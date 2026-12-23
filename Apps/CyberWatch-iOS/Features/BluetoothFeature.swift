@@ -12,6 +12,10 @@ final class BluetoothModel {
     private(set) var visible: [UUID: TrackedPeripheral] = [:]
     private(set) var problem: String?
     private(set) var operationID: UUID?
+    /// Vrai une fois l'autorisation accordée et la radio active.
+    private(set) var isListening = false
+    /// L'écoute démarre à l'ouverture du radar, sauf si l'utilisateur l'a arrêtée.
+    private(set) var stoppedByUser = false
     @ObservationIgnored private var tracker = BLETracker()
 
     init(_ s: AppServices) { services = s }
@@ -22,6 +26,8 @@ final class BluetoothModel {
         let id = UUID()
         operationID = id
         problem = nil
+        isListening = false
+        stoppedByUser = false
         tracker = BLETracker()
         visible = [:]
         // L'écoute dure jusqu'à l'arrêt : une annulation est ici la fin normale.
@@ -29,19 +35,32 @@ final class BluetoothModel {
             var lastPublish = ContinuousClock.now
             for await event in BLEScanner().events() {
                 switch event {
-                case .ready: problem = nil
+                case .ready: problem = nil; isListening = true
                 case .unavailable(let reason): problem = reason; throw CyberError.unavailable(reason)
                 case .advertisement(let ad):
-                    tracker.ingest(ad)
+                    let isNew = tracker.ingest(ad)
                     // Regroupe les rafales d'annonces : deux rafraîchissements d'écran par seconde suffisent.
-                    if ContinuousClock.now - lastPublish > .milliseconds(500) { visible = tracker.peripherals; lastPublish = .now }
+                    if isNew && visible.count < 5 || ContinuousClock.now - lastPublish > .milliseconds(500) { visible = tracker.peripherals; lastPublish = .now }
                 }
             }
             return "\(tracker.peripherals.count) appareil(s) détecté(s)"
         }
         visible = tracker.peripherals
         operationID = nil
+        isListening = false
         persist()
+    }
+    func stopByUser() { stoppedByUser = true; stop() }
+    /// Lecture ponctuelle des informations standard, après accord explicite. Rien n'est écrit sur l'appareil.
+    func inspect(_ p: TrackedPeripheral) async -> PeripheralReport? {
+        var report: PeripheralReport?
+        let o = await services.operations.run(module: .bluetooth, action: "Lecture Bluetooth", scope: p.displayName) { _ in
+            let r = try await PeripheralInspector.read(p.id)
+            report = r
+            return "\(r.services.count) service(s), \(r.values.count) information(s)"
+        }
+        if o.status == .failed { services.message = o.result }
+        return report
     }
     func stop() { if let id = operationID { services.operations.cancel(id) } }
 
@@ -78,13 +97,23 @@ struct BluetoothView: View {
         let m = app.bluetooth, list = m.filtered(text: search, category: category)
         List {
             Section {
-                RadarView(blips: list.map { .init(id: $0.id, strength: $0.strength, highlighted: $0.id == selected) }, isActive: m.isScanning)
+                RadarView(blips: list.filter { $0.isRecent(at: .now) }.map { .init(id: $0.id, strength: $0.strength, highlighted: $0.id == selected) }, isActive: m.isScanning)
                     .frame(maxHeight: 280).frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 Button(m.isScanning ? "Arrêter" : "Démarrer l'écoute", systemImage: m.isScanning ? "stop.fill" : "play.fill") {
-                    if m.isScanning { m.stop() } else { Task { await m.start() } }
+                    if m.isScanning { m.stopByUser() } else { Task { await m.start() } }
                 }.fontWeight(.semibold).cyberRow()
+                if m.isScanning, m.visible.isEmpty {
+                    Text(m.isListening ? "En écoute. Aucun appareil reçu pour l'instant." : "Activation du Bluetooth… Acceptez la demande d'autorisation si elle s'affiche.")
+                        .font(.caption).foregroundStyle(CW.secondary).cyberRow()
+                }
                 if let p = m.problem { Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(CW.orange).font(.caption).cyberRow() }
             } footer: { Text("Plus un point est proche du centre, plus le signal est fort. La direction n'est pas mesurable en BLE.") }
+            let flagged = list.filter { $0.notice != nil }
+            if !flagged.isEmpty {
+                Section("À regarder (\(flagged.count))") {
+                    ForEach(flagged) { p in NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) }.cyberRow() }
+                }
+            }
             Section("Appareils (\(list.count))") {
                 ForEach(list) { p in
                     NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) }
@@ -96,6 +125,7 @@ struct BluetoothView: View {
         }
         .searchable(text: $search, prompt: "Nom")
         .navigationTitle("Radar").cyberScreen()
+        .onAppear { if !m.stoppedByUser { Task { await m.start() } } }
         .toolbar {
             Menu {
                 Picker("Type", selection: $category) {
@@ -127,9 +157,14 @@ struct PeripheralRow: View {
 struct PeripheralView: View {
     @Environment(AppModel.self) private var app
     let id: UUID
+    @State private var report: PeripheralReport?
+    @State private var isReading = false
+    @State private var confirming = false
     var body: some View {
         if let p = app.bluetooth.visible[id] {
             List {
+                if let n = p.notice { Label(n, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange).cyberRow() }
+                NavigationLink { FinderView(id: id) } label: { Label("Localiser (chaud / froid)", systemImage: "scope").fontWeight(.semibold) }.cyberRow()
                 Section("Signal") {
                     Chart(p.history, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("RSSI", $0.rssi)) }
                         .chartYScale(domain: -105 ... -25).chartYAxisLabel("dBm").foregroundStyle(CW.green).frame(height: 180).cyberRow()
@@ -142,11 +177,59 @@ struct PeripheralView: View {
                     LabeledContent("Première détection", value: p.firstSeen.formatted(date: .omitted, time: .standard)).cyberRow()
                 }
                 Section {
+                    ForEach(report?.values ?? []) { LabeledContent($0.label, value: $0.text).cyberRow() }
+                    if let r = report {
+                        LabeledContent("Services présents", value: r.services.isEmpty ? "Aucun" : r.services.joined(separator: "\n")).cyberRow()
+                    }
+                    if isReading { HStack { ProgressView(); Text("Connexion…").foregroundStyle(CW.secondary) }.cyberRow() }
+                    else { Button("Lire batterie, modèle et fabricant", systemImage: "info.circle") { confirming = true }.disabled(!p.isConnectable).cyberRow() }
+                } header: { Text("Lecture détaillée") } footer: { Text(p.isConnectable ? "Établit une connexion brève, sans rien modifier." : "Cet appareil n'accepte pas de connexion.") }
+                Section {
                     if p.services.isEmpty { Text("Aucun").foregroundStyle(CW.secondary).cyberRow() }
                     ForEach(p.serviceNames, id: \.self) { Text($0).font(.callout).cyberRow() }
                 } header: { Text("Services annoncés") } footer: { Text("Identifiant propre à cet iPhone : \(p.id.uuidString). iOS ne révèle pas l'adresse Bluetooth.") }
             }.navigationTitle(p.displayName).cyberScreen()
+            .confirmationDialog("Cet appareil est-il à vous, ou avez-vous l'accord de son propriétaire ?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Oui, me connecter") {
+                    isReading = true
+                    Task { report = await app.bluetooth.inspect(p) ?? report; isReading = false }
+                }
+            }
         } else { ContentUnavailableView("Appareil hors de portée", systemImage: "antenna.radiowaves.left.and.right.slash") }
+    }
+}
+
+/// Guide « chaud / froid » : les vibrations s'accélèrent quand le signal se renforce.
+struct FinderView: View {
+    @Environment(AppModel.self) private var app
+    let id: UUID
+    @State private var beat = 0
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let p = app.bluetooth.visible[id], heard = p?.isRecent(at: t.date) == true, s = heard ? p?.strength ?? 0 : 0
+            VStack(spacing: 24) {
+                ZStack {
+                    Circle().stroke(CW.stroke, lineWidth: 18)
+                    Circle().trim(from: 0, to: s).stroke(CW.green, style: .init(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut, value: s)
+                    VStack {
+                        Text(heard ? "\(Int(s * 100)) %" : "—").font(.system(size: 56, design: .monospaced).bold())
+                        Text(heard ? "\(Int(p?.smoothedRSSI ?? 0)) dBm" : "Signal perdu").foregroundStyle(CW.secondary)
+                    }
+                }.frame(width: 260, height: 260).accessibilityElement(children: .combine)
+                Text(!heard ? "Déplacez-vous pour retrouver le signal." : s > 0.75 ? "Très proche" : s > 0.5 ? "Vous chauffez" : "Encore loin").font(.title2.bold())
+                Text("Avancez lentement de quelques pas, puis comparez. Le signal n'indique ni direction ni distance exacte.")
+                    .font(.caption).foregroundStyle(CW.secondary).multilineTextAlignment(.center).padding(.horizontal)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(CW.background).navigationTitle(app.bluetooth.visible[id]?.displayName ?? "Localiser")
+        .sensoryFeedback(.impact(weight: .medium), trigger: beat)
+        .task {
+            while !Task.isCancelled {
+                let p = app.bluetooth.visible[id], heard = p?.isRecent(at: .now) == true
+                if heard { beat += 1 }
+                try? await Task.sleep(for: .seconds(heard ? max(0.2, 1.6 * (1 - (p?.strength ?? 0))) : 1))
+            }
+        }
     }
 }
 

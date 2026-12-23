@@ -8,6 +8,8 @@ public struct BLEAdvertisement: Sendable, Equatable {
     public var serviceUUIDs: [String]
     /// Identifiant d'entreprise Bluetooth SIG extrait des données constructeur.
     public var companyID: UInt16?
+    /// Balise du réseau « Localiser » séparée de son propriétaire, d'après le format de l'annonce.
+    public var isFindMyBeacon: Bool
     public var isConnectable: Bool
     public var isConnected: Bool
     public var date: Date
@@ -17,6 +19,8 @@ public struct BLEAdvertisement: Sendable, Equatable {
         self.id = id; self.name = name; self.rssi = rssi; self.serviceUUIDs = serviceUUIDs
         // Les deux premiers octets sont l'identifiant d'entreprise, petit-boutiste.
         companyID = manufacturerData.flatMap { $0.count >= 2 ? UInt16($0[$0.startIndex]) | UInt16($0[$0.startIndex + 1]) << 8 : nil }
+        // Apple (0x004C), type 0x12, longueur 0x19 : format décrit par la recherche publique, pas par Apple.
+        isFindMyBeacon = manufacturerData.map { Array($0.prefix(4)) == [0x4C, 0x00, 0x12, 0x19] } ?? false
         self.isConnectable = isConnectable; self.isConnected = isConnected; self.date = date
     }
 }
@@ -33,6 +37,7 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     public var name: String?
     public var services: [String]
     public var companyID: UInt16?
+    public var isFindMyBeacon = false
     public var isConnectable: Bool
     public var isConnected: Bool
     public var firstSeen: Date
@@ -41,9 +46,19 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     public var history: [SignalSample]
 
     public var company: String? { companyID.flatMap { BLEAssignedNumbers.companies[$0] } }
-    public var serviceNames: [String] { services.map { BLEAssignedNumbers.services[$0.uppercased()] ?? $0 } }
-    public var category: BLECategory { BLECategory(services: services) }
-    public var displayName: String { name ?? company.map { "Appareil \($0)" } ?? "Sans nom" }
+    public var serviceNames: [String] { services.map { BLEAssignedNumbers.services[BLEAssignedNumbers.short($0)] ?? $0 } }
+    public var category: BLECategory { isFindMyBeacon ? .tracker : BLECategory(services: services) }
+    /// Appareil à regarder de plus près. Une annonce s'imite facilement : c'est un indice, pas une preuve.
+    public var notice: String? {
+        switch category {
+        case .tracker: "Balise de localisation (supposée). Si elle vous suit et n'est pas à vous, cherchez-la avec « Localiser »."
+        case .hackingTool: "S'annonce comme un Flipper Zero (supposé). Sa présence ne prouve aucune attaque."
+        default: nil
+        }
+    }
+    /// Annonce reçue depuis moins de 30 secondes.
+    public func isRecent(at date: Date) -> Bool { date.timeIntervalSince(lastSeen) < 30 }
+    public var displayName: String { name ?? (category == .tracker || category == .hackingTool ? category.title : nil) ?? company.map { "Appareil \($0)" } ?? "Sans nom" }
 
     public enum Proximity: String, Sendable, CaseIterable {
         case near, medium, far
@@ -56,20 +71,22 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
 }
 
 public enum BLECategory: String, Sendable, CaseIterable, Identifiable {
-    case wearable, input, audio, home, tracker, unknown
+    case wearable, input, audio, home, tracker, hackingTool, unknown
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .wearable: "Santé / montre"; case .input: "Saisie"; case .audio: "Audio"
-        case .home: "Maison"; case .tracker: "Balise"; case .unknown: "Non déterminé"
+        case .home: "Maison"; case .tracker: "Balise"; case .hackingTool: "Flipper Zero"; case .unknown: "Non déterminé"
         }
     }
     init(services: [String]) {
-        let s = Set(services.map { $0.uppercased() })
+        let s = Set(services.map(BLEAssignedNumbers.short))
         self = if !s.isDisjoint(with: ["180D", "1816", "1818", "1826", "1814"]) { .wearable }
         else if s.contains("1812") { .input }
         else if !s.isDisjoint(with: ["184E", "1844", "FE2C"]) { .audio }
-        else if !s.isDisjoint(with: ["FD5A", "FEED", "FEAA", "FCB2"]) { .tracker }
+        else if !s.isDisjoint(with: ["FD5A", "FEED", "FEEC", "FEAA", "FCB2"]) { .tracker }
+        // Projet home-of-flippers : 3081 noir, 3082 blanc, 3083 transparent.
+        else if !s.isDisjoint(with: ["3081", "3082", "3083"]) { .hackingTool }
         else if !s.isDisjoint(with: ["FFF6", "FE0F"]) { .home }
         else { .unknown }
     }
@@ -89,14 +106,15 @@ public struct BLETracker: Sendable {
         guard var p = peripherals[ad.id] else {
             guard valid || ad.isConnected else { return false }
             peripherals[ad.id] = TrackedPeripheral(
-                id: ad.id, name: ad.name, services: ad.serviceUUIDs, companyID: ad.companyID, isConnectable: ad.isConnectable,
-                isConnected: ad.isConnected, firstSeen: ad.date, lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
+                id: ad.id, name: ad.name, services: ad.serviceUUIDs, companyID: ad.companyID,
+                isFindMyBeacon: ad.isFindMyBeacon, isConnectable: ad.isConnectable, isConnected: ad.isConnected, firstSeen: ad.date, lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
                 history: valid ? [SignalSample(date: ad.date, rssi: ad.rssi)] : [])
             return true
         }
         p.name = ad.name ?? p.name
         p.services = Array(Set(p.services).union(ad.serviceUUIDs)).sorted()
         p.companyID = ad.companyID ?? p.companyID
+        p.isFindMyBeacon = ad.isFindMyBeacon || p.isFindMyBeacon
         p.isConnectable = ad.isConnectable || p.isConnectable
         p.isConnected = ad.isConnected
         p.lastSeen = ad.date
@@ -120,11 +138,16 @@ public struct BLETracker: Sendable {
 
 /// Extrait des « Assigned Numbers » du Bluetooth SIG.
 public enum BLEAssignedNumbers {
+    /// « 0000180D-0000-1000-8000-00805F9B34FB » et « 180d » désignent le même service.
+    public static func short(_ uuid: String) -> String {
+        let u = uuid.uppercased()
+        return u.count == 36 && u.hasPrefix("0000") && u.hasSuffix("-0000-1000-8000-00805F9B34FB") ? String(u.dropFirst(4).prefix(4)) : u
+    }
     public static let services: [String: String] = [
         "1800": "Generic Access", "1801": "Generic Attribute", "180A": "Informations appareil", "180D": "Fréquence cardiaque",
         "180F": "Batterie", "1812": "HID (saisie)", "1814": "Course / marche", "1816": "Vélo : vitesse et cadence",
         "1818": "Vélo : puissance", "181A": "Capteur environnemental", "1826": "Machine de fitness", "1844": "Contrôle du volume",
-        "184E": "Flux audio", "FE2C": "Google Fast Pair", "FEAA": "Eddystone", "FEED": "Tile", "FD5A": "Samsung SmartTag",
+        "184E": "Flux audio", "FE2C": "Google Fast Pair", "FEAA": "Eddystone", "FEED": "Tile", "FEEC": "Tile", "3081": "Flipper Zero noir", "3082": "Flipper Zero blanc", "3083": "Flipper Zero transparent", "FD5A": "Samsung SmartTag",
         "FCB2": "Détection de traceurs (DULT)", "FFF6": "Matter", "FE0F": "Philips Hue",
     ]
     public static let companies: [UInt16: String] = [

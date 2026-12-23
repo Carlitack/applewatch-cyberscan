@@ -56,6 +56,20 @@ final class NetworkTests: XCTestCase {
         do { _ = try await e.scan(net, ports: [80], policy: try policy()); XCTFail() }
         catch CyberError.permissionDenied {}
     }
+    /// Première analyse : iOS refuse tout tant que l'utilisateur n'a pas répondu à la demande « Réseau local ».
+    func testScanWaitsForTheLocalNetworkPrompt() async throws {
+        final class Prompt: PortProbing, @unchecked Sendable {
+            private let lock = NSLock()
+            private var refusals = 2
+            func probe(host: String, port: UInt16, timeout: Duration) async -> ProbeOutcome {
+                lock.withLock { if refusals > 0 { refusals -= 1; return .permissionDenied }; return .open(latencyMS: 1) }
+            }
+        }
+        var o = ScanEngine.Options()
+        o.permissionGrace = .seconds(10)
+        let r = try await ScanEngine(prober: Prompt(), resolver: FakeNames(), browser: nil, options: o).scan(net, ports: [80], policy: try policy())
+        XCTAssertFalse(r.hosts.isEmpty)
+    }
     func testDiff() {
         func report(_ ports: [UInt16], _ h: [HostObservation]) -> ScanReport { .init(network: net, startedAt: .now, finishedAt: .now, ports: ports, hosts: h) }
         func host(_ ip: String, _ p: [UInt16]) -> HostObservation { .init(ip: IPv4(ip)!, openPorts: p.map { .init(port: $0, latencyMS: 1) }, lastSeen: .now) }

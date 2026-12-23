@@ -26,10 +26,9 @@ public final class BLEScanner: NSObject, CBCentralManagerDelegate, @unchecked Se
                 // La création du gestionnaire déclenche la demande d'autorisation système.
                 self.central = CBCentralManager(delegate: self, queue: self.queue, options: [CBCentralManagerOptionShowPowerAlertKey: true])
             }
-            c.onTermination = { [weak self] _ in
-                guard let self else { return }
-                queue.async { self.stop() }
-            }
+            // Capture forte voulue : CoreBluetooth ne retient pas son délégué. Le flux garde donc le scanner en vie,
+            // même créé à la volée (« BLEScanner().events() »), et le libère à la fin de l'écoute.
+            c.onTermination = { _ in self.queue.async { self.stop() } }
         }
     }
 

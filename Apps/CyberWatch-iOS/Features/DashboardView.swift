@@ -36,6 +36,13 @@ struct DashboardView: View {
                              color: servers.contains { $0.lastIssue != nil } ? CW.orange : CW.green)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
+            Section("Agir") {
+                QuickScanButton()
+                action("Écouter le Bluetooth autour de moi", "dot.radiowaves.left.and.right") { BluetoothView() }
+                action("Tester ma connexion", "speedometer") { WiFiView() }
+                action("Vérifier un site ou une IP", "globe") { OSINTView() }
+                action("Chercher une faille connue", "ladybug") { VulnerabilitiesView() }
+            }
             if !app.services.operations.running.isEmpty {
                 Section("En cours") { ForEach(ModuleID.allCases) { RunningRow(module: $0) } }
             }
@@ -55,6 +62,9 @@ struct DashboardView: View {
         }
         .navigationTitle("CYBER WATCH").cyberScreen()
         .task { app.refreshPosture() }
+    }
+    private func action(_ title: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
+        NavigationLink(destination: destination) { Label(title, systemImage: symbol) }.cyberRow()
     }
 }
 

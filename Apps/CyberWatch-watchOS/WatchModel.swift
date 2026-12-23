@@ -94,6 +94,8 @@ final class WatchModel {
 final class RadarModel {
     private(set) var devices: [TrackedPeripheral] = []
     private(set) var isScanning = false
+    private(set) var isListening = false
+    func device(_ id: UUID) -> TrackedPeripheral? { devices.first { $0.id == id } }
     private(set) var problem: String?
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -105,14 +107,15 @@ final class RadarModel {
             var tracker = BLETracker(historyLimit: 20), last = ContinuousClock.now
             loop: for await e in BLEScanner().events() {
                 switch e {
-                case .ready: break
+                case .ready: isListening = true
                 case .unavailable(let r): problem = r; break loop
                 case .advertisement(let ad):
-                    tracker.ingest(ad)
-                    if ContinuousClock.now - last > .seconds(1) { devices = tracker.filtered(); last = .now }
+                    let isNew = tracker.ingest(ad)
+                    if isNew && devices.count < 5 || ContinuousClock.now - last > .seconds(1) { devices = tracker.filtered(); last = .now }
                 }
             }
             devices = tracker.filtered()
+            isListening = false
             isScanning = false
         }
     }

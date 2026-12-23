@@ -22,6 +22,7 @@ final class SmokeTests: XCTestCase {
 
     func testEveryScreenOpens() {
         XCTAssertTrue(app.staticTexts["Score de sécurité"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Analyser mon Wi-Fi"].exists)
         shot("01-centre")
         open("Réseau"); shot("02-reseau")
         open("Radar"); shot("03-radar")
