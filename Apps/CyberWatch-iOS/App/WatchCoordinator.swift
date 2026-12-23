@@ -151,11 +151,7 @@ final class WatchCoordinator {
             }
             // Risque réseau : reconstruit depuis les appareils présents (ports ouverts stockés).
             let present = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan }, sort: [SortDescriptor(\.lastSeen, order: .reverse)], limit: 64)
-            let hosts = present.compactMap { d -> HostObservation? in
-                guard let ip = IPv4(d.ip) else { return nil }
-                return HostObservation(ip: ip, hostname: d.name, openPorts: d.openPorts.map { OpenPort(port: UInt16($0), latencyMS: 0) }, lastSeen: d.lastSeen)
-            }
-            let risk = NetworkRisk.assess(hosts: hosts)
+            let risk = NetworkRisk.assess(hosts: present.compactMap(\.decodedObservation))
             s.networkRiskCount = risk.count
             s.networkRisk = risk.isEmpty ? nil : NetworkRisk.level(risk)
             s.flipper = FlipperStatus.load()?.item
