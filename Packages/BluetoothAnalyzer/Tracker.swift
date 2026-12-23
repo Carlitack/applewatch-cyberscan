@@ -57,11 +57,17 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     /// Appareil à regarder de plus près. Une annonce s'imite facilement : c'est un indice, pas une preuve.
     public var notice: String? {
         switch category {
-        case .tracker: "Balise de localisation (supposée). Si elle vous suit et n'est pas à vous, cherchez-la avec « Localiser »."
+        // Un surnom vaut reconnaissance : la balise est connue de l'utilisateur.
+        case .tracker where nickname != nil: nil
+        case .tracker where isPersistent: "Balise supposée, captée depuis \(Int(presence / 60)) min. Si vous vous êtes déplacé et qu'elle n'est pas à vous, cherchez-la avec « Localiser »."
+        case .tracker: "Balise de localisation (supposée). Si elle est à vous, donnez-lui un nom pour ne plus être averti."
         case .hackingTool: "S'annonce comme un Flipper Zero (supposé). Sa présence ne prouve aucune attaque."
         default: nil
         }
     }
+    /// Temps entre la première et la dernière annonce. Sans position : une balise immobile près de vous dure aussi.
+    public var presence: TimeInterval { lastSeen.timeIntervalSince(firstSeen) }
+    public var isPersistent: Bool { category == .tracker && nickname == nil && presence >= 600 }
     /// Annonce reçue depuis moins de 30 secondes.
     public func isRecent(at date: Date) -> Bool { date.timeIntervalSince(lastSeen) < 30 }
     /// Nature déduite des annonces quand aucun nom n'est émis.
@@ -110,7 +116,11 @@ public struct BLETracker: Sendable {
     private let historyLimit: Int
     private let smoothing = 0.3
     private var nicknames: [UUID: String]
-    public init(historyLimit: Int = 120, nicknames: [UUID: String] = [:]) { self.historyLimit = historyLimit; self.nicknames = nicknames }
+    public init(historyLimit: Int = 120, nicknames: [UUID: String] = [:], firstSeen: [UUID: Date] = [:]) {
+        self.historyLimit = historyLimit; self.nicknames = nicknames; earlier = firstSeen
+    }
+    /// Premières détections des écoutes précédentes.
+    private let earlier: [UUID: Date]
 
     public mutating func setNickname(_ name: String?, for id: UUID) {
         nicknames[id] = name
@@ -129,7 +139,7 @@ public struct BLETracker: Sendable {
             peripherals[ad.id] = TrackedPeripheral(
                 id: ad.id, name: ad.name, services: ad.serviceUUIDs, companyID: ad.companyID,
                 isFindMyBeacon: ad.isFindMyBeacon, manufacturer: ad.manufacturer, appleTypes: BLEIdentity.appleMessageTypes(ad.manufacturer),
-                nickname: nicknames[ad.id], isConnectable: ad.isConnectable, isConnected: ad.isConnected, firstSeen: ad.date, lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
+                nickname: nicknames[ad.id], isConnectable: ad.isConnectable, isConnected: ad.isConnected, firstSeen: min(earlier[ad.id] ?? ad.date, ad.date), lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
                 history: valid ? [SignalSample(date: ad.date, rssi: ad.rssi)] : [])
             return true
         }

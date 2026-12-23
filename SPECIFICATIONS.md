@@ -52,6 +52,10 @@ Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier 
 
 Identifie chaque service par sa réponse, puis relève : TLS obsolète ou faible, certificats, algorithmes SSH, SMB 1 et signature, RDP sans NLA, VNC ouvert, Telnet, FTP, SMTP, IMAP et POP3 en clair, accès anonymes (FTP, MQTT, Redis, Elasticsearch), HTTP (connexion en clair, cookies, en-têtes, index).
 
+Relève aussi : dépôt Git et page d'état Apache exposés, API Docker, Memcached et CouchDB ouverts, flux RTSP sans mot de passe, version DNS, Terrapin. Compare avec l'audit précédent.
+
+Synthèse et explications par Apple Intelligence (iOS 26, modèle local). Les réponses des machines ne lui sont jamais transmises.
+
 Limité au périmètre autorisé et journalisé. Aucun exploit, aucun essai de mot de passe. Rien n'est envoyé aux ports d'impression (515, 9100 à 9107). Les CVE sont rapprochées par version et restent à vérifier.
 
 Contrôle : `Scripts/audit-integration.sh` lance de vrais services mal configurés sur 127.0.0.1.

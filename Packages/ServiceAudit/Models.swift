@@ -76,3 +76,31 @@ public struct AuditReport: Codable, Sendable, Equatable {
         return services.flatMap(\.software).filter { seen.insert($0).inserted }
     }
 }
+
+/// Évolution entre deux audits de la même machine.
+public struct AuditDiff: Codable, Sendable, Equatable {
+    public let appeared: [AuditFinding]
+    /// Absents alors que leur port a été audité de nouveau avec succès.
+    public let resolved: [AuditFinding]
+    /// Non vérifiables cette fois : port muet, ou accès anonymes non testés.
+    public let unverified: [AuditFinding]
+    public let versionChanges: [String]
+    public var isEmpty: Bool { appeared.isEmpty && resolved.isEmpty && unverified.isEmpty && versionChanges.isEmpty }
+
+    public init(from old: AuditReport, to new: AuditReport) {
+        let before = Set(old.findings.map(\.id)), after = Set(new.findings.map(\.id))
+        let answered = Set(new.services.filter { $0.name != nil }.map(\.port))
+        appeared = new.findings.filter { !before.contains($0.id) }
+        let gone = old.findings.filter { !after.contains($0.id) }
+        // Un audit moins complet, ou un service qui se tait, ne prouve pas une correction.
+        let comparable = { (f: AuditFinding) in answered.contains(f.port) && (new.accessChecks || !old.accessChecks) }
+        resolved = gone.filter(comparable)
+        unverified = gone.filter { !comparable($0) }
+        let was = Dictionary(old.services.map { ($0.port, $0) }, uniquingKeysWith: { a, _ in a })
+        versionChanges = new.services.compactMap { s in
+            guard let o = was[s.port], !o.software.isEmpty, !s.software.isEmpty else { return nil }
+            let a = o.software.map(\.title).joined(separator: ", "), b = s.software.map(\.title).joined(separator: ", ")
+            return a == b ? nil : "Port \(s.port) : \(a) → \(b)"
+        }
+    }
+}

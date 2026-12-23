@@ -12,8 +12,8 @@ export PATH="$PATH:/usr/sbin"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$D/k.pem" -out "$D/c.pem" -days 10 -subj /CN=banc.test 2>/dev/null
 start openssl s_server -accept 127.0.0.1:21443 -key "$D/k.pem" -cert "$D/c.pem" -www -cipher 'ALL:@SECLEVEL=0' -no_tls1_3 -legacy_renegotiation
 spec+=" 21443=tls-old,cert-self,cert-soon"
-mkdir "$D/www"; touch "$D/www/note.txt"
-start python3 -m http.server 21080 --bind 127.0.0.1 --directory "$D/www"; spec+=" 21080=http-listing"
+mkdir -p "$D/www/.git"; echo "ref: refs/heads/main" >"$D/www/.git/HEAD"
+start python3 -m http.server 21080 --bind 127.0.0.1 --directory "$D/www"; spec+=" 21080=http-listing,http-git"
 if has sshd; then
   ssh-keygen -q -t rsa -N '' -f "$D/host"; mkdir -p /run/sshd 2>/dev/null || true
   start "$(command -v sshd)" -D -e -f /dev/null -h "$D/host" -p 21022 -o ListenAddress=127.0.0.1 -o PidFile=none -o KexAlgorithms=+diffie-hellman-group14-sha1 -o Ciphers=+aes128-cbc
@@ -31,6 +31,7 @@ if has smbd; then
   printf '[global]\nserver min protocol = NT1\ninterfaces = 127.0.0.1\nbind interfaces only = yes\nsmb ports = 445\nprivate dir = %s/smb\nlock directory = %s/smb\nstate directory = %s/smb\ncache directory = %s/smb\npid directory = %s/smb\nncalrpc dir = %s/smb/n\nlog file = %s/smb/log\n' "$D" "$D" "$D" "$D" "$D" "$D" "$D" >"$D/smb.conf"
   start smbd -F --no-process-group -s "$D/smb.conf"; spec+=" 445=smb1,smb-signing"
 fi
+if has memcached; then start memcached -u nobody -l 127.0.0.1 -p 11211 -U 0; spec+=" 11211=memcached-open"; fi
 if has Xvnc; then start Xvnc :77 -rfbport 21900 -localhost -SecurityTypes None; spec+=" 21900=vnc-open"; fi
 sleep 3
 CW_AUDIT_PORTS="${spec# }" swift test --filter AuditIntegrationTests "$@"

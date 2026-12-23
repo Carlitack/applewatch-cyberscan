@@ -40,7 +40,10 @@ final class BluetoothModel {
         problem = nil
         isListening = false
         stoppedByUser = false
-        tracker = BLETracker(nicknames: nicknames)
+        // Au-delà d'une journée, l'identifiant d'une balise a changé : l'ancienneté ne voudrait plus rien dire.
+        let limit = Date().addingTimeInterval(-86400)
+        let recent = services.attempt { try services.repository.fetch(#Predicate<BluetoothDeviceRecord> { $0.lastSeen > limit }) } ?? []
+        tracker = BLETracker(nicknames: nicknames, firstSeen: recent.reduce(into: [:]) { $0[$1.uuid] = max($1.firstSeen, limit) })
         visible = [:]
         // L'écoute dure jusqu'à l'arrêt : une annulation est ici la fin normale.
         await services.operations.run(id: id, module: .bluetooth, action: "Radar Bluetooth") { [self] _ in

@@ -58,6 +58,39 @@ final class AuditTests: XCTestCase {
         let open = try await check([1, 1]), weak = try await check([1, 2]), modern = try await check([1, 30])
         XCTAssertEqual(open, ["vnc-open"]); XCTAssertEqual(weak, ["vnc-weak"]); XCTAssertEqual(modern, [])
     }
+    func testDiffOnlyClaimsAFixWhenTheServiceAnswered() {
+        func report(_ access: Bool, _ named: Bool, _ checks: [String]) -> AuditReport {
+            var s = AuditedService(port: 21); s.name = named ? "FTP" : nil
+            return AuditReport(host: "h", startedAt: .now, finishedAt: .now, accessChecks: access, services: [s],
+                               findings: checks.map { AuditFinding($0, port: 21, $0, .configuration, .low, evidence: "", recommendation: "", reference: "") })
+        }
+        let old = report(true, true, ["ftp-anon"])
+        XCTAssertEqual(AuditDiff(from: old, to: report(true, true, [])).resolved.count, 1)
+        XCTAssertEqual(AuditDiff(from: old, to: report(true, false, [])).unverified.count, 1, "service muet")
+        XCTAssertEqual(AuditDiff(from: old, to: report(false, true, [])).unverified.count, 1, "accès non testés")
+        XCTAssertEqual(AuditDiff(from: old, to: report(true, true, ["ftp-anon", "ftp-clear"])).appeared.map(\.check), ["ftp-clear"])
+        XCTAssertTrue(AuditDiff(from: old, to: old).isEmpty)
+    }
+    func testExposedFilesNeedTheRightContent() async throws {
+        func checks(_ body: String) async throws -> Set<String> {
+            Set(try await run([80]) { _, _, _ in Data("HTTP/1.1 200 OK\r\n\r\n\(body)".utf8) }.0.findings.map(\.check))
+        }
+        let git = try await checks("ref: refs/heads/main\n"), spa = try await checks("<html>app</html>")
+        XCTAssertTrue(git.contains("http-git")); XCTAssertFalse(spa.contains("http-git")); XCTAssertFalse(spa.contains("http-status"))
+    }
+    func testDNSVersion() {
+        let q = Array(DNSProbe.versionQuery)
+        XCTAssertEqual(q.count, 32)
+        let answer: [UInt8] = [0, 0, 0x43, 0x57, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0] + q[14...] + [0xC0, 12, 0, 16, 0, 3, 0, 0, 0, 0, 0, 5, 4] + Array("9.18".utf8)
+        XCTAssertEqual(DNSProbe.version(Data(answer)), "9.18")
+        XCTAssertNil(DNSProbe.version(Data(q)), "une question n'est pas une réponse")
+    }
+    func testTerrapin() {
+        var a = SSHProbe.Algorithms(kex: ["curve25519-sha256"], hostKeys: [], ciphers: ["chacha20-poly1305@openssh.com"], macs: [])
+        XCTAssertTrue(SSHProbe.terrapin(a))
+        a.kex.append("kex-strict-s-v00@openssh.com")
+        XCTAssertFalse(SSHProbe.terrapin(a))
+    }
     func testBinaryAnswers() {
         XCTAssertEqual(RDPProbe.parse(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 3, 0, 8, 0, 5, 0, 0, 0])), .nlaRequired)
         XCTAssertEqual(RDPProbe.parse(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 1, 0, 0, 0])), .tlsWithoutNLA)
@@ -75,7 +108,7 @@ final class AuditTests: XCTestCase {
             // Tranche dont les indices ne commencent pas à zéro.
             let d = Data([0, 0] + b)[2...]
             _ = TLSProbe.parse(d); _ = SSHProbe.algorithms(d); _ = SMBProbe.smb2(d); _ = SMBProbe.acceptsSMB1(d)
-            _ = RDPProbe.parse(d); _ = MQTTProbe.code(d); _ = HTTPReply(d); _ = Fingerprint.printable(d)
+            _ = RDPProbe.parse(d); _ = DNSProbe.version(d); _ = MQTTProbe.code(d); _ = HTTPReply(d); _ = Fingerprint.printable(d)
         }
         XCTAssertFalse(Fingerprint.printable(Data("a\u{1B}[31m\u{202E}b\n# c".utf8)).contains("\u{1B}"))
     }

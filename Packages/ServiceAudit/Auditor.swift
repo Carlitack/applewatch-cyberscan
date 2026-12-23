@@ -8,7 +8,7 @@ import PentestManager
 public struct ServiceAuditor: Sendable {
     /// Imprimantes : tout octet reçu y est imprimé. On n'y envoie rien.
     static let silentPorts: Set<UInt16> = Set(9100...9107).union([515])
-    static let httpFirst: Set<UInt16> = [80, 631, 3000, 5000, 8000, 8080, 8081, 8123, 8888, 9200, 32400]
+    static let httpFirst: Set<UInt16> = [80, 631, 2375, 5984, 3000, 5000, 8000, 8080, 8081, 8123, 8888, 9200, 32400]
     static let tlsFirst: Set<UInt16> = [443, 636, 993, 995, 5001, 8006, 8009, 8443, 9443]
     public static let maxPorts = 64
 
@@ -73,6 +73,9 @@ private struct Session {
         case 3389: await rdp(); return
         case 1883: if accessChecks { await mqtt() }; return
         case 6379: if accessChecks { await redis() }; return
+        case 11211: if accessChecks { await memcached() }; return
+        case 53: await dns(); return
+        case 554, 8554: await rtsp(); return
         case _ where ServiceAuditor.tlsFirst.contains(port): if await tls() { return }; _ = await http(tls: false); return
         case _ where ServiceAuditor.httpFirst.contains(port): if await http(tls: false) { return }; _ = await tls(); return
         default: break
@@ -113,6 +116,9 @@ private struct Session {
     private func talk(_ steps: [Step], tls: Bool = false) async -> [Data] {
         (try? await auditor.transport.exchange(host: host, port: port, tls: tls, steps: steps, timeout: auditor.timeout)) ?? []
     }
+    private func fetch(_ path: String, _ tls: Bool) async -> HTTPReply? {
+        await talk([HTTPReply.request(host, port, path: path)], tls: tls).first.flatMap(HTTPReply.init)
+    }
     private mutating func describe(_ d: Data) {
         guard !d.isEmpty else { return }
         service.banner = Fingerprint.printable(d)
@@ -139,6 +145,9 @@ private struct Session {
             add("ssh-v1", "Protocole SSH 1 obsolète", .configuration, .high, Fingerprint.printable(Data((ident ?? "").utf8)), "Imposer SSH 2.", "CWE-327")
         }
         guard let a = SSHProbe.algorithms(d) else { return }
+        if SSHProbe.terrapin(a) {
+            add("ssh-terrapin", "SSH sans protection Terrapin", .configuration, .medium, "« kex-strict-s-v00@openssh.com » absent avec un chiffrement concerné (CVE-2023-48795)", "Mettre à jour le serveur SSH, ou retirer ChaCha20-Poly1305 et les couples CBC avec MAC « etm ».", "CWE-354")
+        }
         let weak = SSHProbe.weak(a)
         if !weak.isEmpty {
             add("ssh-weak", "Algorithmes SSH affaiblis acceptés", .configuration, weak.contains { $0.contains("group1-") || $0.hasPrefix("arcfour") || $0 == "none" || $0 == "ssh-dss" } ? .medium : .low,
@@ -218,6 +227,35 @@ private struct Session {
         add("redis-open", "Redis sans authentification", .authentication, .critical, "PING accepté sans mot de passe", "Activer requirepass ou les ACL, protected-mode, et écouter sur 127.0.0.1.", "CWE-306")
     }
 
+    private mutating func memcached() async {
+        let t = String(decoding: await talk([Step("version\r\n", until: Self.line)]).first ?? Data(), as: UTF8.self)
+        guard t.hasPrefix("VERSION ") else { return }
+        service.name = "Memcached"
+        service.banner = Fingerprint.printable(Data(t.utf8))
+        add("memcached-open", "Memcached sans authentification", .authentication, .high, service.banner ?? "", "Écouter sur 127.0.0.1 et filtrer le port 11211.", "CWE-306")
+    }
+
+    private mutating func dns() async {
+        guard let v = await talk([Step(DNSProbe.versionQuery, until: DNSProbe.isComplete)]).first.flatMap(DNSProbe.version) else { return }
+        service.name = "DNS"
+        guard !v.isEmpty else { return }
+        service.banner = v
+        add("dns-version", "Version du serveur DNS divulguée", .reconnaissance, .info, "version.bind : \(v)", "Masquer la version (option « version » de BIND, « hide-version » d'Unbound).", "CWE-200")
+    }
+
+    private mutating func rtsp() async {
+        let end: @Sendable (Data) -> Bool = { $0.firstRange(of: Data("\r\n\r\n".utf8)) != nil }
+        var steps = [Step("OPTIONS rtsp://\(host):\(port)/ RTSP/1.0\r\nCSeq: 1\r\n\r\n", until: end)]
+        if accessChecks { steps.append(Step("DESCRIBE rtsp://\(host):\(port)/ RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n\r\n", until: end)) }
+        let r = await talk(steps)
+        guard let first = r.first, first.starts(with: Data("RTSP/".utf8)) else { return }
+        service.name = "RTSP (vidéo)"
+        describe(first)
+        if r.count > 1, String(decoding: r[1].prefix(12), as: UTF8.self).hasPrefix("RTSP/1.0 200") {
+            add("rtsp-open", "Flux vidéo décrit sans mot de passe", .authentication, .high, "DESCRIBE accepté (200). Aucune image lue.", "Exiger une authentification sur la caméra et l'isoler du réseau principal.", "CWE-306")
+        }
+    }
+
     private mutating func mqtt() async {
         let r = await talk([Step(MQTTProbe.connect) { $0.count >= 4 }, Step(MQTTProbe.disconnect) { _ in true }])
         guard let c = r.first.flatMap(MQTTProbe.code) else { return }
@@ -295,6 +333,22 @@ private struct Session {
             merge([DetectedSoftware(vendor: "elastic", product: "elasticsearch", version: v, title: "Elasticsearch \(v)", isDistributionBuild: false)])
             add("elastic-open", "Elasticsearch sans authentification", .authentication, .critical, "L'API répond sans identifiants (version \(v))", "Activer la sécurité X-Pack et filtrer le port.", "CWE-306")
             return true
+        }
+        if port == 2375, let v = await fetch("/version", tls), v.status == 200, v.body.contains("\"ApiVersion\"") {
+            service.name = "API Docker"
+            add("docker-open", "API Docker ouverte", .authentication, .critical, "GET /version accepté sans certificat client. Cette API donne le contrôle de la machine.", "Ne pas exposer l'API, ou imposer TLS mutuel (2376).", "CWE-306")
+            return true
+        }
+        if r.body.contains("\"couchdb\":\"Welcome\"") {
+            service.name = "CouchDB"
+            add("db-exposed", "Base de données joignable depuis le réseau", .networkExposure, .medium, "CouchDB répond à la racine", "Écouter sur 127.0.0.1 ou filtrer par pare-feu.", "CWE-668")
+        }
+        // Le contenu est vérifié : beaucoup d'applications répondent 200 à toute adresse.
+        if let g = await fetch("/.git/HEAD", tls), g.status == 200, g.body.hasPrefix("ref: refs/") {
+            add("http-git", "Dépôt Git exposé", .configuration, .high, "GET /.git/HEAD : " + Fingerprint.printable(Data(g.body.utf8), limit: 80), "Bloquer l'accès à /.git et renouveler les secrets présents dans l'historique.", "CWE-527")
+        }
+        if let s = await fetch("/server-status", tls), s.status == 200, s.body.contains("Apache Server Status") {
+            add("http-status", "Page d'état Apache publique", .configuration, .medium, "GET /server-status accepté : requêtes et adresses des clients visibles", "Restreindre mod_status à l'administration (Require local).", "CWE-200")
         }
         let basic = r.values("www-authenticate").contains { $0.lowercased().hasPrefix("basic") }
         let form = Fingerprint.first(#"<input[^>]*type\s*=\s*["']?(password)"#, in: r.body) != nil

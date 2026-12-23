@@ -23,6 +23,7 @@ final class AuditModel {
     @ObservationIgnored private let source: VulnerabilityService
     private(set) var reports: [String: AuditReport] = [:]
     private(set) var matches: [String: [Match]] = [:]
+    private(set) var diffs: [String: AuditDiff] = [:]
 
     init(_ s: AppServices, transport: any AuditTransport = NetworkTransport()) {
         services = s
@@ -35,8 +36,11 @@ final class AuditModel {
     func audit(_ host: String, ports: [UInt16], accessChecks: Bool) async -> CyberOperation {
         await services.operations.run(module: .pentest, action: accessChecks ? "Audit de services, accès anonymes compris" : "Audit de services", scope: host) { [self] progress in
             let r = try await auditor.audit(host: host, ports: ports, accessChecks: accessChecks, policy: services.repository.policy()) { await progress($0) }
+            let previous = previousReport(host)
             reports[host] = r
             matches[host] = nil
+            diffs[host] = previous.map { AuditDiff(from: $0, to: r) }
+            try r.json().write(to: file(host), options: [.atomic, .completeFileProtection])
             for f in r.findings where f.severity >= .high {
                 services.raise(SecurityEvent(module: .pentest, severity: f.severity, title: f.title, detail: "\(host):\(f.port). \(f.evidence)", key: "audit|\(host)|\(f.id)"))
             }
@@ -44,6 +48,21 @@ final class AuditModel {
             return "\(r.services.count { $0.name != nil }) service(s) identifié(s), \(r.findings.count) constat(s)"
         }
     }
+
+    /// Dernier audit de chaque machine, gardé chiffré par iOS pour la comparaison suivante.
+    private func file(_ host: String) throws -> URL {
+        let dir = URL.applicationSupportDirectory.appending(path: "Audits", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appending(path: String(host.map { $0.isLetter || $0.isNumber || "-.".contains($0) ? $0 : "_" }) + ".json")
+    }
+    private func previousReport(_ host: String) -> AuditReport? {
+        if let r = reports[host] { return r }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return (try? file(host)).flatMap { try? Data(contentsOf: $0) }.flatMap { try? d.decode(AuditReport.self, from: $0) }
+    }
+    /// Recharge le dernier audit à l'ouverture de l'écran.
+    func load(_ host: String) { if reports[host] == nil { reports[host] = previousReport(host) } }
 
     func findCVEs(_ host: String) async {
         guard let list = reports[host]?.software, !list.isEmpty else { return }
@@ -119,9 +138,23 @@ struct AuditView: View {
             } header: { Text("\(host) · \(ports.count) port(s)") } footer: {
                 Text("Identifie chaque service en dialoguant avec lui et relève sa configuration. Aucun exploit, aucun essai de mot de passe, aucune écriture. L'option teste FTP anonyme, MQTT et Redis ouverts.")
             }
-            if let report { results(report) }
+            if let d = app.audit.diffs[host] {
+                Section("Depuis l'audit précédent") {
+                    if d.isEmpty { Text("Aucun changement").foregroundStyle(CW.secondary).cyberRow() }
+                    ForEach(d.appeared) { Label("\($0.title) (port \($0.port))", systemImage: "plus.circle").foregroundStyle(CW.red).font(.caption).cyberRow() }
+                    ForEach(d.resolved) { Label("Corrigé : \($0.title) (port \($0.port))", systemImage: "checkmark.circle").foregroundStyle(CW.green).font(.caption).cyberRow() }
+                    ForEach(d.unverified) { Label("Non revérifié : \($0.title) (port \($0.port))", systemImage: "questionmark.circle").foregroundStyle(CW.secondary).font(.caption).cyberRow() }
+                    ForEach(d.versionChanges, id: \.self) { Label($0, systemImage: "arrow.left.arrow.right").font(.caption).cyberRow() }
+                }
+            }
+            if let report {
+                Text("Audit du \(report.finishedAt.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(CW.secondary).cyberRow()
+                if !report.findings.isEmpty { Section("Synthèse") { AssistantText(title: "Rédiger la synthèse", prompt: Assistant.summaryPrompt(report)).id(report.finishedAt).cyberRow() } }
+                results(report)
+            }
         }
         .navigationTitle("Audit").cyberScreen()
+        .onAppear { app.audit.load(host) }
         .toolbar {
             if let report {
                 Menu("Exporter", systemImage: "square.and.arrow.up") {
@@ -154,6 +187,7 @@ struct AuditView: View {
                         Text(f.evidence).font(.caption.monospaced()).textSelection(.enabled)
                         Text(f.recommendation).font(.caption)
                         Text("\(f.reference) · \(f.category.title)").font(.caption2).foregroundStyle(CW.secondary)
+                        AssistantText(title: "Expliquer", prompt: Assistant.explainPrompt(f))
                     }
                 } label: {
                     HStack {

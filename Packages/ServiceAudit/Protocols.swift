@@ -100,6 +100,11 @@ enum SSHProbe {
         }
         return Algorithms(kex: lists[0], hostKeys: lists[1], ciphers: Array(Set(lists[2] + lists[3])).sorted(), macs: Array(Set(lists[4] + lists[5])).sorted())
     }
+    /// Terrapin (CVE-2023-48795) : chiffrements concernés proposés sans la contre-mesure « strict kex ».
+    static func terrapin(_ a: Algorithms) -> Bool {
+        guard !a.kex.contains("kex-strict-s-v00@openssh.com") else { return false }
+        return a.ciphers.contains("chacha20-poly1305@openssh.com") || (a.ciphers.contains { $0.hasSuffix("-cbc") } && a.macs.contains { $0.contains("-etm@") })
+    }
     static func weak(_ a: Algorithms) -> [String] {
         a.kex.filter { ["diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1", "diffie-hellman-group-exchange-sha1"].contains($0) }
             + a.hostKeys.filter { ["ssh-dss", "ssh-rsa"].contains($0) }
@@ -147,6 +152,27 @@ enum MQTTProbe {
     static func code(_ d: Data) -> Int? { let b = Array(d); return b.count >= 4 && b[0] == 0x20 && b[1] == 2 ? Int(b[3]) : nil }
 }
 
+enum DNSProbe {
+    /// « version.bind », classe CHAOS, type TXT, sur TCP.
+    static let versionQuery = Data([0, 30, 0x43, 0x57, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7] + Array("version".utf8) + [4] + Array("bind".utf8) + [0, 0, 16, 0, 3])
+    static func isComplete(_ d: Data) -> Bool { var r = ByteReader(d); guard let n = r.u16() else { return false }; return r.remaining >= n }
+    /// nil : ce n'est pas du DNS. Chaîne vide : version non divulguée.
+    static func version(_ d: Data) -> String? {
+        var r = ByteReader(d)
+        guard r.u16() != nil, r.u16() == 0x4357, let flags = r.u16(), flags & 0x8000 != 0, r.u16() != nil, let answers = r.u16(), r.take(4) != nil else { return nil }
+        guard answers > 0, r.take(18) != nil, skipName(&r), r.u16() == 16, r.take(6) != nil, r.u16() != nil, let n = r.u8(), let text = r.take(n) else { return "" }
+        return Fingerprint.printable(Data(text), limit: 80)
+    }
+    private static func skipName(_ r: inout ByteReader) -> Bool {
+        while let n = r.u8() {
+            if n == 0 { return true }
+            if n >= 0xC0 { return r.u8() != nil }
+            guard r.take(n) != nil else { return false }
+        }
+        return false
+    }
+}
+
 struct HTTPReply {
     let status: Int
     let headers: [(name: String, value: String)]
@@ -167,8 +193,8 @@ struct HTTPReply {
         }
         body = split.map { String(decoding: d[$0.upperBound...], as: UTF8.self) } ?? ""
     }
-    static func request(_ host: String, _ port: UInt16) -> Step {
-        Step("GET / HTTP/1.1\r\nHost: \(host)\([80, 443].contains(port) ? "" : ":\(port)")\r\nUser-Agent: CyberWatch-Audit/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n") { d in
+    static func request(_ host: String, _ port: UInt16, path: String = "/") -> Step {
+        Step("GET \(path) HTTP/1.1\r\nHost: \(host)\([80, 443].contains(port) ? "" : ":\(port)")\r\nUser-Agent: CyberWatch-Audit/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n") { d in
             guard d.count < 131_072 else { return true }
             guard let end = d.firstRange(of: Data("\r\n\r\n".utf8)) else { return d.count > 16 && !d.starts(with: Data("HTTP/".utf8)) }
             guard let r = HTTPReply(d), let n = r.values("content-length").first.flatMap(Int.init) else { return false }

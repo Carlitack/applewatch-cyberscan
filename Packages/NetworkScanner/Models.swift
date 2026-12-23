@@ -123,7 +123,7 @@ public enum WellKnownPorts {
     public static let names: [UInt16: String] = [
         21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 80: "HTTP", 110: "POP3", 139: "NetBIOS", 143: "IMAP",
         389: "LDAP", 443: "HTTPS", 445: "SMB", 515: "LPD", 548: "AFP", 554: "RTSP", 587: "SMTP (soumission)", 631: "IPP",
-        993: "IMAPS", 995: "POP3S", 1433: "SQL Server", 1883: "MQTT", 2049: "NFS", 3000: "HTTP (dev)", 3306: "MySQL",
+        993: "IMAPS", 995: "POP3S", 1433: "SQL Server", 1883: "MQTT", 2049: "NFS", 2375: "API Docker", 5984: "CouchDB", 8554: "RTSP (alt.)", 11211: "Memcached", 3000: "HTTP (dev)", 3306: "MySQL",
         3389: "RDP", 5000: "UPnP / AirPlay", 5432: "PostgreSQL", 5900: "VNC", 6379: "Redis", 7000: "AirPlay",
         8006: "Proxmox", 8009: "Google Cast", 8080: "HTTP (alt.)", 8123: "Home Assistant", 8443: "HTTPS (alt.)",
         9100: "Impression RAW", 9200: "Elasticsearch", 27017: "MongoDB", 32400: "Plex", 62078: "Synchronisation iOS",

@@ -99,4 +99,16 @@ final class BluetoothTests: XCTestCase {
         for secret in ["Camille", id.uuidString, "6E400001", "AABBCC"] { XCTAssertFalse(json.contains(secret), secret) }
         XCTAssertTrue(json.contains("4C0010050102"))
     }
+    func testPersistentTracker() {
+        let id = UUID(), now = Date()
+        func notice(after s: TimeInterval, name: String? = nil, earlier: [UUID: Date] = [:]) -> TrackedPeripheral {
+            var t = BLETracker(nicknames: name.map { [id: $0] } ?? [:], firstSeen: earlier)
+            for d in [now, now.addingTimeInterval(s)] { t.ingest(.init(id: id, name: nil, rssi: -50, serviceUUIDs: ["FD5A"], manufacturerData: nil, date: d)) }
+            return t.peripherals[id]!
+        }
+        XCTAssertFalse(notice(after: 60).isPersistent)
+        XCTAssertTrue(notice(after: 900).notice?.contains("15 min") == true)
+        XCTAssertTrue(notice(after: 60, earlier: [id: now.addingTimeInterval(-1200)]).isPersistent, "écoute précédente")
+        XCTAssertNil(notice(after: 900, name: "Mes clés").notice)
+    }
 }
