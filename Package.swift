@@ -53,7 +53,7 @@ let package = Package(
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "NetworkScanner",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
             "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit",

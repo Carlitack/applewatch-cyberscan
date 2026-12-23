@@ -28,6 +28,14 @@ final class CaptureModel {
         } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
     }
 
+    /// Analyse des octets déjà récupérés (par ex. tirés du Flipper par Bluetooth).
+    func analyze(bytes: [UInt8], filename: String) async {
+        isAnalyzing = true
+        defer { isAnalyzing = false }
+        do { report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(bytes, filename: filename) }.value }
+        catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
+    }
+
     func add(to project: PentestProjectRecord) throws -> Int {
         guard let r = report else { throw CyberError.notFound("analyse") }
         var added = 0

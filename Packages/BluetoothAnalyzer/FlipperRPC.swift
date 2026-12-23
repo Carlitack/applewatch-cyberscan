@@ -7,6 +7,7 @@ public enum FlipperRPC {
     // Champs du oneof `content` de PB.Main.
     enum Content: Int {
         case empty = 4, pingRequest = 5, pingResponse = 6, storageListRequest = 7, storageListResponse = 8
+        case storageReadRequest = 9, storageReadResponse = 10
         case stopSession = 19, storageInfoRequest = 28, storageInfoResponse = 29
         case deviceInfoRequest = 32, deviceInfoResponse = 33
         case powerInfoRequest = 44, powerInfoResponse = 45
@@ -34,6 +35,57 @@ public enum FlipperRPC {
     public static func powerInfo(_ id: UInt32) -> [UInt8] { request(.powerInfoRequest, commandID: id) }
     public static func ping(_ id: UInt32) -> [UInt8] { request(.pingRequest, commandID: id) }
     public static func storageInfo(_ id: UInt32, path: String) -> [UInt8] { request(.storageInfoRequest, commandID: id, inner: string(1, path)) }
+    public static func storageList(_ id: UInt32, path: String) -> [UInt8] { request(.storageListRequest, commandID: id, inner: string(1, path)) }
+    public static func storageRead(_ id: UInt32, path: String) -> [UInt8] { request(.storageReadRequest, commandID: id, inner: string(1, path)) }
+
+    /// Un fichier/dossier d'un ListResponse : type(enum,1) 0=fichier 1=dossier, name(string,2), size(uint32,3).
+    public struct FileEntry: Sendable, Equatable { public var name: String; public var isDir: Bool; public var size: Int }
+    static func files(_ listResponseInner: [UInt8]) -> [FileEntry] {
+        // ListResponse { repeated File file = 1 } : chaque File est un sous-message en field 1.
+        var r = Reader(listResponseInner), out: [FileEntry] = []
+        while !r.atEnd {
+            guard let k = r.varint() else { break }
+            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(Int(n)) {
+                if let f = file(sub) { out.append(f) }
+            } else if !r.skip(UInt8(k & 7)) { break }
+        }
+        return out
+    }
+    static func file(_ sub: [UInt8]) -> FileEntry? {
+        var r = Reader(sub), name = "", isDir = false, size = 0
+        while !r.atEnd {
+            guard let k = r.varint() else { return nil }
+            let field = Int(k >> 3), wire = UInt8(k & 7)
+            switch (field, wire) {
+            case (1, 0): if let v = r.varint() { isDir = v == 1 }
+            case (2, 2): if let n = r.varint(), let b = r.bytes(Int(n)) { name = String(decoding: b, as: UTF8.self) }
+            case (3, 0): if let v = r.varint() { size = Int(v) }
+            default: if !r.skip(wire) { return nil }
+            }
+        }
+        return name.isEmpty ? nil : FileEntry(name: name, isDir: isDir, size: size)
+    }
+    /// Les octets d'un ReadResponse : File.data = field 4 (bytes). La lecture peut arriver en plusieurs messages (has_next).
+    static func readChunk(_ readResponseInner: [UInt8]) -> [UInt8] {
+        // ReadResponse { File file = 1 } ; dans File, data = 4.
+        var r = Reader(readResponseInner)
+        while !r.atEnd {
+            guard let k = r.varint() else { break }
+            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(Int(n)) { return fileData(sub) }
+            else if !r.skip(UInt8(k & 7)) { break }
+        }
+        return []
+    }
+    static func fileData(_ sub: [UInt8]) -> [UInt8] {
+        var r = Reader(sub)
+        while !r.atEnd {
+            guard let k = r.varint() else { break }
+            let field = Int(k >> 3), wire = UInt8(k & 7)
+            if field == 4, wire == 2, let n = r.varint(), let b = r.bytes(Int(n)) { return b }
+            else if !r.skip(wire) { break }
+        }
+        return []
+    }
 
     // MARK: Décodage
 

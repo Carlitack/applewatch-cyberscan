@@ -2,6 +2,7 @@ import CyberCore
 import CyberDesign
 import Database
 import NetworkScanner
+import PentestManager
 import SecurityEngine
 import SwiftData
 import SwiftUI
@@ -11,6 +12,7 @@ final class NetworkModel {
     private let services: AppServices
     private let engine: ScanEngine
     private(set) var lastDiff: ScanDiff?
+    private(set) var lastReport: ScanReport?
 
     init(_ s: AppServices) {
         services = s
@@ -46,6 +48,7 @@ final class NetworkModel {
         return await services.operations.run(id: id, module: .network, action: "Analyse réseau (\(profile.title.lowercased()))", scope: scope?.target.description) { [self] progress in
             guard let scope, case .network(let network) = scope.target else { throw CyberError.notFound("périmètre réseau") }
             let report = try await engine.scan(network, ports: profile.ports, policy: services.repository.policy()) { await progress($0) }
+            lastReport = report
             let outcome = try services.repository.store(report, scope: scope)
             lastDiff = outcome.diff
             for d in outcome.newDevices {
@@ -65,6 +68,21 @@ final class NetworkModel {
             try services.repository.update(device, with: h)
             return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
         }
+    }
+
+    /// Transforme le dernier scan en constats de risque (services dangereux exposés).
+    func riskFindings() -> [NetworkFinding] { lastReport.map(NetworkRisk.assess) ?? [] }
+    func addRisks(to project: PentestProjectRecord) throws -> Int {
+        var added = 0
+        for f in riskFindings() where f.severity > .info {
+            let title = "\(f.title) — \(f.host)"
+            guard !project.findings.contains(where: { $0.title == title }) else { continue }
+            let rec = PentestFindingRecord(title: title, category: PentestCategory.networkExposure.rawValue, severity: f.severity)
+            rec.target = f.host; rec.details = f.detail; rec.recommendation = f.recommendation
+            services.repository.context.insert(rec); rec.project = project; added += 1
+        }
+        project.updatedAt = Date(); try services.repository.save(); services.onDataChange?()
+        return added
     }
 }
 
@@ -145,6 +163,14 @@ struct NetworkView: View {
             Section("Appareils (\(visible.count { $0.respondedLastScan }) en ligne)") {
                 ForEach(visible) { d in NavigationLink { DeviceView(device: d) } label: { DeviceRow(device: d) }.cyberRow() }
                 if visible.isEmpty && !networks.isEmpty { Text("Lancez une analyse pour découvrir les appareils.").foregroundStyle(CW.secondary).cyberRow() }
+            }
+            if !app.network.riskFindings().isEmpty {
+                Section("Sécurité") {
+                    NavigationLink { NetworkRiskView() } label: {
+                        let f = app.network.riskFindings()
+                        Label("Audit de risques (\(f.count))", systemImage: "exclamationmark.shield.fill").foregroundStyle(NetworkRisk.level(f) >= .high ? CW.red : CW.orange)
+                    }.cyberRow()
+                }
             }
         }
         .searchable(text: $search, prompt: "IP, nom, modèle")

@@ -73,4 +73,33 @@ final class FlipperTests: XCTestCase {
         var g = SystemRandomNumberGenerator()
         for _ in 0..<3000 { _ = dec.feed((0..<Int.random(in: 0...40, using: &g)).map { _ in UInt8.random(in: 0...255, using: &g) }) }
     }
+
+    func testStorageListAndReadRequests() {
+        let list = FlipperRPC.storageList(1, path: "/ext/nfc")
+        let mList = FlipperRPC.parse(Array(list.dropFirst()))!
+        XCTAssertEqual(mList.contentField, 7)
+        let read = FlipperRPC.storageRead(2, path: "/ext/nfc/a.nfc")
+        XCTAssertEqual(FlipperRPC.parse(Array(read.dropFirst()))!.contentField, 9)
+    }
+    func testParseListResponseFiles() {
+        // Deux File en field 1 : un dossier "subghz", un fichier "a.nfc" de 120 octets.
+        func fileSub(dir: Bool, name: String, size: Int) -> [UInt8] {
+            var b: [UInt8] = FlipperRPC.tag(1, 0) + FlipperRPC.varint(dir ? 1 : 0)
+            b += FlipperRPC.string(2, name)
+            b += FlipperRPC.tag(3, 0) + FlipperRPC.varint(UInt64(size))
+            return b
+        }
+        let inner = FlipperRPC.lengthDelimited(1, fileSub(dir: true, name: "subghz", size: 0))
+            + FlipperRPC.lengthDelimited(1, fileSub(dir: false, name: "a.nfc", size: 120))
+        let files = FlipperRPC.files(inner)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(files[0], .init(name: "subghz", isDir: true, size: 0))
+        XCTAssertEqual(files[1], .init(name: "a.nfc", isDir: false, size: 120))
+    }
+    func testParseReadResponseChunk() {
+        let payload: [UInt8] = [0x10, 0x20, 0x30, 0x40]
+        let fileMsg = FlipperRPC.lengthDelimited(4, payload)        // File.data = field 4
+        let inner = FlipperRPC.lengthDelimited(1, fileMsg)          // ReadResponse.file = field 1
+        XCTAssertEqual(FlipperRPC.readChunk(inner), payload)
+    }
 }

@@ -48,6 +48,10 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Audit de risques réseau
+
+Après une analyse réseau, transforme le résultat en constats de sécurité : services dangereux exposés (Telnet, FTP, RDP, VNC, SMB, API Docker, bases de données Redis/MySQL/MongoDB/Elasticsearch…), imprimantes exposées, hôtes cumulant plusieurs services sensibles. Gravité par constat, synthèse IA, export vers un projet pentest.
+
 ## Analyse de captures (Wi-Fi / Sub-GHz / NFC / RFID)
 
 Importe les fichiers écrits par le Flipper / Marauder et les analyse hors ligne, sans rien émettre :
@@ -58,6 +62,9 @@ Importe les fichiers écrits par le Flipper / Marauder et les analyse hors ligne
 Constats rattachés à une catégorie pentest, synthèse par Apple Intelligence (nourrie uniquement de nos constats), export JSON et vers un projet. L'émission/écriture/clonage reste sur le Flipper : l'app lit et juge seulement.
 
 ## Flipper Zero (Bluetooth)
+
+Se connecte à VOTRE Flipper Zero en BLE (lecture seule). Infos appareil (firmware/Momentum, modèle, batterie, carte SD) via GATT + RPC. **Navigateur de fichiers SD** par RPC StorageList/StorageRead : parcourt /ext, télécharge un dump (.sub/.nfc/.rfid/.pcap) par Bluetooth et le passe à l'analyseur de captures. Le Flipper fait les lectures matérielles ; l'iPhone récupère et analyse, n'émet jamais.
+
 
 Se connecte à VOTRE Flipper Zero en BLE et lit ses informations, sans rien modifier : version du micrologiciel (détecte Momentum, Unleashed, RogueMaster, Xtreme), modèle matériel, batterie, espace de la carte SD. Deux niveaux : GATT standard (fiable) puis RPC protobuf sur le service série (après appairage avec le code à 6 chiffres du Flipper). Numéros de champs et UUID conformes au firmware officiel (flipperzero-protobuf, serial_service). Lecture seule.
 

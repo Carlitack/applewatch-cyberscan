@@ -22,6 +22,27 @@ final class FlipperModel {
         }
         if o.status == .failed { message = o.result }
     }
+
+    func listFiles(_ id: UUID, path: String) async -> [FlipperRPC.FileEntry] {
+        var out: [FlipperRPC.FileEntry] = []
+        let o = await services.operations.run(module: .bluetooth, action: "Fichiers Flipper", scope: path) { _ in
+            let f = try await FlipperLink.list(id, path: path)
+            out = f.sorted { a, b in a.isDir != b.isDir ? a.isDir : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+            return "\(f.count) élément(s)"
+        }
+        if o.status == .failed { message = o.result }
+        return out
+    }
+    func download(_ id: UUID, path: String) async -> [UInt8]? {
+        var bytes: [UInt8]?
+        let o = await services.operations.run(module: .bluetooth, action: "Téléchargement Flipper", scope: path) { _ in
+            let d = try await FlipperLink.download(id, path: path)
+            bytes = d
+            return "\(d.count) octet(s)"
+        }
+        if o.status == .failed { message = o.result }
+        return bytes
+    }
 }
 
 struct FlipperView: View {
@@ -59,7 +80,12 @@ struct FlipperView: View {
         }
         .navigationTitle("Flipper Zero").cyberScreen()
         .alert("Lecture impossible", isPresented: Binding(get: { m.message != nil }, set: { if !$0 { m.message = nil } })) { Button("OK") {} } message: { Text(m.message ?? "") }
-        .toolbar { if let r = m.report { Button("Partager", systemImage: "square.and.arrow.up") { export = app.services.attempt { try ExportFile(name: "flipper.json", data: try JSONEncoder.export.encode(FlipperExport(r))) } } } }
+        .toolbar {
+            if let fid = directID ?? candidates.first?.id {
+                NavigationLink { FlipperFilesView(id: fid) } label: { Label("Fichiers SD", systemImage: "folder") }
+            }
+            if let r = m.report { Button("Partager", systemImage: "square.and.arrow.up") { export = app.services.attempt { try ExportFile(name: "flipper.json", data: try JSONEncoder.export.encode(FlipperExport(r))) } } }
+        }
         .sheet(item: $export) { ShareSheet(file: $0) }
     }
 
