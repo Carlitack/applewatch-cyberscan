@@ -57,10 +57,10 @@ final class NetworkModel {
     }
 
     /// Test de ports ciblé sur un appareil du périmètre.
-    func testPorts(of device: DeviceRecord) async {
+    func testPorts(of device: DeviceRecord, ports: [UInt16] = PortProfile.extended.ports) async {
         guard let ip = IPv4(device.ip), let target = IPv4Network(address: ip, prefix: 32) else { return }
         await services.operations.run(module: .network, action: "Test de ports", scope: device.ip) { [self] progress in
-            let report = try await engine.scan(target, ports: PortProfile.extended.ports, policy: services.repository.policy()) { await progress($0) }
+            let report = try await engine.scan(target, ports: ports, policy: services.repository.policy()) { await progress($0) }
             guard let h = report.hosts.first else { return "Aucune réponse de \(device.ip)" }
             try services.repository.update(device, with: h)
             return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
@@ -198,6 +198,7 @@ struct DeviceView: View {
         default: nil
         }
     }
+    private func test(_ ports: [UInt16]) { Task { await app.network.testPorts(of: device, ports: ports) } }
     var body: some View {
         let o = device.decodedObservation
         List {
@@ -227,8 +228,17 @@ struct DeviceView: View {
                 }
                 if o?.openPorts.isEmpty != false { Text("Aucun port ouvert parmi ceux testés").foregroundStyle(CW.secondary).cyberRow() }
                 if app.services.operations.isRunning(.network) { RunningRow(module: .network) }
-                else { Button("Tester \(PortProfile.extended.ports.count) ports", systemImage: "bolt.horizontal") { Task { await app.network.testPorts(of: device) } }.cyberRow() }
-            } header: { Text("Ports TCP ouverts") } footer: { Text("Le service est déduit du numéro de port, pas identifié avec certitude.") }
+                else {
+                    Menu {
+                        Button("Courants (\(PortProfile.extended.ports.count))") { test(PortProfile.extended.ports) }
+                        Button("1 à 1024") { test(Array(1...1024)) }
+                        Button("Tous (65 535), plusieurs minutes") { test(Array(1...65_535)) }
+                    } label: { Label("Tester les ports", systemImage: "bolt.horizontal") }.cyberRow()
+                }
+                if let open = o?.openPorts, !open.isEmpty {
+                    NavigationLink { AuditView(host: device.ip, ports: open.map(\.port)) } label: { Label("Auditer les services", systemImage: "checkmark.shield").fontWeight(.semibold) }.cyberRow()
+                }
+            } header: { Text("Ports TCP ouverts") } footer: { Text("Service déduit du numéro de port. L'audit l'identifie en dialoguant avec lui.") }
             if let s = o?.services, !s.isEmpty {
                 Section("Annonces Bonjour") {
                     ForEach(s, id: \.self) { a in VStack(alignment: .leading) { Text(a.name); Text(a.type).font(.caption.monospaced()).foregroundStyle(CW.secondary) }.cyberRow() }

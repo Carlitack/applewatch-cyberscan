@@ -26,6 +26,11 @@ jobs:
           set -o pipefail
           Scripts/ssh-integration.sh --skip-build 2>&1 | grep -E 'error:|Test Case|Executed'
 
+      - name: Audit contre de vrais services locaux (Network.framework)
+        run: |
+          set -o pipefail
+          Scripts/audit-integration.sh --skip-build 2>&1 | grep -E 'error:|ignoré|Test Case|Executed'
+
   apps:
     name: Apps (${{ matrix.suite }})
     runs-on: macos-26

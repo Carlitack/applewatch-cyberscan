@@ -5,6 +5,7 @@ import CyberCore
 import Database
 import PDFKit
 import WatchBridge
+import ServiceAudit
 import XCTest
 
 /// Tests hébergés par l'app : trousseau réel, composition, parcours transverses.
@@ -114,5 +115,26 @@ final class AppTests: XCTestCase {
         let json = String(decoding: try JSONEncoder.export.encode(Diagnostic(a)), as: UTF8.self)
         XCTAssertTrue(json.contains("\"failed\""), json)
         for secret in ["Mercure", "127.0.0.1", "camille"] { XCTAssertFalse(json.contains(secret), secret) }
+    }
+
+    private struct FakeRedis: AuditTransport {
+        func exchange(host: String, port: UInt16, tls: Bool, steps: [Step], timeout: Duration) async throws -> [Data] { steps.map { _ in Data("+PONG\r\n".utf8) } }
+    }
+    func testAuditFillsOnlyProjectsThatCoverTheTarget() async throws {
+        let a = try app(), r = a.services.repository
+        let model = AuditModel(a.services, transport: FakeRedis())
+        let refused = await model.audit("10.0.0.5", ports: [6379], accessChecks: true)
+        XCTAssertEqual(refused.status, .failed, "hors périmètre")
+        let scope = ScopeRecord(try AuthorizedScope(label: "labo", target: .network(IPv4Network("10.0.0.0/24")!), justification: "propriétaire"))
+        let project = PentestProjectRecord(name: "Thèse", client: "")
+        r.context.insert(scope); r.context.insert(project)
+        try r.save()
+        let done = await model.audit("10.0.0.5", ports: [6379], accessChecks: true)
+        XCTAssertEqual(done.status, .completed, done.result ?? "")
+        XCTAssertThrowsError(try model.add("10.0.0.5", to: project), "périmètre du projet vide")
+        project.scopes.append(scope)
+        XCTAssertEqual(try model.add("10.0.0.5", to: project), 1)
+        XCTAssertEqual(try model.add("10.0.0.5", to: project), 0, "pas de doublon")
+        XCTAssertEqual(project.findings.first?.severity, "critical")
     }
 }

@@ -1,0 +1,36 @@
+#!/bin/bash
+# Confronte l'audit à de vrais services volontairement mal configurés, uniquement sur 127.0.0.1 (ports 21xxx).
+# Un service absent de la machine est ignoré et signalé.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+D=$(mktemp -d); pids=(); spec=""
+trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$D"' EXIT
+has() { command -v "$1" >/dev/null || [ -x "/usr/sbin/$1" ] || { echo "ignoré : $1 absent"; return 1; }; }
+start() { "$@" >"$D/$(basename "$1").log" 2>&1 & pids+=($!); }
+export PATH="$PATH:/usr/sbin"
+
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$D/k.pem" -out "$D/c.pem" -days 10 -subj /CN=banc.test 2>/dev/null
+start openssl s_server -accept 127.0.0.1:21443 -key "$D/k.pem" -cert "$D/c.pem" -www -cipher 'ALL:@SECLEVEL=0' -no_tls1_3 -legacy_renegotiation
+spec+=" 21443=tls-old,cert-self,cert-soon"
+mkdir "$D/www"; touch "$D/www/note.txt"
+start python3 -m http.server 21080 --bind 127.0.0.1 --directory "$D/www"; spec+=" 21080=http-listing"
+if has sshd; then
+  ssh-keygen -q -t rsa -N '' -f "$D/host"; mkdir -p /run/sshd 2>/dev/null || true
+  start "$(command -v sshd)" -D -e -f /dev/null -h "$D/host" -p 21022 -o ListenAddress=127.0.0.1 -o PidFile=none -o KexAlgorithms=+diffie-hellman-group14-sha1 -o Ciphers=+aes128-cbc
+  spec+=" 21022=ssh-weak"
+fi
+if has redis-server; then start redis-server --bind 127.0.0.1 --port 6379 --save '' --dir "$D"; spec+=" 6379=redis-open"; fi
+if has mosquitto; then printf 'listener 1883 127.0.0.1\nallow_anonymous true\n' >"$D/m.conf"; start mosquitto -c "$D/m.conf"; spec+=" 1883=mqtt-clear,mqtt-anon"; fi
+if has vsftpd; then
+  mkdir -p "$D/empty" "$D/ftp"; chmod 755 "$D" "$D/ftp" "$D/empty"
+  printf 'listen=YES\nlisten_address=127.0.0.1\nlisten_port=21021\nbackground=NO\nanonymous_enable=YES\nanon_root=%s/ftp\nsecure_chroot_dir=%s/empty\n' "$D" "$D" >"$D/v.conf"
+  start vsftpd "$D/v.conf"; spec+=" 21021=ftp-clear,ftp-anon"
+fi
+if has smbd; then
+  mkdir "$D/smb"
+  printf '[global]\nserver min protocol = NT1\ninterfaces = 127.0.0.1\nbind interfaces only = yes\nsmb ports = 445\nprivate dir = %s/smb\nlock directory = %s/smb\nstate directory = %s/smb\ncache directory = %s/smb\npid directory = %s/smb\nncalrpc dir = %s/smb/n\nlog file = %s/smb/log\n' "$D" "$D" "$D" "$D" "$D" "$D" "$D" >"$D/smb.conf"
+  start smbd -F --no-process-group -s "$D/smb.conf"; spec+=" 445=smb1,smb-signing"
+fi
+if has Xvnc; then start Xvnc :77 -rfbport 21900 -localhost -SecurityTypes None; spec+=" 21900=vnc-open"; fi
+sleep 3
+CW_AUDIT_PORTS="${spec# }" swift test --filter AuditIntegrationTests "$@"

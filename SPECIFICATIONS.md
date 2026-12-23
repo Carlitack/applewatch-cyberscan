@@ -48,6 +48,14 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Audit de services
+
+Identifie chaque service par sa réponse, puis relève : TLS obsolète ou faible, certificats, algorithmes SSH, SMB 1 et signature, RDP sans NLA, VNC ouvert, Telnet, FTP, SMTP, IMAP et POP3 en clair, accès anonymes (FTP, MQTT, Redis, Elasticsearch), HTTP (connexion en clair, cookies, en-têtes, index).
+
+Limité au périmètre autorisé et journalisé. Aucun exploit, aucun essai de mot de passe. Rien n'est envoyé aux ports d'impression (515, 9100 à 9107). Les CVE sont rapprochées par version et restent à vérifier.
+
+Contrôle : `Scripts/audit-integration.sh` lance de vrais services mal configurés sur 127.0.0.1.
+
 ## Montre seule
 
 Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, certificat, délai, en-têtes), DNS et RDAP, recherche CVE et catalogue CISA. Raccourcis Siri et bouton Action : radar, connexion, sites.

@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "CyberWatchKit", targets: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign",
+            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit",
         ]),
         // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
         .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor"]),
@@ -44,16 +44,17 @@ let package = Package(
         ], path: "Packages/SSHManager"),
         .target(name: "PentestManager", dependencies: ["CyberCore"], path: "Packages/PentestManager",
                 resources: [.process("Resources")]),
+        .target(name: "ServiceAudit", dependencies: ["CyberCore", "OSINT", "PentestManager"], path: "Packages/ServiceAudit"),
         .target(name: "SecurityEngine", dependencies: ["CyberCore"], path: "Packages/SecurityEngine"),
         .target(name: "WatchBridge", dependencies: ["CyberCore"], path: "Packages/WatchBridge"),
         .target(name: "Database", dependencies: ["CyberCore", "CryptoSecurity", "NetworkScanner", "OSINT", "SSHManager", "SecurityEngine", "VulnerabilityMonitor"], path: "Packages/Database"),
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
-            "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager",
+            "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit",
         ], path: "Tests/IntegrationTests"),
         .testTarget(name: "SecurityTests", dependencies: [
             "CyberCore", "NetworkScanner", "SSHManager", "CryptoSecurity", "WatchBridge", "Database",

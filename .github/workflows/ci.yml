@@ -18,3 +18,4 @@ jobs:
       - run: swift --version && sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server && sudo mkdir -p /run/sshd
       - run: swift test
       - run: Scripts/ssh-integration.sh --skip-build
+      - run: sudo apt-get install -y -qq vsftpd mosquitto samba redis-server tigervnc-standalone-server && sudo systemctl stop smbd redis-server mosquitto vsftpd && sudo env "PATH=$PATH" Scripts/audit-integration.sh --skip-build
