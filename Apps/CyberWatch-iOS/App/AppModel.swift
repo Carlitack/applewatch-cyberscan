@@ -23,6 +23,7 @@ final class AppModel {
     let bluetooth: BluetoothModel
     let audit: AuditModel
     let appAudit: AppAuditModel
+    let flipper: FlipperModel
     let osint: OSINTModel
     let vulnerabilities: VulnerabilityModel
     let servers: ServersModel
@@ -42,6 +43,7 @@ final class AppModel {
         bluetooth = BluetoothModel(services)
         audit = AuditModel(services)
         appAudit = AppAuditModel(services)
+        flipper = FlipperModel(services)
         osint = OSINTModel(services)
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)

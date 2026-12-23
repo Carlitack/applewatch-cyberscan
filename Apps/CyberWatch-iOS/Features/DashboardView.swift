@@ -43,6 +43,7 @@ struct DashboardView: View {
                 action("Vérifier un site ou une IP", "globe") { OSINTView() }
                 action("Chercher une faille connue", "ladybug") { VulnerabilitiesView() }
                 action("Analyser une app (.ipa)", "app.badge.checkmark") { AppAuditView() }
+                action("Mon Flipper Zero", "bolt.horizontal.circle") { FlipperView() }
             }
             if !app.services.operations.running.isEmpty {
                 Section("En cours") { ForEach(ModuleID.allCases) { RunningRow(module: $0) } }

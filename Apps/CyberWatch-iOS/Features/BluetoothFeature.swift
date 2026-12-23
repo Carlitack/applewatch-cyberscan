@@ -191,6 +191,9 @@ struct PeripheralView: View {
             List {
                 if let n = p.notice { Label(n, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange).cyberRow() }
                 NavigationLink { FinderView(id: id) } label: { Label("Localiser (chaud / froid)", systemImage: "scope").fontWeight(.semibold) }.cyberRow()
+                if BluetoothAnalyzer.FlipperID.isFlipper(name: p.name, services: p.services) {
+                    NavigationLink { FlipperView(directID: id, directName: p.displayName) } label: { Label("Interroger ce Flipper Zero", systemImage: "bolt.horizontal.circle").fontWeight(.semibold) }.cyberRow()
+                }
                 Section("Nom") {
                     TextField("Donner un nom", text: $nickname).onSubmit { app.bluetooth.rename(id, to: nickname) }.cyberRow()
                     LabeledContent("Nom annoncé", value: p.name ?? "Aucun").cyberRow()

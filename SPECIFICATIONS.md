@@ -48,6 +48,10 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Flipper Zero (Bluetooth)
+
+Se connecte à VOTRE Flipper Zero en BLE et lit ses informations, sans rien modifier : version du micrologiciel (détecte Momentum, Unleashed, RogueMaster, Xtreme), modèle matériel, batterie, espace de la carte SD. Deux niveaux : GATT standard (fiable) puis RPC protobuf sur le service série (après appairage avec le code à 6 chiffres du Flipper). Numéros de champs et UUID conformes au firmware officiel (flipperzero-protobuf, serial_service). Lecture seule.
+
 ## Analyse statique d'application (.ipa)
 
 Analyse un .ipa choisi dans Fichiers, sans l'exécuter : architectures, protections de compilation (PIE/ASLR, protection de pile, ARC, chiffrement FairPlay, signature), App Transport Security, schémas d'URL, partage de fichiers, permissions déclarées, bibliothèques liées, instrumentation embarquée (Frida/Substrate), et le profil de provisionnement (débogage autorisé, appareils). Constats rattachés à OWASP MASVS / MASTG, export JSON et vers un projet. Équivaut au volet statique de MobSF, en natif.
