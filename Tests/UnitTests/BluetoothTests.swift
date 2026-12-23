@@ -63,4 +63,40 @@ final class BluetoothTests: XCTestCase {
         r.add(characteristic: "2A24", data: Data([0xFF, 0xFE]))
         XCTAssertEqual(r.values.map(\.text), ["87 %", "Garmin"])
     }
+    private func seen(_ services: [String] = [], _ data: [UInt8]? = nil, name: String? = nil, nicknames: [UUID: String] = [:], id: UUID = UUID()) -> TrackedPeripheral {
+        var t = BLETracker(nicknames: nicknames)
+        t.ingest(.init(id: id, name: name, rssi: -50, serviceUUIDs: services, manufacturerData: data.map { Data($0) }, date: .now))
+        return t.peripherals[id]!
+    }
+    func testNamelessDevicesAreDescribed() {
+        XCTAssertEqual(seen([], [0x4C, 0, 0x07, 0x19, 0x01, 0x0E, 0x20]).displayName, "AirPods ou Beats")
+        XCTAssertEqual(seen([], [0x4C, 0, 0x0C, 0x02, 1, 2, 0x10, 0x01, 3]).displayName, "iPhone, iPad, Mac ou Watch")
+        XCTAssertEqual(seen([], [0x06, 0, 0x01, 0x2F, 0x20]).displayName, "PC portable Windows")
+        XCTAssertEqual(seen([], [0x06, 0]).displayName, "Appareil Microsoft")
+        XCTAssertEqual(seen(["180D"], [0x87, 0]).displayName, "Capteur cardiaque Garmin")
+        XCTAssertEqual(seen(["FD5A"]).displayName, "Samsung SmartTag")
+        XCTAssertEqual(seen([], [0x31, 0x01, 9]).company, BLERegistry.companies[0x0131])
+        XCTAssertTrue(seen(["FE9F"]).displayName.contains("Google"), "marque déduite d'un service réservé")
+        XCTAssertFalse(seen().isIdentified)
+        XCTAssertTrue(seen(["FD5A"]).isNameGuessed)
+        let id = UUID()
+        XCTAssertEqual(seen([], nil, name: "TV", nicknames: [id: "Télé du salon"], id: id).displayName, "Télé du salon")
+        XCTAssertFalse(seen([], nil, name: "TV").isNameGuessed)
+    }
+    func testRegistryIsComplete() {
+        XCTAssertGreaterThan(BLERegistry.companies.count, 4000)
+        XCTAssertGreaterThan(BLERegistry.members.count, 500)
+        XCTAssertTrue(BLERegistry.companies[0x004C]?.hasPrefix("Apple") == true)
+    }
+    func testTruncatedAppleDataIsHarmless() {
+        for n in 0..<8 { _ = seen([], Array([0x4C, 0, 0x07, 0xFF, 1, 2, 3, 4].prefix(n))) }
+        XCTAssertEqual(BLEIdentity.appleMessageTypes([0x4C, 0, 0x10, 0xFF, 1]), [0x10])
+    }
+    func testSampleCarriesNothingPersonal() throws {
+        let id = UUID()
+        let p = seen(["6E400001-B5A3-F393-E0A9-E50E24DCCA9E", "180F"], [0x4C, 0, 0x10, 0x05, 1, 2, 0xAA, 0xBB, 0xCC], name: "iPhone de Camille", id: id)
+        let json = String(decoding: try JSONEncoder().encode(RadarSample(p)), as: UTF8.self)
+        for secret in ["Camille", id.uuidString, "6E400001", "AABBCC"] { XCTAssertFalse(json.contains(secret), secret) }
+        XCTAssertTrue(json.contains("4C0010050102"))
+    }
 }

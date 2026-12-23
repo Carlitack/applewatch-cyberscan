@@ -127,3 +127,51 @@ final class VulnerabilityTests: XCTestCase {
         XCTAssertThrowsError(try DeclaredSoftware(vendor: "a:*", product: "b", version: "1"))
     }
 }
+
+final class WatchToolsTests: XCTestCase {
+    func testSiteInput() throws {
+        XCTAssertEqual(try SiteReport.host(from: " https://Www.Exemple.fr/page?x=1 "), "www.exemple.fr")
+        for bad in ["", "localhost", "192.168.1.1", "http://"] { XCTAssertThrowsError(try SiteReport.host(from: bad), bad) }
+    }
+    func testVerdict() throws {
+        var leaf = try CertificateInfo(der: Data(base64Encoded: Fixtures.certificate)!)
+        let now = Date()
+        func site(_ days: Double, trusted: Bool = true, status: Int = 200) -> SiteReport {
+            leaf.notAfter = now.addingTimeInterval(days * 86400 + 60)
+            return SiteReport(host: "x.fr", date: now, status: status, latencyMS: 40, tls: .init(chain: [leaf], trusted: trusted, trustError: nil, protocolVersion: nil))
+        }
+        XCTAssertEqual(site(90).verdict, .good)
+        XCTAssertEqual(site(10).verdict, .warning)
+        XCTAssertEqual(site(10).summary, "Certificat : 10 j restants")
+        XCTAssertEqual(site(90, trusted: false).verdict, .bad)
+        XCTAssertEqual(site(90, status: 503).verdict, .bad)
+        XCTAssertEqual(site(90, status: 403).verdict, .good, "le site répond")
+        XCTAssertEqual(SiteReport(host: "x.fr", error: "Délai dépassé").verdict, .bad)
+    }
+    func testHeaders() {
+        XCTAssertEqual(SiteReport.missing(in: [:]), ["HSTS", "CSP", "nosniff", "Anti-cadre"])
+        XCTAssertEqual(SiteReport.missing(in: ["Strict-Transport-Security": "max-age=1", "content-security-policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff"]), [])
+    }
+    func testInternetCheck() async {
+        func run(_ page: String) async -> InternetReport {
+            await InternetChecker(http: StubHTTP { u in
+                if u.host == "www.apple.com" { return page }
+                if u.host == "www.cloudflare.com" { return "ip=203.0.113.9\nloc=FR\n" }
+                return #"{"Status":0,"Answer":[{"name":"apple.com","type":1,"TTL":5,"data":"17.0.0.1"}]}"#
+            }).run(samples: 2)
+        }
+        let ok = await run("<BODY>Success</BODY>")
+        XCTAssertEqual(ok.isDirect, true); XCTAssertEqual(ok.publicIP, "203.0.113.9"); XCTAssertEqual(ok.country, "FR"); XCTAssertTrue(ok.resolves)
+        XCTAssertNotNil(ok.latencyMS)
+        let captive = await run("<h1>Connexion hôtel</h1>")
+        XCTAssertEqual(captive.isDirect, false)
+        let offline = await InternetChecker(http: StubHTTP { _ in throw CyberError.timeout("x") }).run(samples: 1)
+        XCTAssertNil(offline.isDirect); XCTAssertNil(offline.latencyMS); XCTAssertNotNil(offline.error)
+    }
+    func testRedaction() {
+        let s = Redactor.scrub("« iPhone de Camille » à 192.168.1.20:22, srv.exemple.fr, root@srv.exemple.fr, AA:BB:CC:DD:EE:FF, fe80:1:2:3::9, 3F2504E0-4F89-11D3-9A0C-0305E82C3301")
+        for secret in ["Camille", "192.168", "exemple", "root", "AA:BB", "fe80", "3F2504E0"] { XCTAssertFalse(s.contains(secret), "\(secret) dans \(s)") }
+        XCTAssertEqual(Redactor.scrub("Échec sur Mercure", names: ["mercure"]), "Échec sur [nom]")
+        XCTAssertEqual(Redactor.scrub("3 services, 2 informations"), "3 services, 2 informations")
+    }
+}

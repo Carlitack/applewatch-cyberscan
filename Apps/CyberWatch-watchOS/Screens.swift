@@ -8,8 +8,12 @@ import WatchKit
 struct DashboardScreen: View {
     @Environment(WatchModel.self) private var model
     @Environment(RadarModel.self) private var radar
+    @Environment(WatchTools.self) private var tools
+    @Environment(WatchRouter.self) private var router
     var body: some View {
         @Bindable var model = model
+        @Bindable var tools = tools
+        @Bindable var router = router
         let s = model.snapshot
         List {
             HStack(spacing: 8) {
@@ -21,19 +25,34 @@ struct DashboardScreen: View {
                 }.font(.caption2).minimumScaleFactor(0.8)
             }.listRowBackground(Color.clear)
             if let e = model.latest { CommandRow(entry: e) }
-            link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }
-            link("Réseau", "network", s.deviceCount) { NetworkScreen() }
-            link("Radar", "dot.radiowaves.left.and.right", nil) { RadarScreen() }
-            link("Serveurs", "server.rack", s.servers.count, warn: s.serversWithIssues > 0) { ServersScreen() }
-            link("CVE", "ladybug.fill", s.vulnerabilityCount) { VulnerabilitiesScreen() }
-            link("OSINT", "globe", nil) { OSINTScreen() }
-            link("Pentest", "checklist", s.projects.count) { ProjectsScreen() }
-            link("Réglages", "gearshape", nil) { SettingsScreen() }
-            Button { model.perform(.stopAll) } label: { Label("Tout arrêter", systemImage: "stop.circle.fill").foregroundStyle(CW.red) }
+            Section("Sur la montre") {
+                link("Radar", "dot.radiowaves.left.and.right", nil) { RadarScreen() }
+                link("Connexion", "bolt.horizontal.fill", nil) { InternetScreen() }
+                NavigationLink { SitesScreen() } label: {
+                    HStack {
+                        Label("Sites", systemImage: "globe")
+                        Spacer()
+                        if !tools.sites.isEmpty { Text("\(tools.sites.count)").font(.body.monospaced().bold()).foregroundStyle(tools.sitesInTrouble > 0 ? CW.orange : CW.green) }
+                    }
+                }
+                link("CVE", "ladybug.fill", s.vulnerabilityCount) { CVEScreen() }
+            }
+            Section("Avec l'iPhone") {
+                link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }
+                link("Réseau", "network", s.deviceCount) { NetworkScreen() }
+                link("Serveurs", "server.rack", s.servers.count, warn: s.serversWithIssues > 0) { ServersScreen() }
+                link("Pentest", "checklist", s.projects.count) { ProjectsScreen() }
+                link("Réglages", "gearshape", nil) { SettingsScreen() }
+                Button { model.perform(.stopAll) } label: { Label("Tout arrêter", systemImage: "stop.circle.fill").foregroundStyle(CW.red) }
+            }
         }
         .navigationTitle("CYBER")
         // Retour au tableau de bord : le radar rend la radio.
-        .onAppear { radar.stop() }
+        .onAppear { if router.screen == nil { radar.stop() } }
+        .navigationDestination(item: $router.screen) { s in
+            switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen() }
+        }
+        .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }
     }
     private func link(_ title: String, _ symbol: String, _ count: Int?, warn: Bool = false, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
@@ -122,8 +141,8 @@ struct RadarScreen: View {
                 Text(radar.isListening ? "En écoute…" : "Autorisez le Bluetooth si la montre le demande.").font(.caption2).foregroundStyle(CW.secondary)
             }
             if let p = radar.problem { Text(p).font(.caption2).foregroundStyle(CW.orange) }
-            Section("\(radar.devices.count) appareils") {
-                ForEach(radar.devices.prefix(20)) { p in
+            Section("\(radar.devices.count) appareils, \(radar.devices.count { !$0.isIdentified }) anonymes") {
+                ForEach(radar.devices.filter(\.isIdentified).prefix(25)) { p in
                     NavigationLink { FinderScreen(id: p.id) } label: {
                         HStack {
                             if p.notice != nil { Image(systemName: "exclamationmark.triangle").foregroundStyle(CW.orange).accessibilityLabel("À regarder") }
@@ -160,32 +179,6 @@ struct FinderScreen: View {
                 try? await Task.sleep(for: .seconds(heard ? max(0.4, 2 * (1 - (p?.strength ?? 0))) : 1.5))
             }
         }
-    }
-}
-
-struct OSINTScreen: View {
-    @Environment(WatchModel.self) private var model
-    @State private var domain = ""
-    @State private var command: UUID?
-    var body: some View {
-        List {
-            TextField("exemple.fr", text: $domain).textInputAutocapitalization(.never)
-            Button("Rechercher", systemImage: "magnifyingglass") { command = model.perform(.lookup(domain: domain)) }.disabled(domain.isEmpty || !model.link.isReachable)
-            if let e = model.entry(command) { CommandRow(entry: e) }
-            Section("Récents") { ItemList(items: model.snapshot.lookups, empty: "Aucune recherche") }
-        }.navigationTitle("OSINT")
-    }
-}
-
-struct VulnerabilitiesScreen: View {
-    @Environment(WatchModel.self) private var model
-    @State private var command: UUID?
-    var body: some View {
-        List {
-            Button("Vérifier", systemImage: "arrow.clockwise") { command = model.perform(.refreshVulnerabilities) }.disabled(!model.link.isReachable)
-            if let e = model.entry(command) { CommandRow(entry: e) }
-            Section("À vérifier") { ItemList(items: model.snapshot.vulnerabilities, empty: "Aucune CVE suivie") }
-        }.navigationTitle("CVE")
     }
 }
 

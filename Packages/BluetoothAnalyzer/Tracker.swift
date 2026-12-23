@@ -8,6 +8,7 @@ public struct BLEAdvertisement: Sendable, Equatable {
     public var serviceUUIDs: [String]
     /// Identifiant d'entreprise Bluetooth SIG extrait des données constructeur.
     public var companyID: UInt16?
+    public var manufacturer: [UInt8]
     /// Balise du réseau « Localiser » séparée de son propriétaire, d'après le format de l'annonce.
     public var isFindMyBeacon: Bool
     public var isConnectable: Bool
@@ -19,6 +20,7 @@ public struct BLEAdvertisement: Sendable, Equatable {
         self.id = id; self.name = name; self.rssi = rssi; self.serviceUUIDs = serviceUUIDs
         // Les deux premiers octets sont l'identifiant d'entreprise, petit-boutiste.
         companyID = manufacturerData.flatMap { $0.count >= 2 ? UInt16($0[$0.startIndex]) | UInt16($0[$0.startIndex + 1]) << 8 : nil }
+        manufacturer = manufacturerData.map { Array($0.prefix(40)) } ?? []
         // Apple (0x004C), type 0x12, longueur 0x19 : format décrit par la recherche publique, pas par Apple.
         isFindMyBeacon = manufacturerData.map { Array($0.prefix(4)) == [0x4C, 0x00, 0x12, 0x19] } ?? false
         self.isConnectable = isConnectable; self.isConnected = isConnected; self.date = date
@@ -38,6 +40,10 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     public var services: [String]
     public var companyID: UInt16?
     public var isFindMyBeacon = false
+    public var manufacturer: [UInt8] = []
+    public var appleTypes: Set<UInt8> = []
+    /// Nom donné par l'utilisateur, prioritaire.
+    public var nickname: String?
     public var isConnectable: Bool
     public var isConnected: Bool
     public var firstSeen: Date
@@ -45,8 +51,8 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     public var smoothedRSSI: Double
     public var history: [SignalSample]
 
-    public var company: String? { companyID.flatMap { BLEAssignedNumbers.companies[$0] } }
-    public var serviceNames: [String] { services.map { BLEAssignedNumbers.services[BLEAssignedNumbers.short($0)] ?? $0 } }
+    public var company: String? { companyID.flatMap(BLEAssignedNumbers.company) }
+    public var serviceNames: [String] { services.map(BLEAssignedNumbers.service) }
     public var category: BLECategory { isFindMyBeacon ? .tracker : BLECategory(services: services) }
     /// Appareil à regarder de plus près. Une annonce s'imite facilement : c'est un indice, pas une preuve.
     public var notice: String? {
@@ -58,7 +64,14 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
     }
     /// Annonce reçue depuis moins de 30 secondes.
     public func isRecent(at date: Date) -> Bool { date.timeIntervalSince(lastSeen) < 30 }
-    public var displayName: String { name ?? (category == .tracker || category == .hackingTool ? category.title : nil) ?? company.map { "Appareil \($0)" } ?? "Sans nom" }
+    /// Nature déduite des annonces quand aucun nom n'est émis.
+    public var guess: String? {
+        BLEIdentity.guess(companyID: companyID, bytes: manufacturer, appleTypes: appleTypes, isFindMyBeacon: isFindMyBeacon, services: services)
+    }
+    public var displayName: String { nickname ?? name ?? guess ?? "Sans nom" }
+    public var isIdentified: Bool { nickname != nil || name != nil || guess != nil }
+    /// Vrai si le nom affiché est une déduction, pas une déclaration.
+    public var isNameGuessed: Bool { nickname == nil && name == nil && guess != nil }
 
     public enum Proximity: String, Sendable, CaseIterable {
         case near, medium, far
@@ -96,7 +109,15 @@ public struct BLETracker: Sendable {
     public private(set) var peripherals: [UUID: TrackedPeripheral] = [:]
     private let historyLimit: Int
     private let smoothing = 0.3
-    public init(historyLimit: Int = 120) { self.historyLimit = historyLimit }
+    private var nicknames: [UUID: String]
+    public init(historyLimit: Int = 120, nicknames: [UUID: String] = [:]) { self.historyLimit = historyLimit; self.nicknames = nicknames }
+
+    public mutating func setNickname(_ name: String?, for id: UUID) {
+        nicknames[id] = name
+        peripherals[id]?.nickname = name
+    }
+    /// Nom obtenu lors d'une connexion acceptée par l'utilisateur.
+    public mutating func setName(_ name: String, for id: UUID) { peripherals[id]?.name = name }
 
     /// Renvoie true si le périphérique est vu pour la première fois dans cette session.
     @discardableResult
@@ -107,13 +128,16 @@ public struct BLETracker: Sendable {
             guard valid || ad.isConnected else { return false }
             peripherals[ad.id] = TrackedPeripheral(
                 id: ad.id, name: ad.name, services: ad.serviceUUIDs, companyID: ad.companyID,
-                isFindMyBeacon: ad.isFindMyBeacon, isConnectable: ad.isConnectable, isConnected: ad.isConnected, firstSeen: ad.date, lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
+                isFindMyBeacon: ad.isFindMyBeacon, manufacturer: ad.manufacturer, appleTypes: BLEIdentity.appleMessageTypes(ad.manufacturer),
+                nickname: nicknames[ad.id], isConnectable: ad.isConnectable, isConnected: ad.isConnected, firstSeen: ad.date, lastSeen: ad.date, smoothedRSSI: valid ? Double(ad.rssi) : -100,
                 history: valid ? [SignalSample(date: ad.date, rssi: ad.rssi)] : [])
             return true
         }
         p.name = ad.name ?? p.name
         p.services = Array(Set(p.services).union(ad.serviceUUIDs)).sorted()
         p.companyID = ad.companyID ?? p.companyID
+        if !ad.manufacturer.isEmpty { p.manufacturer = ad.manufacturer }
+        p.appleTypes.formUnion(BLEIdentity.appleMessageTypes(ad.manufacturer))
         p.isFindMyBeacon = ad.isFindMyBeacon || p.isFindMyBeacon
         p.isConnectable = ad.isConnectable || p.isConnectable
         p.isConnected = ad.isConnected
@@ -142,6 +166,11 @@ public enum BLEAssignedNumbers {
     public static func short(_ uuid: String) -> String {
         let u = uuid.uppercased()
         return u.count == 36 && u.hasPrefix("0000") && u.hasSuffix("-0000-1000-8000-00805F9B34FB") ? String(u.dropFirst(4).prefix(4)) : u
+    }
+    public static func company(_ id: UInt16) -> String? { companies[id] ?? BLERegistry.companies[id] }
+    public static func service(_ uuid: String) -> String {
+        let s = short(uuid)
+        return services[s] ?? UInt16(s, radix: 16).flatMap { BLERegistry.members[$0] }.map { "\($0) (\(s))" } ?? s
     }
     public static let services: [String: String] = [
         "1800": "Generic Access", "1801": "Generic Attribute", "180A": "Informations appareil", "180D": "Fréquence cardiaque",

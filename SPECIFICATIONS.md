@@ -6,7 +6,7 @@
 |---|---|---|
 | Réseau | Connexions TCP complètes sur un réseau autorisé (/22 maximum), annonces Bonjour, DNS inverse, historique, comparaison, export JSON/CSV | Un hôte totalement silencieux est invisible. Pas de MAC. Constructeur seulement si l'appareil l'annonce |
 | Wi-Fi | SSID, BSSID, sécurité, IP, passerelle, DNS, latence TCP, connectivité, changements | SSID soumis à localisation et entitlement. Pas de réseaux voisins, ni mode moniteur, ni injection |
-| Bluetooth | Écoute BLE passive, RSSI lissé, services, constructeur annoncé, balises et Flipper Zero supposés, guide chaud/froid (iPhone et montre), lecture batterie/modèle après accord, historique | Premier plan uniquement. Pas d'adresse Bluetooth, ni de direction, ni de distance |
+| Bluetooth | Écoute BLE passive, RSSI lissé, services, constructeur annoncé, nature déduite des annonces (registre du Bluetooth SIG), surnoms, balises et Flipper Zero supposés, guide chaud/froid (iPhone et montre), lecture batterie/modèle après accord, historique | Premier plan uniquement. Pas d'adresse Bluetooth, ni de direction, ni de distance |
 | OSINT | A, AAAA, MX, NS, TXT, CNAME, SOA, PTR, RDAP domaine et IP, chaîne TLS, favoris, export JSON/PDF | Certains registres nationaux n'offrent pas RDAP. Contacts personnels volontairement ignorés |
 | Vulnérabilités | NVD 2.0, CISA KEV, FIRST EPSS, rapprochement avec les logiciels déclarés | Une correspondance n'est jamais présentée comme une preuve |
 | Serveurs | SSH par clé Ed25519, empreinte approuvée, CPU, RAM, disques, services, commandes prédéfinies | Linux avec `/proc`. Ni mot de passe, ni RSA, ni phrase secrète, ni terminal libre |
@@ -47,6 +47,12 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 | Non déterminable | Version non comparable ou plage non précisée. Non retenue dans la liste à vérifier |
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
+
+## Montre seule
+
+Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, certificat, délai, en-têtes), DNS et RDAP, recherche CVE et catalogue CISA. Raccourcis Siri et bouton Action : radar, connexion, sites.
+
+HTTPS uniquement : watchOS bloque Network.framework et les sockets pour les apps ordinaires, mais le simulateur les autorise (Apple TN3135). Scan de ports et SSH passent donc par l'iPhone.
 
 ## Impossible sous iOS / watchOS
 

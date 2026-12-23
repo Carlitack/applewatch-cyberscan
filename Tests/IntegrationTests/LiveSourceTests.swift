@@ -34,6 +34,23 @@ final class LiveSourceTests: XCTestCase {
         XCTAssertEqual(hits.first { $0.0.id == "CVE-2024-6387" }?.1, .versionListed)
         XCTAssertFalse(hits.contains { $0.1 == .notListed })
     }
+    func testInternetCheck() async {
+        let r = await InternetChecker(http: SecureHTTPClient()).run(samples: 2)
+        XCTAssertEqual(r.isDirect, true)
+        XCTAssertTrue(r.resolves)
+        XCTAssertNotNil(r.publicIP)
+    }
+    #if canImport(Security)
+    func testSiteChecker() async throws {
+        let ok = try await SiteChecker().check("https://www.apple.com/fr/")
+        XCTAssertEqual(ok.verdict, .good, ok.summary)
+        XCTAssertGreaterThan(ok.daysRemaining ?? 0, 0)
+        XCTAssertNotNil(ok.latencyMS)
+        let expired = try await SiteChecker().check("expired.badssl.com")
+        XCTAssertEqual(expired.verdict, .bad)
+        XCTAssertEqual(expired.tls?.trusted, false)
+    }
+    #endif
     func testProviderGoogle() async throws {
         let a = try await DNSClient(http: SecureHTTPClient(), provider: .google).query("example.com", .soa)
         XCTAssertEqual(a.records.first?.type, .soa)

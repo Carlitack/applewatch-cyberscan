@@ -1,4 +1,5 @@
-#if canImport(Network)
+// Pas sur watchOS : les connexions directes y sont bloquées sur appareil réel (TN3135). Voir SiteChecker.
+#if canImport(Network) && !os(watchOS)
 import CyberCore
 import Foundation
 import Network

@@ -19,6 +19,18 @@ final class BluetoothModel {
     @ObservationIgnored private var tracker = BLETracker()
 
     init(_ s: AppServices) { services = s }
+
+    /// Surnoms donnés par l'utilisateur. iOS peut changer l'identifiant d'un appareil : le surnom est alors perdu.
+    private var nicknames: [UUID: String] {
+        get { (UserDefaults.standard.dictionary(forKey: "bluetooth.nicknames") as? [String: String] ?? [:]).reduce(into: [:]) { if let id = UUID(uuidString: $1.key) { $0[id] = $1.value } } }
+        set { UserDefaults.standard.set(newValue.reduce(into: [String: String]()) { $0[$1.key.uuidString] = $1.value }, forKey: "bluetooth.nicknames") }
+    }
+    func rename(_ id: UUID, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        nicknames[id] = n.isEmpty ? nil : n
+        tracker.setNickname(n.isEmpty ? nil : n, for: id)
+        visible = tracker.peripherals
+    }
     var isScanning: Bool { operationID != nil }
 
     func start() async {
@@ -28,7 +40,7 @@ final class BluetoothModel {
         problem = nil
         isListening = false
         stoppedByUser = false
-        tracker = BLETracker()
+        tracker = BLETracker(nicknames: nicknames)
         visible = [:]
         // L'écoute dure jusqu'à l'arrêt : une annulation est ici la fin normale.
         await services.operations.run(id: id, module: .bluetooth, action: "Radar Bluetooth") { [self] _ in
@@ -57,6 +69,7 @@ final class BluetoothModel {
         let o = await services.operations.run(module: .bluetooth, action: "Lecture Bluetooth", scope: p.displayName) { _ in
             let r = try await PeripheralInspector.read(p.id)
             report = r
+            if let name = r.name { self.tracker.setName(name, for: p.id); self.visible = self.tracker.peripherals }
             return "\(r.services.count) service(s), \(r.values.count) information(s)"
         }
         if o.status == .failed { services.message = o.result }
@@ -79,7 +92,7 @@ final class BluetoothModel {
                     r = BluetoothDeviceRecord(uuid: p.id, name: p.displayName, services: p.services, company: p.company, lastRSSI: Int(p.smoothedRSSI), seen: p.firstSeen)
                     services.repository.context.insert(r)
                 }
-                if p.name != nil { r.name = p.displayName }
+                if p.isIdentified { r.name = p.displayName }
                 r.services = p.services; r.lastRSSI = Int(p.smoothedRSSI); r.lastSeen = p.lastSeen
             }
             try services.repository.save()
@@ -114,12 +127,20 @@ struct BluetoothView: View {
                     ForEach(flagged) { p in NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) }.cyberRow() }
                 }
             }
-            Section("Appareils (\(list.count))") {
-                ForEach(list) { p in
+            let named = list.filter(\.isIdentified), anonymous = list.filter { !$0.isIdentified }
+            Section("Identifiés (\(named.count))") {
+                ForEach(named) { p in
                     NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) }
                         .cyberRow()
                         .swipeActions { Button("Repérer", systemImage: "scope") { selected = p.id }.tint(CW.green) }
                 }
+            }
+            if !anonymous.isEmpty {
+                Section {
+                    DisclosureGroup("Anonymes (\(anonymous.count))") {
+                        ForEach(anonymous) { p in NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) } }
+                    }.cyberRow()
+                } footer: { Text("Ces appareils n'émettent ni nom ni marque, volontairement. Ouvrez-en un pour le localiser ou lui donner un nom.") }
             }
             Section { NavigationLink("Historique de détection") { BluetoothHistoryView() }.cyberRow() }
         }
@@ -127,6 +148,7 @@ struct BluetoothView: View {
         .navigationTitle("Radar").cyberScreen()
         .onAppear { if !m.stoppedByUser { Task { await m.start() } } }
         .toolbar {
+            NavigationLink { DiagnosticView() } label: { Label("Partager un relevé", systemImage: "square.and.arrow.up") }
             Menu {
                 Picker("Type", selection: $category) {
                     Text("Tous les types").tag(BLECategory?.none)
@@ -143,7 +165,7 @@ struct PeripheralRow: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(p.displayName).font(.subheadline.bold()).lineLimit(1)
-                Text(p.proximity.title + (p.isConnected ? " · connecté" : "")).font(.caption).foregroundStyle(CW.secondary)
+                Text((p.isNameGuessed ? "Supposé · " : "") + p.proximity.title + (p.isConnected ? " · connecté" : "")).font(.caption).foregroundStyle(CW.secondary)
             }
             Spacer()
             VStack(alignment: .trailing) {
@@ -160,11 +182,17 @@ struct PeripheralView: View {
     @State private var report: PeripheralReport?
     @State private var isReading = false
     @State private var confirming = false
+    @State private var nickname = ""
     var body: some View {
         if let p = app.bluetooth.visible[id] {
             List {
                 if let n = p.notice { Label(n, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange).cyberRow() }
                 NavigationLink { FinderView(id: id) } label: { Label("Localiser (chaud / froid)", systemImage: "scope").fontWeight(.semibold) }.cyberRow()
+                Section("Nom") {
+                    TextField("Donner un nom", text: $nickname).onSubmit { app.bluetooth.rename(id, to: nickname) }.cyberRow()
+                    LabeledContent("Nom annoncé", value: p.name ?? "Aucun").cyberRow()
+                    if let g = p.guess { LabeledContent("Nature supposée", value: g).cyberRow() }
+                }
                 Section("Signal") {
                     Chart(p.history, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("RSSI", $0.rssi)) }
                         .chartYScale(domain: -105 ... -25).chartYAxisLabel("dBm").foregroundStyle(CW.green).frame(height: 180).cyberRow()
@@ -182,13 +210,14 @@ struct PeripheralView: View {
                         LabeledContent("Services présents", value: r.services.isEmpty ? "Aucun" : r.services.joined(separator: "\n")).cyberRow()
                     }
                     if isReading { HStack { ProgressView(); Text("Connexion…").foregroundStyle(CW.secondary) }.cyberRow() }
-                    else { Button("Lire batterie, modèle et fabricant", systemImage: "info.circle") { confirming = true }.disabled(!p.isConnectable).cyberRow() }
+                    else { Button("Lire nom, batterie, modèle et fabricant", systemImage: "info.circle") { confirming = true }.disabled(!p.isConnectable).cyberRow() }
                 } header: { Text("Lecture détaillée") } footer: { Text(p.isConnectable ? "Établit une connexion brève, sans rien modifier." : "Cet appareil n'accepte pas de connexion.") }
                 Section {
                     if p.services.isEmpty { Text("Aucun").foregroundStyle(CW.secondary).cyberRow() }
                     ForEach(p.serviceNames, id: \.self) { Text($0).font(.callout).cyberRow() }
                 } header: { Text("Services annoncés") } footer: { Text("Identifiant propre à cet iPhone : \(p.id.uuidString). iOS ne révèle pas l'adresse Bluetooth.") }
             }.navigationTitle(p.displayName).cyberScreen()
+            .onAppear { nickname = p.nickname ?? "" }
             .confirmationDialog("Cet appareil est-il à vous, ou avez-vous l'accord de son propriétaire ?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Oui, me connecter") {
                     isReading = true

@@ -80,6 +80,7 @@ struct SettingsForm: View {
                 LabeledContent("Joignable", value: app.watch.link.isReachable ? "Oui" : "Non").cyberRow()
                 if let e = app.watch.link.lastError { Text(e).font(.caption).foregroundStyle(CW.orange).cyberRow() }
             }
+            Section { NavigationLink("Partager un diagnostic") { DiagnosticView() }.cyberRow() } footer: { Text("Pour faire corriger ou améliorer l'app. Vous voyez tout avant l'envoi.") }
             Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—").cyberRow() }
         }
         .onAppear { hasKey = ((try? app.services.secrets.load(SecretKey.nvdAPIKey)) ?? nil) != nil }

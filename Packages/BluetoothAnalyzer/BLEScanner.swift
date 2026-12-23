@@ -44,7 +44,7 @@ public final class BLEScanner: NSObject, CBCentralManagerDelegate, @unchecked Se
         case .poweredOn:
             continuation?.yield(.ready)
             // Périphériques déjà connectés au système exposant des services courants.
-            let known = ["180F", "180A", "180D", "1812"].map { CBUUID(string: $0) }
+            let known = ["180F", "180A", "180D", "1812", "1800", "1801"].map { CBUUID(string: $0) }
             for p in central.retrieveConnectedPeripherals(withServices: known) {
                 continuation?.yield(.advertisement(BLEAdvertisement(id: p.identifier, name: p.name, rssi: 127, isConnected: true, date: Date())))
             }
@@ -62,7 +62,9 @@ public final class BLEScanner: NSObject, CBCentralManagerDelegate, @unchecked Se
             id: p.identifier,
             name: d[CBAdvertisementDataLocalNameKey] as? String ?? p.name,
             rssi: rssi.intValue,
-            serviceUUIDs: (d[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []).map(\.uuidString),
+            // Beaucoup d'objets n'annoncent leur service que dans les « données de service ».
+            serviceUUIDs: ((d[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])
+                + (d[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] ?? [:]).keys).map(\.uuidString),
             manufacturerData: d[CBAdvertisementDataManufacturerDataKey] as? Data,
             isConnectable: (d[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue ?? false,
             isConnected: p.state == .connected,

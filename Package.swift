@@ -16,8 +16,8 @@ let package = Package(
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
             "WatchBridge", "Database", "CryptoSecurity", "CyberDesign",
         ]),
-        // Sous-ensemble volontairement réduit pour la montre : aucun moteur, aucun secret.
-        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer"]),
+        // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
+        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),

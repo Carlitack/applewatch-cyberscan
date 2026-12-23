@@ -8,6 +8,8 @@ public struct PeripheralReport: Sendable, Equatable {
         public let text: String
         public init(label: String, text: String) { self.label = label; self.text = text }
     }
+    /// Nom complet, qu'iOS n'obtient souvent qu'après connexion.
+    public var name: String?
     public var services: [String] = []
     public var values: [Value] = []
     public init() {}
@@ -59,7 +61,7 @@ public final class PeripheralInspector: NSObject, CBCentralManagerDelegate, CBPe
         } onCancel: { i.queue.async { i.fail(CancellationError()) } }
     }
 
-    private func finish() { end { $0.resume(returning: report) } }
+    private func finish() { report.name = peripheral?.name; end { $0.resume(returning: report) } }
     private func fail(_ e: any Error) { end { $0.resume(throwing: e) } }
     private func end(_ body: (CheckedContinuation<PeripheralReport, any Error>) -> Void) {
         guard let c = continuation else { return }
@@ -90,7 +92,7 @@ public final class PeripheralInspector: NSObject, CBCentralManagerDelegate, CBPe
 
     public func peripheral(_ p: CBPeripheral, didDiscoverServices error: (any Error)?) {
         let services = p.services ?? []
-        report.services = services.map { BLEAssignedNumbers.services[BLEAssignedNumbers.short($0.uuid.uuidString)] ?? $0.uuid.uuidString }
+        report.services = services.map { BLEAssignedNumbers.service($0.uuid.uuidString) }
         let useful = services.filter { ["180A", "180F"].contains($0.uuid.uuidString) }
         outstanding = useful.count
         if useful.isEmpty { finish() }

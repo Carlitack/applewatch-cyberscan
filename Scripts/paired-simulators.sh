@@ -39,6 +39,11 @@ done
 sleep 5
 xcrun simctl io "$phone" screenshot "$out/paire-iphone.png"
 xcrun simctl io "$watch" screenshot "$out/paire-watch.png"
+for s in radar internet sites cve; do
+  xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen $s -cwSites apple.com,expired.badssl.com
+  sleep 9
+  xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
+done
 if [ $ok = 1 ]; then
   echo "WATCHCONNECTIVITY: instantané de l'iPhone reçu par la montre"
 else

@@ -106,4 +106,13 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(try a.network.authorizeOwned(n), id)
         XCTAssertEqual(a.network.scopeID(covering: n), id)
     }
+    func testDiagnosticHidesNamesAndAddresses() async throws {
+        let a = try app()
+        a.start()
+        let s = try a.servers.add(name: "Mercure", host: "127.0.0.1", port: 1, user: "camille", importedKey: nil)
+        _ = await a.servers.run("reboot", service: nil, on: s.uuid, confirmed: true, origin: .watch)
+        let json = String(decoding: try JSONEncoder.export.encode(Diagnostic(a)), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"failed\""), json)
+        for secret in ["Mercure", "127.0.0.1", "camille"] { XCTAssertFalse(json.contains(secret), secret) }
+    }
 }
