@@ -38,9 +38,11 @@ public enum NetworkRisk {
     ]
     static let printers: Set<UInt16> = [9100, 515, 631]
 
-    public static func assess(_ report: ScanReport) -> [NetworkFinding] {
+    public static func assess(_ report: ScanReport) -> [NetworkFinding] { assess(hosts: report.hosts) }
+
+    public static func assess(hosts: [HostObservation]) -> [NetworkFinding] {
         var out: [NetworkFinding] = []
-        for host in report.hosts {
+        for host in hosts {
             let name = host.displayName
             let open = Set(host.openPorts.map(\.port))
             for p in host.openPorts.map(\.port) {

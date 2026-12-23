@@ -40,6 +40,21 @@ struct DashboardScreen: View {
             Section("Avec l'iPhone") {
                 link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }
                 link("Réseau", "network", s.deviceCount) { NetworkScreen() }
+                if let risk = s.networkRisk {
+                    NavigationLink { NetworkScreen() } label: {
+                        HStack { Label("Risques", systemImage: "exclamationmark.shield.fill"); Spacer()
+                            Text("\(s.networkRiskCount)").font(.body.monospaced().bold()).foregroundStyle(risk >= .high ? CW.red : CW.orange) }
+                    }
+                }
+                if let f = s.flipper {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bolt.horizontal.circle").foregroundStyle(CW.green)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(f.title).font(.caption).lineLimit(1)
+                            Text(f.detail).font(.caption2).foregroundStyle(CW.secondary).lineLimit(1)
+                        }
+                    }
+                }
                 link("Serveurs", "server.rack", s.servers.count, warn: s.serversWithIssues > 0) { ServersScreen() }
                 link("Pentest", "checklist", s.projects.count) { ProjectsScreen() }
                 link("Réglages", "gearshape", nil) { SettingsScreen() }

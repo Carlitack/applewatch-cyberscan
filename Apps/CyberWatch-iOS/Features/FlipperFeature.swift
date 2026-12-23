@@ -18,6 +18,7 @@ final class FlipperModel {
         let o = await services.operations.run(module: .bluetooth, action: "Lecture Flipper Zero", scope: name) { _ in
             let r = try await FlipperLink.read(id)
             self.report = r
+            FlipperStatus(name: r.name ?? name, firmware: r.firmware, custom: r.customFirmware, battery: r.power.first { $0.0 == "charge_level" }?.1, date: Date()).save()
             return r.reachedRPC ? "\(r.info.count + r.power.count) information(s) via RPC" : "Informations GATT lues"
         }
         if o.status == .failed { message = o.result }

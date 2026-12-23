@@ -130,6 +130,9 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
     public var alerts: [WatchAlert] = []
     public var servers: [ServerItem] = []
     public var commands: [CommandItem] = []
+    public var networkRisk: Severity?
+    public var networkRiskCount = 0
+    public var flipper: Item?
     public init() {}
 
     public var serversWithIssues: Int { servers.count { $0.issue != nil } }
