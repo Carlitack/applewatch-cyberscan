@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "CyberWatchKit", targets: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit",
+            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit",
         ]),
         // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
         .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor"]),
@@ -44,6 +44,7 @@ let package = Package(
         ], path: "Packages/SSHManager"),
         .target(name: "PentestManager", dependencies: ["CyberCore"], path: "Packages/PentestManager",
                 resources: [.process("Resources")]),
+        .target(name: "AppAudit", dependencies: ["CyberCore", "PentestManager"], path: "Packages/AppAudit"),
         .target(name: "ServiceAudit", dependencies: ["CyberCore", "OSINT", "PentestManager"], path: "Packages/ServiceAudit"),
         .target(name: "SecurityEngine", dependencies: ["CyberCore"], path: "Packages/SecurityEngine"),
         .target(name: "WatchBridge", dependencies: ["CyberCore"], path: "Packages/WatchBridge"),
@@ -51,7 +52,7 @@ let package = Package(
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
             "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit",

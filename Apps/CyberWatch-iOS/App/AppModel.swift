@@ -22,6 +22,7 @@ final class AppModel {
     let wifi: WiFiModel
     let bluetooth: BluetoothModel
     let audit: AuditModel
+    let appAudit: AppAuditModel
     let osint: OSINTModel
     let vulnerabilities: VulnerabilityModel
     let servers: ServersModel
@@ -40,6 +41,7 @@ final class AppModel {
         wifi = WiFiModel(services)
         bluetooth = BluetoothModel(services)
         audit = AuditModel(services)
+        appAudit = AppAuditModel(services)
         osint = OSINTModel(services)
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)

@@ -42,6 +42,7 @@ struct DashboardView: View {
                 action("Tester ma connexion", "speedometer") { WiFiView() }
                 action("Vérifier un site ou une IP", "globe") { OSINTView() }
                 action("Chercher une faille connue", "ladybug") { VulnerabilitiesView() }
+                action("Analyser une app (.ipa)", "app.badge.checkmark") { AppAuditView() }
             }
             if !app.services.operations.running.isEmpty {
                 Section("En cours") { ForEach(ModuleID.allCases) { RunningRow(module: $0) } }

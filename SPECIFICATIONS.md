@@ -48,6 +48,12 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Analyse statique d'application (.ipa)
+
+Analyse un .ipa choisi dans Fichiers, sans l'exécuter : architectures, protections de compilation (PIE/ASLR, protection de pile, ARC, chiffrement FairPlay, signature), App Transport Security, schémas d'URL, partage de fichiers, permissions déclarées, bibliothèques liées, instrumentation embarquée (Frida/Substrate), et le profil de provisionnement (débogage autorisé, appareils). Constats rattachés à OWASP MASVS / MASTG, export JSON et vers un projet. Équivaut au volet statique de MobSF, en natif.
+
+L'instrumentation dynamique (Frida, Objection) ne peut pas s'exécuter dans une app iOS (bac à sable) : à mener depuis un Mac et à documenter.
+
 ## Audit de services
 
 Identifie chaque service par sa réponse, puis relève : TLS obsolète ou faible, certificats, algorithmes SSH, SMB 1 et signature, RDP sans NLA, VNC ouvert, Telnet, FTP, SMTP, IMAP et POP3 en clair, accès anonymes (FTP, MQTT, Redis, Elasticsearch), HTTP (connexion en clair, cookies, en-têtes, index).
