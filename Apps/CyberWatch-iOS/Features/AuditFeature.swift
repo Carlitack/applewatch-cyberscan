@@ -1,3 +1,4 @@
+import CryptoSecurity
 import CyberCore
 import CyberDesign
 import Database
@@ -64,6 +65,17 @@ final class AuditModel {
     /// Recharge le dernier audit à l'ouverture de l'écran.
     func load(_ host: String) { if reports[host] == nil { reports[host] = previousReport(host) } }
 
+    private static func priority(_ v: VulnerabilityRecord) -> (Int, Double, Double) {
+        (v.kevAdded != nil ? 1 : 0, v.epss?.probability ?? 0, v.cvss?.score ?? 0)
+    }
+    private static func line(_ v: VulnerabilityRecord) -> String {
+        var parts = ["- \(v.id)"]
+        if let c = v.cvss { parts.append(String(format: "CVSS %.1f", c.score)) }
+        if let e = v.epss { parts.append(String(format: "EPSS %.1f %%", e.probability * 100)) }
+        if v.kevAdded != nil { parts.append("exploitation constatée (CISA)") }
+        return parts.joined(separator: ", ")
+    }
+
     func findCVEs(_ host: String) async {
         guard let list = reports[host]?.software, !list.isEmpty else { return }
         await services.operations.run(module: .vulnerabilities, action: "CVE des services audités", scope: host) { [self] progress in
@@ -74,9 +86,7 @@ final class AuditModel {
                     let s = try DeclaredSoftware(vendor: d.vendor, product: d.product, version: d.version)
                     let hits = try await source.review(s).filter { $0.1.needsReview }.map(\.0)
                     // Exploitées d'abord, puis les plus susceptibles de l'être.
-                    out.append(Match(software: d, records: hits.sorted {
-                        ($0.kevAdded != nil ? 1 : 0, $0.epss?.probability ?? 0, $0.cvss?.score ?? 0) > ($1.kevAdded != nil ? 1 : 0, $1.epss?.probability ?? 0, $1.cvss?.score ?? 0)
-                    }))
+                    out.append(Match(software: d, records: hits.sorted { Self.priority($0) > Self.priority($1) }))
                 } catch is CancellationError { throw CancellationError() }
                 catch { out.append(Match(software: d, records: [], error: error.localizedDescription)) }
                 matches[host] = out
@@ -104,9 +114,7 @@ final class AuditModel {
             insert("\(f.title) (port \(f.port))", f.category, f.severity, "Observé le \(when) : \(f.evidence)\n\nRéférence : \(f.reference)", f.recommendation)
         }
         for m in matches[host] ?? [] where !m.records.isEmpty {
-            let top = m.records.prefix(10).map { v in
-                "- \(v.id)" + (v.cvss.map { String(format: ", CVSS %.1f", $0.score) } ?? "") + (v.epss.map { String(format: ", EPSS %.1f %%", $0.probability * 100) } ?? "") + (v.kevAdded != nil ? ", exploitation constatée (CISA)" : "")
-            }.joined(separator: "\n")
+            let top = m.records.prefix(10).map(Self.line).joined(separator: "\n")
             insert("\(m.software.title) : \(m.records.count) CVE à vérifier", .inventory, m.records.contains { $0.kevAdded != nil } ? .medium : .low,
                    "Version annoncée le \(when). Rapprochement par numéro de version : la vulnérabilité n'est pas démontrée."
                    + (m.software.isDistributionBuild ? " Paquet de distribution : des correctifs ont pu être rétroportés." : "") + "\n\n\(top)",

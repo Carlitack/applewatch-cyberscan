@@ -29,11 +29,20 @@ workflows:
       - CyberWatch.ipa
       - build/archive.log
   tests-simulateur:
-    name: Tests de l'app (simulateur, à la main)
+    name: Tests de l'app (simulateur)
     instance_type: mac_mini_m2
     max_build_duration: 40
     environment:
       xcode: 26.6
+    # Modifier TEST_REQUEST lance les tests.
+    triggering:
+      events: [push]
+      branch_patterns:
+        - { pattern: main, include: true }
+        - { pattern: "claude/*", include: true }
+    when:
+      changeset:
+        includes: [TEST_REQUEST]
     scripts:
       - name: Tests de l'app et parcours d'interface
         script: |

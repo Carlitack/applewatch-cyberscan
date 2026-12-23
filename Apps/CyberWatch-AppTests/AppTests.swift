@@ -117,7 +117,7 @@ final class AppTests: XCTestCase {
         for secret in ["Mercure", "127.0.0.1", "camille"] { XCTAssertFalse(json.contains(secret), secret) }
     }
 
-    private struct FakeRedis: AuditTransport {
+    private nonisolated struct FakeRedis: AuditTransport {
         func exchange(host: String, port: UInt16, tls: Bool, steps: [Step], timeout: Duration) async throws -> [Data] { steps.map { _ in Data("+PONG\r\n".utf8) } }
     }
     func testAuditFillsOnlyProjectsThatCoverTheTarget() async throws {
