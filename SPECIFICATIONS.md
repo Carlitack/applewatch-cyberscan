@@ -48,6 +48,15 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Analyse de captures (Wi-Fi / Sub-GHz / NFC / RFID)
+
+Importe les fichiers écrits par le Flipper / Marauder et les analyse hors ligne, sans rien émettre :
+- Wi-Fi .pcap/.pcapng : inventaire des points d'accès (SSID, canal, chiffrement ouvert/WEP/WPA/WPA2/WPA3), evil-twin (SSID dupliqués), SSID cachés, détection de deauth, présence de handshakes EAPOL.
+- Sub-GHz .sub : fréquence, modulation, protocole, et classement code fixe (rejouable) vs code tournant (anti-rejeu).
+- NFC .nfc : type de carte, UID, détection de clés Mifare par défaut (carte clonable), indices de carte « magic ».
+- RFID .rfid : EM4100 / HID Prox statiques et clonables.
+Constats rattachés à une catégorie pentest, synthèse par Apple Intelligence (nourrie uniquement de nos constats), export JSON et vers un projet. L'émission/écriture/clonage reste sur le Flipper : l'app lit et juge seulement.
+
 ## Flipper Zero (Bluetooth)
 
 Se connecte à VOTRE Flipper Zero en BLE et lit ses informations, sans rien modifier : version du micrologiciel (détecte Momentum, Unleashed, RogueMaster, Xtreme), modèle matériel, batterie, espace de la carte SD. Deux niveaux : GATT standard (fiable) puis RPC protobuf sur le service série (après appairage avec le code à 6 chiffres du Flipper). Numéros de champs et UUID conformes au firmware officiel (flipperzero-protobuf, serial_service). Lecture seule.

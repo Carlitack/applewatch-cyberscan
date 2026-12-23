@@ -24,6 +24,7 @@ final class AppModel {
     let audit: AuditModel
     let appAudit: AppAuditModel
     let flipper: FlipperModel
+    let capture: CaptureModel
     let osint: OSINTModel
     let vulnerabilities: VulnerabilityModel
     let servers: ServersModel
@@ -44,6 +45,7 @@ final class AppModel {
         audit = AuditModel(services)
         appAudit = AppAuditModel(services)
         flipper = FlipperModel(services)
+        capture = CaptureModel(services)
         osint = OSINTModel(services)
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)

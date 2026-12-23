@@ -44,6 +44,7 @@ struct DashboardView: View {
                 action("Chercher une faille connue", "ladybug") { VulnerabilitiesView() }
                 action("Analyser une app (.ipa)", "app.badge.checkmark") { AppAuditView() }
                 action("Mon Flipper Zero", "bolt.horizontal.circle") { FlipperView() }
+                action("Analyser une capture (Wi-Fi / Sub-GHz / NFC)", "doc.text.magnifyingglass") { CaptureView() }
             }
             if !app.services.operations.running.isEmpty {
                 Section("En cours") { ForEach(ModuleID.allCases) { RunningRow(module: $0) } }
