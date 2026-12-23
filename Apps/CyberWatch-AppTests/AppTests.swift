@@ -3,7 +3,6 @@ import CryptoSecurity
 import CyberCore
 @testable import CyberWatch
 import Database
-import NetworkScanner
 import PDFKit
 import WatchBridge
 import XCTest
@@ -100,8 +99,7 @@ final class AppTests: XCTestCase {
     }
     func testQuickScanScopeIsRecordedOnceAndBounded() throws {
         let a = try app()
-        let big = LocalInterface(name: "en0", ip: IPv4("10.1.2.3")!, network: IPv4Network("10.0.0.0/8")!)
-        XCTAssertEqual(NetworkModel.scannable(big).description, "10.1.2.0/24")
+        XCTAssertEqual(NetworkModel.scannable(ip: IPv4("10.1.2.3")!, network: IPv4Network("10.0.0.0/8")!).description, "10.1.2.0/24")
         let n = IPv4Network("192.168.1.0/24")!
         XCTAssertNil(a.network.scopeID(covering: n), "rien n'est autorisé par défaut")
         let id = try a.network.authorizeOwned(n)

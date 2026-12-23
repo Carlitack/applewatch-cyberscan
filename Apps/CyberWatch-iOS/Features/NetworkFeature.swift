@@ -21,8 +21,8 @@ final class NetworkModel {
     }
 
     /// Le réseau Wi-Fi actuel, ramené au /24 de l'iPhone s'il est trop vaste.
-    static func scannable(_ i: LocalInterface) -> IPv4Network {
-        i.network.addressCount <= ScanEngine.maxAddresses ? i.network : IPv4Network(address: i.ip, prefix: 24) ?? i.network
+    static func scannable(ip: IPv4, network: IPv4Network) -> IPv4Network {
+        network.addressCount <= ScanEngine.maxAddresses ? network : IPv4Network(address: ip, prefix: 24) ?? network
     }
     func scopeID(covering n: IPv4Network) -> UUID? {
         (try? services.repository.policy())?.scopes.first {
@@ -77,7 +77,7 @@ struct QuickScanButton: View {
         else {
             Button {
                 guard let i = LocalInterface.wifi() else { app.services.message = "Connectez l'iPhone à un réseau Wi-Fi."; return }
-                let n = NetworkModel.scannable(i)
+                let n = NetworkModel.scannable(ip: i.ip, network: i.network)
                 if app.network.scopeID(covering: n) == nil { asking = n } else { scan(n) }
             } label: { Label("Analyser mon Wi-Fi", systemImage: "wifi").fontWeight(.semibold) }
                 .cyberRow()
