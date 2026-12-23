@@ -18,10 +18,11 @@ import CyberCore
 /// N'écrit que des requêtes de lecture (device info, énergie, espace) ; ne modifie rien sur l'appareil.
 public final class FlipperLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, @unchecked Sendable {
     // UUID du service série, confirmés dans le firmware (serial_service_uuid.inc).
-    static let serial = CBUUID(string: "8FE5B3D5-2E7F-4A98-2A48-7ACC60FE0000")
-    static let rxWrite = CBUUID(string: "19ED82AE-ED21-4C9D-4145-228E62FE0000") // le téléphone écrit
-    static let txNotify = CBUUID(string: "19ED82AE-ED21-4C9D-4145-228E61FE0000") // le Flipper indique
-    static let dis = CBUUID(string: "180A"), battery = CBUUID(string: "180F")
+    static var serial: CBUUID { CBUUID(string: "8FE5B3D5-2E7F-4A98-2A48-7ACC60FE0000") }
+    static var rxWrite: CBUUID { CBUUID(string: "19ED82AE-ED21-4C9D-4145-228E62FE0000") } // le téléphone écrit
+    static var txNotify: CBUUID { CBUUID(string: "19ED82AE-ED21-4C9D-4145-228E61FE0000") } // le Flipper indique
+    static var dis: CBUUID { CBUUID(string: "180A") }
+    static var battery: CBUUID { CBUUID(string: "180F") }
 
     private let queue = DispatchQueue(label: "cyberwatch.flipper")
     private let id: UUID
