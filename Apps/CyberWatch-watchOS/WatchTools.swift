@@ -60,7 +60,9 @@ final class WatchTools {
         checking.formUnion(todo)
         let reports = await withTaskGroup(of: (String, SiteReport?).self) { group in
             for h in todo { group.addTask { (h, try? await SiteChecker().check(h)) } }
-            return await group.reduce(into: [String: SiteReport]()) { $0[$1.0] = $1.1 }
+            var out: [String: SiteReport] = [:]
+            for await (h, r) in group { out[h] = r }
+            return out
         }
         for (h, r) in reports { if let i = sites.firstIndex(where: { $0.host == h }) { sites[i].report = r } }
         checking.subtract(todo)
