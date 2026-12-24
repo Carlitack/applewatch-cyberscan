@@ -53,4 +53,32 @@ final class SensorKitTests: XCTestCase {
         XCTAssertEqual(SoundMeter.scale(spl: 40), .quiet)
         XCTAssertEqual(SoundMeter.scale(spl: 90), .harmful)
     }
+    func testTrendNeedsHalfAnHour() {
+        let t = Date()
+        // Deux secondes de bruit ne doivent jamais annoncer un orage.
+        XCTAssertNil(Barometer.trend([.init(date: t, hPa: 1013), .init(date: t.addingTimeInterval(2), hPa: 1012.9)]))
+    }
+    func testBarometerHistory() {
+        let t = Date()
+        var s = Barometer.record(.init(date: t, hPa: 1000), in: [])
+        s = Barometer.record(.init(date: t.addingTimeInterval(10), hPa: 1001), in: s)
+        XCTAssertEqual(s.count, 1)
+        s = Barometer.record(.init(date: t.addingTimeInterval(60), hPa: 1002), in: s)
+        XCTAssertEqual(s.count, 2)
+        XCTAssertEqual(Barometer.record(.init(date: t.addingTimeInterval(5 * 3600), hPa: 1003), in: s).count, 1)
+    }
+    func testSoundAverageIsEnergetic() {
+        var s = SoundStats()
+        XCTAssertNil(s.average)
+        s.add(40); s.add(80)
+        XCTAssertEqual(s.average ?? 0, 77, accuracy: 0.1)
+        XCTAssertEqual(s.peak, 80)
+    }
+    func testGeo() {
+        let paris = GeoPoint(latitude: 48.8566, longitude: 2.3522), lyon = GeoPoint(latitude: 45.7640, longitude: 4.8357)
+        XCTAssertEqual(paris.distance(to: lyon), 391_500, accuracy: 1500)
+        XCTAssertEqual(paris.bearing(to: lyon), 150, accuracy: 2)
+        XCTAssertEqual(paris.bearing(to: GeoPoint(latitude: 48.8566, longitude: 2.34)), 270, accuracy: 0.1)
+        XCTAssertEqual(paris.distance(to: paris), 0)
+    }
 }

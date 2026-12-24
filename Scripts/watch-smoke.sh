@@ -22,7 +22,7 @@ for s in microphone location motion; do xcrun simctl privacy "$udid" grant $s $i
 bad=0
 for s in "$@"; do
   pid=$(xcrun simctl launch --terminate-running-process "$udid" $id -cwScreen "$s" | awk '{print $NF}')
-  sleep 12
+  sleep 8
   xcrun simctl io "$udid" screenshot "$out/$s.png" > /dev/null 2>&1
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "OK      $s"; else echo "PLANTÉ  $s"; bad=1; fi
 done

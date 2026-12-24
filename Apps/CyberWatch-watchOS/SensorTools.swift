@@ -3,9 +3,7 @@ import CoreMotion
 import Foundation
 import SensorKit
 import SwiftUI
-#if canImport(AVFoundation)
 import AVFoundation
-#endif
 #if canImport(WatchKit)
 import WatchKit
 #endif
@@ -59,6 +57,7 @@ final class MagnetTool {
     var status = "Démarrage…"
     @ObservationIgnored private let m = CMMotionManager()
     @ObservationIgnored private var ema = EMA(factor: 0.03)
+    @ObservationIgnored private var warmup: [Double] = []
     @ObservationIgnored private var lastPulse = Date.distantPast
 
     func start() {
@@ -82,6 +81,13 @@ final class MagnetTool {
     }
     private func ingest(_ mag: Double) {
         field = mag
+        // Référence : moyenne des 15 premières mesures (1 s), car la montre a son propre champ.
+        if warmup.count < 15 {
+            warmup.append(mag)
+            baseline = warmup.reduce(0, +) / Double(warmup.count)
+            ema = EMA(factor: 0.03); _ = ema.update(baseline)
+            return
+        }
         maxField = max(maxField, mag)
         if level == .calm { baseline = ema.update(mag) }
         level = MagnetMath.level(magnitude: mag, baseline: baseline)
@@ -93,95 +99,167 @@ final class MagnetTool {
             lastPulse = Date()
         }
     }
-    func resetBaseline() { baseline = field; maxField = field; ema = EMA(factor: 0.03); level = .calm }
+    func resetBaseline() { warmup = []; maxField = 0; intensity = 0; level = .calm }
     func stop() { m.stopMagnetometerUpdates(); m.stopDeviceMotionUpdates() }
+}
+
+// MARK: Trace d'arrêt
+
+/// Retient l'outil en cours : s'il est encore noté au lancement suivant, l'app s'est arrêtée dedans.
+enum ToolTrace {
+    private static let key = "tool.trace"
+    /// Lu une seule fois, avant que l'outil suivant n'écrase la trace.
+    static let previous = UserDefaults.standard.string(forKey: key)
+    static func mark(_ step: String) { _ = previous; UserDefaults.standard.set(step, forKey: key) }
+    static func clear() { _ = previous; UserDefaults.standard.removeObject(forKey: key) }
 }
 
 // MARK: Baromètre / altimètre
 
-@MainActor @Observable
+@Observable
 final class BaroTool {
-    var pressure = 0.0
-    var relativeAltitude = 0.0
-    var trendText = "Mesure en cours…"
-    var status = "Démarrage…"
-    @ObservationIgnored private let altimeter = CMAltimeter()
-    @ObservationIgnored private var samples: [Barometer.Sample] = []
+    private(set) var pressure: Double?
+    private(set) var relativeAltitude = 0.0
+    private(set) var samples: [Barometer.Sample] = UserDefaults.standard.data(forKey: "baro.samples").flatMap { try? JSONDecoder().decode([Barometer.Sample].self, from: $0) } ?? []
+    private(set) var status = "Démarrage…"
+    @ObservationIgnored private var altimeter: CMAltimeter?
+    var trend: Barometer.Trend? { Barometer.trend(samples) }
 
-    func start() {
-        guard CMAltimeter.isRelativeAltitudeAvailable() else { status = "Baromètre indisponible"; return }
-        status = "Démarrage…"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            if let self, self.pressure == 0 { self.status = "Capteur silencieux (aucune donnée)" }
-        }
-        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
-            guard let self, let d = data else { return }
-            self.status = "Actif"
-            self.pressure = d.pressure.doubleValue * 10
-            self.relativeAltitude = d.relativeAltitude.doubleValue
-            self.samples.append(.init(date: Date(), hPa: self.pressure))
-            if self.samples.count > 240 { self.samples.removeFirst(self.samples.count - 240) }
-            if let t = Barometer.trend(self.samples) { self.trendText = t.rawValue }
+    /// `@Sendable` : le rappel n'est lié à aucun thread. Sans cela, Swift arrête l'app si le système l'appelle hors du thread principal.
+    private func handler() -> @Sendable (CMAltitudeData?, (any Error)?) -> Void {
+        { @Sendable [weak self] data, error in
+            let hPa = data.map { $0.pressure.doubleValue * 10 }, altitude = data?.relativeAltitude.doubleValue ?? 0
+            let problem = error?.localizedDescription
+            Task { @MainActor in self?.receive(hPa, altitude, problem) }
         }
     }
-    func stop() { altimeter.stopRelativeAltitudeUpdates() }
+    func start() {
+        #if DEBUG
+        // Le simulateur n'a pas de baromètre : vérifie au moins que le rappel supporte un thread de fond.
+        let h = handler()
+        DispatchQueue.global().async { h(nil, nil) }
+        #endif
+        guard CMAltimeter.isRelativeAltitudeAvailable() else { status = "Baromètre indisponible"; return }
+        switch CMAltimeter.authorizationStatus() {
+        case .denied, .restricted: status = "Mouvement refusé (Réglages)"; return
+        default: break
+        }
+        ToolTrace.mark("Baromètre")
+        let a = CMAltimeter()
+        altimeter = a
+        a.startRelativeAltitudeUpdates(to: .main, withHandler: handler())
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if let self, altimeter != nil, pressure == nil, status == "Démarrage…" { status = "Aucune mesure reçue" }
+        }
+    }
+    private func receive(_ hPa: Double?, _ altitude: Double, _ problem: String?) {
+        if let problem { status = problem }
+        guard let hPa else { return }
+        status = "Actif"
+        pressure = hPa
+        relativeAltitude = altitude
+        let updated = Barometer.record(.init(date: Date(), hPa: hPa), in: samples)
+        guard updated != samples else { return }
+        samples = updated
+        UserDefaults.standard.set(try? JSONEncoder().encode(updated), forKey: "baro.samples")
+    }
+    func stop() { altimeter?.stopRelativeAltitudeUpdates(); altimeter = nil; ToolTrace.clear() }
 }
 
-// MARK: Sonomètre  (tout le montage audio sur le thread principal — correction du crash)
+// MARK: Sonomètre
 
-@MainActor @Observable
+/// `AVAudioRecorder` mesure le niveau sans rappel audio ni `AVAudioEngine`. Il écrit dans /dev/null : aucun son n'est conservé.
+@Observable
 final class SoundTool {
-    var spl = 0.0
-    var scaleText = "—"
-    var status = "Démarrage…"
-    #if canImport(AVFoundation)
-    @ObservationIgnored private let engine = AVAudioEngine()
-    #endif
+    private(set) var spl: Double?
+    private(set) var stats = SoundStats()
+    private(set) var status = "Démarrage…"
+    /// Décalage entre le niveau numérique et des décibels réels, à régler avec un sonomètre de référence.
+    var calibration = UserDefaults.standard.object(forKey: "sound.calibration") as? Double ?? 100 {
+        didSet { UserDefaults.standard.set(calibration, forKey: "sound.calibration"); stats = SoundStats() }
+    }
+    @ObservationIgnored private var recorder: AVAudioRecorder?
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     func start() {
-        #if canImport(AVFoundation) && os(watchOS)
+        guard task == nil else { return }
+        task = Task { [weak self] in await self?.run() }
+    }
+    private func run() async {
         status = "Autorisation micro…"
-        AVAudioApplication.requestRecordPermission { [weak self] granted in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                guard granted else { self.status = "Micro refusé (Réglages)"; return }
-                self.begin()
-            }
-        }
-        #else
-        status = "Micro indisponible"
-        #endif
-    }
-    #if canImport(AVFoundation) && os(watchOS)
-    private func begin() {
-        let session = AVAudioSession.sharedInstance()
+        guard await AVAudioApplication.requestRecordPermission() else { status = "Micro refusé (Réglages)"; return }
+        guard !Task.isCancelled else { return }
         do {
-            try session.setCategory(.record, mode: .default)
+            ToolTrace.mark("Sonomètre : session audio")
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record)
             try session.setActive(true)
-            let input = engine.inputNode
-            let format = input.inputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else { status = "Entrée audio indisponible"; return }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                guard let ch = buffer.floatChannelData?[0] else { return }
-                let n = Int(buffer.frameLength); guard n > 0 else { return }
-                var sum = 0.0
-                for i in 0..<n { let v = Double(ch[i]); sum += v * v }
-                let rms = (sum / Double(n)).squareRoot()
-                let spl = SoundMeter.estimatedSPL(dBFS: SoundMeter.dBFS(amplitude: rms))
-                DispatchQueue.main.async { self?.spl = spl; self?.scaleText = SoundMeter.scale(spl: spl).rawValue }
-            }
-            try engine.start()
+            ToolTrace.mark("Sonomètre : ouverture du micro")
+            let r = try AVAudioRecorder(url: URL(fileURLWithPath: "/dev/null"), settings: [
+                AVFormatIDKey: Int(kAudioFormatAppleLossless), AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 1,
+            ])
+            r.isMeteringEnabled = true
+            guard r.record() else { status = "Le micro n'a pas démarré"; ToolTrace.clear(); return }
+            recorder = r
+            ToolTrace.mark("Sonomètre : mesure")
             status = "Actif"
-        } catch { status = "Micro indisponible" }
+        } catch { status = "Micro : \(error.localizedDescription)"; ToolTrace.clear(); return }
+        while !Task.isCancelled, let r = recorder {
+            r.updateMeters()
+            let v = SoundMeter.estimatedSPL(dBFS: Double(r.averagePower(forChannel: 0)), calibration: calibration)
+            spl = v
+            stats.add(v)
+            try? await Task.sleep(for: .milliseconds(200))
+        }
     }
-    #endif
+    func resetStats() { stats = SoundStats() }
     func stop() {
-        #if canImport(AVFoundation) && os(watchOS)
-        engine.inputNode.removeTap(onBus: 0)
-        if engine.isRunning { engine.stop() }
+        task?.cancel(); task = nil
+        guard let r = recorder else { return }
+        r.stop(); recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false)
-        #endif
+        ToolTrace.clear()
     }
+}
+
+// MARK: Retour au point
+
+/// Enregistre une position (voiture, tente, entrée) et y ramène. Un seul point, gardé sur la montre.
+@Observable
+final class WaypointTool {
+    struct Mark: Codable { let point: GeoPoint, date: Date }
+    private(set) var mark: Mark? = UserDefaults.standard.data(forKey: "waypoint").flatMap { try? JSONDecoder().decode(Mark.self, from: $0) }
+    private(set) var here: GeoPoint?
+    private(set) var accuracy = 0.0
+    private(set) var status = "Recherche GPS…"
+    @ObservationIgnored private let manager = CLLocationManager()
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func start() {
+        guard task == nil else { return }
+        manager.requestWhenInUseAuthorization()
+        task = Task { [weak self] in
+            do {
+                for try await u in CLLocationUpdate.liveUpdates() {
+                    guard let self, !Task.isCancelled else { return }
+                    if u.authorizationDenied { status = "Localisation refusée (Réglages)" }
+                    guard let l = u.location, l.horizontalAccuracy >= 0 else { continue }
+                    here = GeoPoint(latitude: l.coordinate.latitude, longitude: l.coordinate.longitude)
+                    accuracy = l.horizontalAccuracy
+                    status = "Actif · ±\(Int(accuracy)) m"
+                }
+            } catch { self?.status = "GPS : \(error.localizedDescription)" }
+        }
+    }
+    func save() {
+        guard let here else { return }
+        mark = Mark(point: here, date: Date())
+        UserDefaults.standard.set(try? JSONEncoder().encode(mark), forKey: "waypoint")
+        haptic(.success)
+    }
+    func forget() { mark = nil; UserDefaults.standard.removeObject(forKey: "waypoint") }
+    func stop() { task?.cancel(); task = nil }
 }
 
 // MARK: Podomètre

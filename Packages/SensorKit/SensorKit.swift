@@ -62,7 +62,7 @@ public struct EMA: Sendable {
 }
 
 public enum Barometer {
-    public struct Sample: Sendable { public let date: Date; public let hPa: Double
+    public struct Sample: Codable, Sendable, Equatable { public let date: Date; public let hPa: Double
         public init(date: Date, hPa: Double) { self.date = date; self.hPa = hPa } }
 
     public enum Trend: String, Sendable { case storm = "Chute rapide — risque d'orage", falling = "En baisse — temps se dégradant",
@@ -78,8 +78,16 @@ public enum Barometer {
         guard abs(denom) > 1e-9 else { return nil }
         return (n * sxy - sx * sy) / denom
     }
+    public static let minimumSpan: TimeInterval = 1800
+    /// Historique : un point par minute au plus, sur les trois dernières heures.
+    public static func record(_ x: Sample, in s: [Sample]) -> [Sample] {
+        let kept = s.filter { x.date.timeIntervalSince($0.date) <= 3 * 3600 && $0.date <= x.date }
+        guard kept.last.map({ x.date.timeIntervalSince($0.date) >= 60 }) ?? true else { return kept }
+        return kept + [x]
+    }
     public static func trend(_ s: [Sample]) -> Trend? {
-        guard let slope = slopePerHour(s) else { return nil }
+        // Sur quelques secondes, le bruit du capteur ressemblerait à un orage.
+        guard let a = s.first?.date, let b = s.last?.date, b.timeIntervalSince(a) >= minimumSpan, let slope = slopePerHour(s) else { return nil }
         switch slope {
         case ..<(-2): return .storm
         case ..<(-0.5): return .falling
@@ -105,5 +113,33 @@ public enum SoundMeter {
     public enum Scale: String, Sendable { case quiet = "Calme", moderate = "Modéré", loud = "Fort", harmful = "Nocif à la longue" }
     public static func scale(spl: Double) -> Scale {
         switch spl { case ..<50: .quiet; case ..<70: .moderate; case ..<85: .loud; default: .harmful }
+    }
+}
+
+/// Niveau moyen en énergie (Leq) et maximum : dix secondes de vacarme comptent plus que dix secondes de calme.
+public struct SoundStats: Sendable, Equatable {
+    private var energy = 0.0
+    public private(set) var count = 0
+    public private(set) var peak = 0.0
+    public init() {}
+    public mutating func add(_ dB: Double) { energy += pow(10, dB / 10); count += 1; peak = max(peak, dB) }
+    public var average: Double? { count == 0 ? nil : 10 * log10(energy / Double(count)) }
+}
+
+public struct GeoPoint: Codable, Sendable, Equatable {
+    public let latitude: Double, longitude: Double
+    public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }
+
+    public func distance(to b: GeoPoint) -> Double {
+        let r = Double.pi / 180, dLat = (b.latitude - latitude) * r, dLon = (b.longitude - longitude) * r
+        let h = pow(sin(dLat / 2), 2) + cos(latitude * r) * cos(b.latitude * r) * pow(sin(dLon / 2), 2)
+        return 2 * 6_371_000 * asin(min(1, sqrt(h)))
+    }
+    /// Cap à suivre, en degrés depuis le nord géographique (0 à 360).
+    public func bearing(to b: GeoPoint) -> Double {
+        let r = Double.pi / 180, dLon = (b.longitude - longitude) * r
+        let y = sin(dLon) * cos(b.latitude * r)
+        let x = cos(latitude * r) * sin(b.latitude * r) - sin(latitude * r) * cos(b.latitude * r) * cos(dLon)
+        return (atan2(y, x) / r + 360).truncatingRemainder(dividingBy: 360)
     }
 }

@@ -13,6 +13,7 @@ struct CyberWatchWatchApp: App {
             NavigationStack { DashboardScreen() }
                 .environment(model).environment(radar).environment(tools).environment(router).tint(CW.green)
                 .task {
+                    _ = ToolTrace.previous
                     model.start()
                     #if DEBUG
                     // Captures automatiques : « -cwScreen sites -cwSites exemple.fr ».
@@ -26,7 +27,7 @@ struct CyberWatchWatchApp: App {
         .onChange(of: phase) { _, p in
             if p == .active { model.refresh() }
             // watchOS suspend l'app : inutile de garder la radio ouverte.
-            if p == .background { radar.stop() }
+            if p == .background { radar.stop(); ToolTrace.clear() }
         }
     }
 }

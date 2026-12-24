@@ -5,7 +5,7 @@ import AppIntents
 final class WatchRouter {
     enum Screen: String, Identifiable {
         case radar, internet, sites, cve
-        case level, magnet, compass, baro, sound, steps, shake, chrono
+        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic
         var id: String { rawValue }
     }
     static let shared = WatchRouter()
@@ -17,6 +17,26 @@ nonisolated struct OpenRadarIntent: AppIntent {
     static let openAppWhenRun = true
     @MainActor func perform() async throws -> some IntentResult {
         WatchRouter.shared.screen = .radar
+        return .result()
+    }
+}
+/// Outils ouvrables par Siri, l'app Raccourcis ou le bouton Action de l'Ultra.
+nonisolated enum ToolChoice: String, AppEnum {
+    case sweep, waypoint, magnet, level, compass, baro, sound, steps, shake, chrono
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Outil"
+    static let caseDisplayRepresentations: [ToolChoice: DisplayRepresentation] = [
+        .sweep: "Balayage", .waypoint: "Retour au point", .magnet: "Détecteur de métal", .level: "Niveau", .compass: "Boussole",
+        .baro: "Baromètre", .sound: "Sonomètre", .steps: "Podomètre", .shake: "Secousse", .chrono: "Chronomètre",
+    ]
+}
+nonisolated struct OpenToolIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ouvrir un outil"
+    static let openAppWhenRun = true
+    @Parameter(title: "Outil") var tool: ToolChoice
+    init() {}
+    init(_ tool: ToolChoice) { self.tool = tool }
+    @MainActor func perform() async throws -> some IntentResult {
+        WatchRouter.shared.screen = WatchRouter.Screen(rawValue: tool.rawValue)
         return .result()
     }
 }
@@ -43,5 +63,8 @@ nonisolated struct CyberWatchShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenRadarIntent(), phrases: ["Ouvrir le radar \(.applicationName)"], shortTitle: "Radar", systemImageName: "dot.radiowaves.left.and.right")
         AppShortcut(intent: TestConnectionIntent(), phrases: ["Tester ma connexion avec \(.applicationName)"], shortTitle: "Connexion", systemImageName: "bolt.horizontal")
         AppShortcut(intent: CheckSitesIntent(), phrases: ["Vérifier mes sites avec \(.applicationName)"], shortTitle: "Sites", systemImageName: "globe")
+        AppShortcut(intent: OpenToolIntent(.sweep), phrases: ["Balayer la pièce avec \(.applicationName)"], shortTitle: "Balayage", systemImageName: "eye")
+        AppShortcut(intent: OpenToolIntent(.waypoint), phrases: ["Retour au point avec \(.applicationName)"], shortTitle: "Retour au point", systemImageName: "mappin")
+        AppShortcut(intent: OpenToolIntent(.magnet), phrases: ["Détecteur de métal \(.applicationName)"], shortTitle: "Métal", systemImageName: "wave.3.right")
     }
 }

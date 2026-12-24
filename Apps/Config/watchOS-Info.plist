@@ -9,6 +9,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pour le sonomètre : mesurer le niveau sonore ambiant.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pour la boussole : indiquer le cap magnétique.</string>
+	<string>Pour la boussole et le retour au point enregistré. La position reste sur la montre.</string>
 </dict>
 </plist>

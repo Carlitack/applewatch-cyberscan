@@ -1,11 +1,12 @@
+import BluetoothAnalyzer
+import Charts
 import CoreLocation
 import CoreMotion
 import CyberDesign
 import SensorKit
 import SwiftUI
-#if canImport(AVFoundation)
-import AVFoundation
-#endif
+import WatchBridge
+import WatchKit
 
 private struct StatusLine: View {
     let text: String
@@ -20,6 +21,8 @@ private struct StatusLine: View {
 struct ToolsScreen: View {
     var body: some View {
         List {
+            NavigationLink { SweepScreen() } label: { Label("Balayage", systemImage: "eye.trianglebadge.exclamationmark") }
+            NavigationLink { WaypointScreen() } label: { Label("Retour au point", systemImage: "mappin.and.ellipse") }
             NavigationLink { LevelScreen() } label: { Label("Niveau", systemImage: "level") }
             NavigationLink { MagnetScreen() } label: { Label("Magnétomètre", systemImage: "wave.3.right") }
             NavigationLink { CompassScreen() } label: { Label("Boussole", systemImage: "location.north.line") }
@@ -101,11 +104,17 @@ struct BaroScreen: View {
     var body: some View {
         List {
             VStack(spacing: 2) {
-                Text(String(format: "%.1f", tool.pressure)).font(.system(size: 34, weight: .bold, design: .rounded))
+                Text(tool.pressure.map { String(format: "%.1f", $0) } ?? "—").font(.system(size: 34, weight: .bold, design: .rounded))
                 Text("hPa").font(.caption2).foregroundStyle(CW.secondary)
             }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
-            LabeledContent("Altitude relative", value: String(format: "%+.1f m", tool.relativeAltitude)).font(.caption)
-            Text(tool.trendText).font(.caption).foregroundStyle(tool.trendText.contains("orage") ? CW.red : CW.secondary)
+            LabeledContent("Dénivelé", value: String(format: "%+.1f m", tool.relativeAltitude)).font(.caption)
+            if tool.samples.count > 1 {
+                Chart(tool.samples, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("hPa", $0.hPa)) }
+                    .chartYScale(domain: .automatic(includesZero: false)).foregroundStyle(CW.green).frame(height: 70)
+            }
+            Text(tool.trend?.rawValue ?? "Tendance : rouvrez cet écran dans 30 min ou plus.").font(.caption)
+                .foregroundStyle(tool.trend == .storm ? CW.red : CW.secondary)
+            Text("La tendance n'a de sens que si vous êtes resté à la même altitude.").font(.caption2).foregroundStyle(CW.secondary)
             StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
         .navigationTitle("Baromètre").onAppear { tool.start() }.onDisappear { tool.stop() }
@@ -114,14 +123,109 @@ struct BaroScreen: View {
 
 struct SoundScreen: View {
     @State private var tool = SoundTool()
+    private func text(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "—" }
     var body: some View {
-        VStack(spacing: 6) {
-            Text(String(format: "%.0f", tool.spl)).font(.system(size: 46, weight: .bold, design: .rounded))
-            Text("dB (approx.)").font(.caption2).foregroundStyle(CW.secondary)
-            Text(tool.scaleText).font(.caption).foregroundStyle(tool.spl >= 85 ? CW.red : tool.spl >= 70 ? CW.orange : CW.green)
-            StatusLine(text: tool.status)
+        List {
+            VStack(spacing: 2) {
+                Text(text(tool.spl)).font(.system(size: 46, weight: .bold, design: .rounded))
+                Text("dB (approx.)").font(.caption2).foregroundStyle(CW.secondary)
+                if let v = tool.spl { Text(SoundMeter.scale(spl: v).rawValue).font(.caption).foregroundStyle(v >= 85 ? CW.red : v >= 70 ? CW.orange : CW.green) }
+            }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            LabeledContent("Moyenne", value: text(tool.stats.average)).font(.caption)
+            LabeledContent("Maximum", value: tool.stats.count == 0 ? "—" : text(tool.stats.peak)).font(.caption)
+            Button("Réinitialiser", systemImage: "arrow.counterclockwise") { tool.resetStats() }
+            Stepper(value: $tool.calibration, in: 60...140, step: 1) { Text("Étalonnage \(Int(tool.calibration) - 100, format: .number.sign(strategy: .always()))").font(.caption2) }
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
+            Text("Aucun son n'est enregistré.").font(.caption2).foregroundStyle(CW.secondary)
         }
         .navigationTitle("Sonomètre").onAppear { tool.start() }.onDisappear { tool.stop() }
+    }
+}
+
+struct WaypointScreen: View {
+    @State private var tool = WaypointTool()
+    @State private var compass = CompassTool()
+    var body: some View {
+        List {
+            if let m = tool.mark {
+                if let here = tool.here {
+                    let d = here.distance(to: m.point)
+                    VStack(spacing: 4) {
+                        Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(CW.green)
+                            .rotationEffect(.degrees(here.bearing(to: m.point) - compass.heading))
+                        Text(d < 1000 ? String(format: "%.0f m", d) : String(format: "%.2f km", d / 1000)).font(.title3.bold())
+                        if d <= max(tool.accuracy, 5) { Text("Vous y êtes, à la précision du GPS").font(.caption2).foregroundStyle(CW.secondary) }
+                    }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                }
+                Text("Enregistré \(m.date.formatted(.relative(presentation: .named)))").font(.caption2).foregroundStyle(CW.secondary)
+                Button("Oublier ce point", systemImage: "trash", role: .destructive) { tool.forget() }
+            } else {
+                Button("Marquer ici", systemImage: "mappin.and.ellipse") { tool.save() }.disabled(tool.here == nil)
+                Text("Voiture, tente, entrée : la flèche vous y ramène. La position reste sur la montre.").font(.caption2).foregroundStyle(CW.secondary)
+            }
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
+        }
+        .navigationTitle("Retour").onAppear { tool.start(); compass.start() }.onDisappear { tool.stop(); compass.stop() }
+    }
+}
+
+/// Balayage d'une pièce : ce qui émet en Bluetooth, puis les inconnus du réseau vus par l'iPhone, puis l'inspection à la main.
+struct SweepScreen: View {
+    @Environment(RadarModel.self) private var radar
+    @Environment(WatchModel.self) private var model
+    @AppStorage("sweep.mine") private var mine = ""
+    @State private var started: Date?
+    @State private var results: [SweepItem]?
+    private static let duration = 30.0
+
+    var body: some View {
+        List {
+            if let started {
+                TimelineView(.periodic(from: started, by: 1)) { c in
+                    ProgressView(value: min(Self.duration, max(0, c.date.timeIntervalSince(started))), total: Self.duration) { Text("Écoute Bluetooth… \(radar.devices.count)").font(.caption) }
+                }
+                Text("Faites lentement le tour de la pièce.").font(.caption2).foregroundStyle(CW.secondary)
+            } else {
+                Button(results == nil ? "Balayer la pièce" : "Recommencer", systemImage: "dot.radiowaves.left.and.right") { started = Date() }.foregroundStyle(CW.green)
+            }
+            if let p = radar.problem { Text(p).font(.caption).foregroundStyle(CW.orange) }
+            if let results {
+                Section("Bluetooth : \(results.count) à vérifier") {
+                    if results.isEmpty { Text(radar.problem == nil ? "Rien de notable parmi les appareils captés." : "Balayage incomplet.").font(.caption) }
+                    ForEach(results) { r in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(r.title, systemImage: r.severity.symbol).font(.caption.bold()).foregroundStyle(r.severity.color)
+                            Text(r.reason).font(.caption2).foregroundStyle(CW.secondary)
+                            Text("Signal \(r.rssi) dBm").font(.caption2.monospaced())
+                        }
+                        .swipeActions { Button("À moi", systemImage: "checkmark") { mine += r.id.uuidString + ","; self.results?.removeAll { $0.id == r.id } }.tint(CW.green) }
+                    }
+                }
+                Section("Réseau (dernière analyse iPhone)") {
+                    let unknown = model.snapshot.devices.filter { $0.severity != nil }
+                    if model.snapshot.lastAnalysis == nil { Text("Lancez une analyse réseau sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
+                    else if unknown.isEmpty { Text("Aucun appareil inconnu.").font(.caption2) }
+                    ForEach(unknown) { d in
+                        VStack(alignment: .leading) { Text(d.title).font(.caption.bold()); Text(d.detail).font(.caption2).foregroundStyle(CW.secondary) }
+                    }
+                }
+                Section("À la main") { NavigationLink { MagnetScreen() } label: { Label("Chercher un aimant", systemImage: "wave.3.right") } }
+            }
+            Text("Ne voit pas un micro éteint, filaire, GSM, ou Wi-Fi sur un autre réseau. Une liste vide ne garantit rien.").font(.caption2).foregroundStyle(CW.secondary)
+        }
+        .navigationTitle("Balayage")
+        .task(id: started) {
+            guard started != nil else { return }
+            radar.start()
+            try? await Task.sleep(for: .seconds(Self.duration))
+            guard !Task.isCancelled else { return }
+            let known = Set(mine.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+            results = SweepItem.assess(radar.devices, known: known)
+            radar.stop()
+            started = nil
+            WKInterfaceDevice.current().play(.success)
+        }
+        .onDisappear { started = nil; radar.stop() }
     }
 }
 
@@ -203,6 +307,9 @@ struct DiagnosticScreen: View {
     var body: some View {
         let m = CMMotionManager()
         return List {
+            if let t = ToolTrace.previous {
+                Text("L'app s'est arrêtée pendant : \(t)").font(.caption.bold()).foregroundStyle(CW.orange)
+            }
             row("Device motion", m.isDeviceMotionAvailable)
             row("Accéléromètre", m.isAccelerometerAvailable)
             row("Gyroscope", m.isGyroAvailable)

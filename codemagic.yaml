@@ -51,7 +51,7 @@ workflows:
       - name: Plateforme watchOS
         script: xcrun simctl list runtimes | grep -q watchOS || xcodebuild -downloadPlatform watchOS
       - name: Ouvrir chaque écran
-        script: Scripts/watch-smoke.sh radar level magnet compass baro sound steps shake chrono
+        script: Scripts/watch-smoke.sh radar level magnet compass baro sound steps shake chrono sweep waypoint diagnostic
     artifacts:
       - build/watch/*.png
       - build/watch/*.ips
