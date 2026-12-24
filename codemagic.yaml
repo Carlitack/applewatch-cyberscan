@@ -41,3 +41,18 @@ workflows:
           xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' -parallel-testing-enabled NO 2>&1 \
             | grep -E "error:|Test Case|Executed|\*\* TEST"
+  tests-montre:
+    name: Écrans de la montre (simulateur, à la demande)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: 26.6
+    scripts:
+      - name: Plateforme watchOS
+        script: xcrun simctl list runtimes | grep -q watchOS || xcodebuild -downloadPlatform watchOS
+      - name: Ouvrir chaque écran
+        script: Scripts/watch-smoke.sh radar level magnet compass baro sound steps shake chrono
+    artifacts:
+      - build/watch/*.png
+      - build/watch/*.ips
+      - build/watch/build.log

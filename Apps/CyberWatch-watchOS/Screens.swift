@@ -66,7 +66,9 @@ struct DashboardScreen: View {
         // Retour au tableau de bord : le radar rend la radio.
         .onAppear { if router.screen == nil { radar.stop() } }
         .navigationDestination(item: $router.screen) { s in
-            switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen() }
+            switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen()
+            case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
+            case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }

@@ -3,7 +3,11 @@ import AppIntents
 /// Écran demandé par un raccourci, Siri ou le bouton Action.
 @Observable
 final class WatchRouter {
-    enum Screen: String, Identifiable { case radar, internet, sites, cve; var id: String { rawValue } }
+    enum Screen: String, Identifiable {
+        case radar, internet, sites, cve
+        case level, magnet, compass, baro, sound, steps, shake, chrono
+        var id: String { rawValue }
+    }
     static let shared = WatchRouter()
     var screen: Screen?
 }
