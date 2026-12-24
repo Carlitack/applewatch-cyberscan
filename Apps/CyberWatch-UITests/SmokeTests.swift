@@ -55,7 +55,11 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(run.waitForExistence(timeout: 5))
         run.tap()
         // Analyse réelle de la boucle locale du simulateur : 127.0.0.1 refuse ou accepte, donc répond.
-        XCTAssertTrue(app.staticTexts["127.0.0.1"].waitForExistence(timeout: 40))
+        // Le radar du réseau apparaît d'abord et repousse la liste hors de l'écran, où SwiftUI ne la crée pas encore.
+        XCTAssertTrue(app.descendants(matching: .any)["Radar du réseau"].firstMatch.waitForExistence(timeout: 40))
+        shot("31-radar-reseau")
+        for _ in 0..<4 where !app.staticTexts["127.0.0.1"].exists { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["127.0.0.1"].waitForExistence(timeout: 5))
         shot("31-resultat")
     }
 

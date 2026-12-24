@@ -39,8 +39,13 @@ workflows:
         script: |
           set -o pipefail
           xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' -parallel-testing-enabled NO 2>&1 \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' -parallel-testing-enabled NO -resultBundlePath build/tests.xcresult 2>&1 \
             | grep -E "error:|Test Case|Executed|\*\* TEST"
+      - name: Captures d'écran
+        ignore_failure: true
+        script: xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/captures
+    artifacts:
+      - build/captures/*
   tests-montre:
     name: Écrans de la montre (simulateur, à la demande)
     instance_type: mac_mini_m2
@@ -65,7 +70,7 @@ workflows:
     scripts:
       - name: Mise à jour
         # Le second commit modifiait la base sans migration : VIA rejoue ce passage.
-        script: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 8e41b19
+        script: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 086c5e7
     artifacts:
       - build/upgrade/*.png
       - build/upgrade/*.log
