@@ -22,7 +22,9 @@ private func haptic(_ type: WKHapticType) {
 
 @Observable
 final class LevelTool {
-    var pitch = 0.0, roll = 0.0, tilt = 0.0
+    var pitch = 0.0
+    var roll = 0.0
+    var tilt = 0.0
     var bubble: CGPoint = .zero
     var level = false
     @ObservationIgnored private var wasLevel = false
