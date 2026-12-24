@@ -48,6 +48,16 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 
 Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
 
+## Boîte à outils capteurs (Apple Watch)
+
+Section « Outils » autonome sur la montre, bâtie sur les capteurs accessibles (sans HealthKit) :
+- Niveau à bulle / inclinomètre (accéléromètre, gravité) avec retour haptique « au niveau ».
+- Magnétomètre / détecteur de métal (µT, référence glissante, intensité, maximum, vibration de plus en plus rapide quand un métal/aimant approche).
+- Baromètre / altimètre relatif + tendance (alerte chute de pression / orage).
+- Sonomètre (micro, dB approximatif non calibré, échelle calme→nocif).
+- Podomètre (CMPedometer : pas, distance, cadence ; indépendant de HealthKit).
+Maths pures isolées dans le paquet SensorKit, testées sous Linux.
+
 ## Audit de risques réseau
 
 Après une analyse réseau, transforme le résultat en constats de sécurité : services dangereux exposés (Telnet, FTP, RDP, VNC, SMB, API Docker, bases de données Redis/MySQL/MongoDB/Elasticsearch…), imprimantes exposées, hôtes cumulant plusieurs services sensibles. Gravité par constat, synthèse IA, export vers un projet pentest.

@@ -36,6 +36,7 @@ struct DashboardScreen: View {
                     }
                 }
                 link("CVE", "ladybug.fill", s.vulnerabilityCount) { CVEScreen() }
+                NavigationLink { ToolsScreen() } label: { Label("Outils", systemImage: "wrench.and.screwdriver") }
             }
             Section("Avec l'iPhone") {
                 link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }

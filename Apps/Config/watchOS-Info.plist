@@ -4,5 +4,9 @@
 <dict>
 	<key>WKApplication</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>Pour les instruments de la montre : niveau, boussole magnétique et podomètre.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour le sonomètre : mesurer le niveau sonore ambiant.</string>
 </dict>
 </plist>
