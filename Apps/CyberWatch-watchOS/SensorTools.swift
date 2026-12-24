@@ -10,16 +10,13 @@ import AVFoundation
 import WatchKit
 #endif
 
-/// File de fond dédiée à la livraison des capteurs ; les mutations repassent au MainActor.
-private let sensorQueue: OperationQueue = { let q = OperationQueue(); q.name = "sensors"; q.maxConcurrentOperationCount = 1; return q }()
-
 @MainActor private func haptic(_ type: WKHapticType) {
     #if canImport(WatchKit)
     WKInterfaceDevice.current().play(type)
     #endif
 }
 
-// MARK: Niveau à bulle / inclinomètre
+// MARK: Niveau à bulle / inclinomètre  (livraison directe sur .main — schéma prouvé)
 
 @MainActor @Observable
 final class LevelTool {
@@ -36,20 +33,16 @@ final class LevelTool {
         guard m.isDeviceMotionAvailable else { status = "Capteur de mouvement indisponible"; return }
         status = "Actif"
         m.deviceMotionUpdateInterval = 1.0 / 20
-        m.startDeviceMotionUpdates(to: sensorQueue) { [weak self] motion, _ in
-            guard let g = motion?.gravity else { return }
-            let gx = g.x, gy = g.y, gz = g.z
-            Task { @MainActor in self?.ingest(gx: gx, gy: gy, gz: gz) }
+        m.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let self, let g = motion?.gravity else { return }
+            let a = LevelMath.angles(gx: g.x, gy: g.y, gz: g.z)
+            self.pitch = a.pitch; self.roll = a.roll; self.tilt = a.tilt
+            let b = LevelMath.bubble(gx: g.x, gy: g.y, radius: 1)
+            self.bubble = CGPoint(x: b.x, y: b.y)
+            let now = LevelMath.isLevel(pitch: a.pitch, roll: a.roll)
+            if now, !self.wasLevel { haptic(.success) }
+            self.wasLevel = now; self.level = now
         }
-    }
-    private func ingest(gx: Double, gy: Double, gz: Double) {
-        let a = LevelMath.angles(gx: gx, gy: gy, gz: gz)
-        pitch = a.pitch; roll = a.roll; tilt = a.tilt
-        let b = LevelMath.bubble(gx: gx, gy: gy, radius: 1)
-        bubble = CGPoint(x: b.x, y: b.y)
-        let now = LevelMath.isLevel(pitch: a.pitch, roll: a.roll)
-        if now, !wasLevel { haptic(.success) }
-        wasLevel = now; level = now
     }
     func stop() { m.stopDeviceMotionUpdates() }
 }
@@ -72,19 +65,16 @@ final class MagnetTool {
         if m.isMagnetometerAvailable {
             status = "Actif"
             m.magnetometerUpdateInterval = 1.0 / 15
-            m.startMagnetometerUpdates(to: sensorQueue) { [weak self] data, _ in
-                guard let f = data?.magneticField else { return }
-                let mag = MagnetMath.magnitude(x: f.x, y: f.y, z: f.z)
-                Task { @MainActor in self?.ingest(mag) }
+            m.startMagnetometerUpdates(to: .main) { [weak self] data, _ in
+                guard let self, let f = data?.magneticField else { return }
+                self.ingest(MagnetMath.magnitude(x: f.x, y: f.y, z: f.z))
             }
         } else if m.isDeviceMotionAvailable {
-            // Repli : champ calibré via le device motion (référence magnétique, sans localisation).
             status = "Actif (calibré)"
             m.deviceMotionUpdateInterval = 1.0 / 15
-            m.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: sensorQueue) { [weak self] motion, _ in
-                guard let f = motion?.magneticField, f.accuracy != .uncalibrated else { return }
-                let mag = MagnetMath.magnitude(x: f.field.x, y: f.field.y, z: f.field.z)
-                Task { @MainActor in self?.ingest(mag) }
+            m.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: .main) { [weak self] motion, _ in
+                guard let self, let f = motion?.magneticField, f.accuracy != .uncalibrated else { return }
+                self.ingest(MagnetMath.magnitude(x: f.field.x, y: f.field.y, z: f.field.z))
             }
         } else {
             status = "Magnétomètre indisponible"
@@ -121,22 +111,19 @@ final class BaroTool {
     func start() {
         guard CMAltimeter.isRelativeAltitudeAvailable() else { status = "Baromètre indisponible"; return }
         status = "Actif"
-        altimeter.startRelativeAltitudeUpdates(to: sensorQueue) { [weak self] data, _ in
-            guard let d = data else { return }
-            let p = d.pressure.doubleValue * 10, alt = d.relativeAltitude.doubleValue
-            Task { @MainActor in self?.ingest(pressure: p, altitude: alt) }
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+            guard let self, let d = data else { return }
+            self.pressure = d.pressure.doubleValue * 10
+            self.relativeAltitude = d.relativeAltitude.doubleValue
+            self.samples.append(.init(date: Date(), hPa: self.pressure))
+            if self.samples.count > 240 { self.samples.removeFirst(self.samples.count - 240) }
+            if let t = Barometer.trend(self.samples) { self.trendText = t.rawValue }
         }
-    }
-    private func ingest(pressure p: Double, altitude alt: Double) {
-        pressure = p; relativeAltitude = alt
-        samples.append(.init(date: Date(), hPa: p))
-        if samples.count > 240 { samples.removeFirst(samples.count - 240) }
-        if let t = Barometer.trend(samples) { trendText = t.rawValue }
     }
     func stop() { altimeter.stopRelativeAltitudeUpdates() }
 }
 
-// MARK: Sonomètre
+// MARK: Sonomètre  (tout le montage audio sur le thread principal — correction du crash)
 
 @MainActor @Observable
 final class SoundTool {
@@ -150,7 +137,11 @@ final class SoundTool {
     func start() {
         #if canImport(AVFoundation) && os(watchOS)
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
-            Task { @MainActor in if granted { self?.begin() } else { self?.status = "Micro refusé" } }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard granted else { self.status = "Micro refusé"; return }
+                self.begin()
+            }
         }
         #else
         status = "Micro indisponible"
@@ -172,7 +163,7 @@ final class SoundTool {
                 for i in 0..<n { let v = Double(ch[i]); sum += v * v }
                 let rms = (sum / Double(n)).squareRoot()
                 let spl = SoundMeter.estimatedSPL(dBFS: SoundMeter.dBFS(amplitude: rms))
-                Task { @MainActor in self?.spl = spl; self?.scaleText = SoundMeter.scale(spl: spl).rawValue }
+                DispatchQueue.main.async { self?.spl = spl; self?.scaleText = SoundMeter.scale(spl: spl).rawValue }
             }
             try engine.start()
             status = "Actif"
@@ -204,7 +195,7 @@ final class StepTool {
         pedometer.startUpdates(from: Calendar.current.startOfDay(for: Date())) { [weak self] data, _ in
             guard let d = data else { return }
             let s = d.numberOfSteps.intValue, dist = d.distance?.doubleValue ?? 0, cad = d.currentCadence?.doubleValue ?? 0
-            Task { @MainActor in self?.steps = s; self?.distance = dist; self?.cadence = cad }
+            DispatchQueue.main.async { self?.steps = s; self?.distance = dist; self?.cadence = cad }
         }
     }
     func stop() { pedometer.stopUpdates() }
@@ -213,7 +204,7 @@ final class StepTool {
 // MARK: Boussole (cap magnétique)
 
 private final class HeadingForwarder: NSObject, CLLocationManagerDelegate {
-    var onHeading: (@Sendable (Double, Double) -> Void)?
+    var onHeading: ((Double, Double) -> Void)?
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         onHeading?(newHeading.magneticHeading, newHeading.headingAccuracy)
     }
@@ -229,13 +220,14 @@ final class CompassTool {
 
     func start() {
         guard CLLocationManager.headingAvailable() else { status = "Boussole indisponible"; return }
-        fwd.onHeading = { [weak self] h, a in Task { @MainActor in self?.apply(h, a) } }
+        fwd.onHeading = { [weak self] h, a in
+            DispatchQueue.main.async { self?.heading = h; self?.accuracy = a; self?.status = "Actif" }
+        }
         mgr.delegate = fwd
         mgr.requestWhenInUseAuthorization()
         mgr.headingFilter = 1
         mgr.startUpdatingHeading()
     }
-    private func apply(_ h: Double, _ a: Double) { heading = h; accuracy = a; status = "Actif" }
     func stop() { mgr.stopUpdatingHeading() }
 }
 
@@ -254,43 +246,15 @@ final class ShakeTool {
         guard m.isDeviceMotionAvailable else { status = "Capteur de mouvement indisponible"; return }
         status = "Actif"
         m.deviceMotionUpdateInterval = 1.0 / 50
-        m.startDeviceMotionUpdates(to: sensorQueue) { [weak self] motion, _ in
-            guard let a = motion?.userAcceleration else { return }
+        m.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let self, let a = motion?.userAcceleration else { return }
             let mag = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
-            Task { @MainActor in self?.ingest(mag) }
+            self.g = mag
+            self.maxG = max(self.maxG, mag)
+            if mag > 1.2, self.armed { self.knocks += 1; self.armed = false; haptic(.click) }
+            if mag < 0.4 { self.armed = true }
         }
-    }
-    private func ingest(_ mag: Double) {
-        g = mag
-        maxG = max(maxG, mag)
-        if mag > 1.2, armed { knocks += 1; armed = false; haptic(.click) }
-        if mag < 0.4 { armed = true }
     }
     func reset() { maxG = 0; knocks = 0 }
     func stop() { m.stopDeviceMotionUpdates() }
-}
-
-// MARK: Chronomètre
-
-@MainActor @Observable
-final class ChronoTool {
-    var elapsed: TimeInterval = 0
-    var running = false
-    @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var start: Date?
-    @ObservationIgnored private var base: TimeInterval = 0
-
-    func toggle() {
-        if running { pause() } else { run() }
-    }
-    private func run() {
-        running = true; start = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
-            Task { @MainActor in guard let self, let s = self.start else { return }; self.elapsed = self.base + Date().timeIntervalSince(s) }
-        }
-    }
-    private func pause() {
-        running = false; base = elapsed; timer?.invalidate(); timer = nil
-    }
-    func reset() { pause(); elapsed = 0; base = 0 }
 }

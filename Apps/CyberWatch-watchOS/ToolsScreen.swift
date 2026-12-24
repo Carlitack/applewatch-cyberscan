@@ -159,18 +159,25 @@ struct ShakeScreen: View {
 }
 
 struct ChronoScreen: View {
-    @State private var tool = ChronoTool()
-    private var text: String {
-        let t = tool.elapsed, m = Int(t) / 60, s = Int(t) % 60, c = Int((t - floor(t)) * 100)
+    @State private var running = false
+    @State private var base: TimeInterval = 0
+    @State private var startDate = Date()
+    private func elapsed(_ now: Date) -> TimeInterval { running ? base + now.timeIntervalSince(startDate) : base }
+    private func text(_ t: TimeInterval) -> String {
+        let m = Int(t) / 60, s = Int(t) % 60, c = Int((t - floor(t)) * 100)
         return String(format: "%02d:%02d.%02d", m, s, c)
     }
     var body: some View {
         VStack(spacing: 10) {
-            Text(text).font(.system(size: 30, weight: .bold, design: .monospaced))
+            TimelineView(.animation(minimumInterval: 0.03, paused: !running)) { ctx in
+                Text(text(elapsed(ctx.date))).font(.system(size: 30, weight: .bold, design: .monospaced))
+            }
             HStack {
-                Button(tool.running ? "Pause" : "Départ", systemImage: tool.running ? "pause.fill" : "play.fill") { tool.toggle() }
-                    .tint(tool.running ? CW.orange : CW.green)
-                Button("Zéro", systemImage: "arrow.counterclockwise") { tool.reset() }.tint(CW.secondary)
+                Button(running ? "Pause" : "Départ", systemImage: running ? "pause.fill" : "play.fill") {
+                    if running { base = elapsed(Date()); running = false }
+                    else { startDate = Date(); running = true }
+                }.tint(running ? CW.orange : CW.green)
+                Button("Zéro", systemImage: "arrow.counterclockwise") { running = false; base = 0 }.tint(CW.secondary)
             }.buttonStyle(.bordered)
         }
         .navigationTitle("Chrono")
