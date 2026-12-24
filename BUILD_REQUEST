@@ -13,3 +13,4 @@ boite a outils capteurs watch (magnetometre) 1798123646
 fix observable 1798124030
 outils watch : robustesse concurrence + boussole/secousse/chrono/lampe/diagnostic 1798129340
 revert outils schema .main prouve + fix crash micro 1798132447
+sonometre AVAudioApplication + mode default, barometre watchdog 1798134115

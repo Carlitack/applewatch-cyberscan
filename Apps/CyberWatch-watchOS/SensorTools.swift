@@ -110,9 +110,13 @@ final class BaroTool {
 
     func start() {
         guard CMAltimeter.isRelativeAltitudeAvailable() else { status = "Baromètre indisponible"; return }
-        status = "Actif"
+        status = "Démarrage…"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            if let self, self.pressure == 0 { self.status = "Capteur silencieux (aucune donnée)" }
+        }
         altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
             guard let self, let d = data else { return }
+            self.status = "Actif"
             self.pressure = d.pressure.doubleValue * 10
             self.relativeAltitude = d.relativeAltitude.doubleValue
             self.samples.append(.init(date: Date(), hPa: self.pressure))
@@ -136,10 +140,11 @@ final class SoundTool {
 
     func start() {
         #if canImport(AVFoundation) && os(watchOS)
-        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+        status = "Autorisation micro…"
+        AVAudioApplication.requestRecordPermission { [weak self] granted in
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard granted else { self.status = "Micro refusé"; return }
+                guard granted else { self.status = "Micro refusé (Réglages)"; return }
                 self.begin()
             }
         }
@@ -151,7 +156,7 @@ final class SoundTool {
     private func begin() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.record, mode: .measurement)
+            try session.setCategory(.record, mode: .default)
             try session.setActive(true)
             let input = engine.inputNode
             let format = input.inputFormat(forBus: 0)
