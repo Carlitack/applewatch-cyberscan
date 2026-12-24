@@ -54,7 +54,7 @@ final class NetworkModel {
     func autoScan(_ snapshot: ConnectionSnapshot) {
         guard (try? services.repository.settings())?.autoScanKnownNetworks ?? true else { return }
         guard snapshot.interface == .wifi || snapshot.interface == .other, let net = snapshot.network else { return }
-        let n = NetworkModel.scannable(ip: snapshot.ip ?? net.address, network: net)
+        let n = NetworkModel.scannable(ip: snapshot.ip ?? net.base, network: net)
         guard let id = scopeID(covering: n), !services.operations.isRunning(.network) else { return }
         // Une seule analyse automatique par réseau toutes les 10 minutes.
         if let last = lastAutoScan[id], Date().timeIntervalSince(last) < 600 { return }
