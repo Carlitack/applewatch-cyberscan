@@ -1,15 +1,35 @@
+import CoreLocation
+import CoreMotion
 import CyberDesign
 import SensorKit
 import SwiftUI
+#if canImport(AVFoundation)
+import AVFoundation
+#endif
+
+private struct StatusLine: View {
+    let text: String
+    var body: some View {
+        let ok = text.hasPrefix("Actif")
+        Text(text).font(.caption2)
+            .foregroundStyle(ok ? CW.green : CW.orange)
+            .frame(maxWidth: .infinity)
+    }
+}
 
 struct ToolsScreen: View {
     var body: some View {
         List {
             NavigationLink { LevelScreen() } label: { Label("Niveau", systemImage: "level") }
             NavigationLink { MagnetScreen() } label: { Label("Magnétomètre", systemImage: "wave.3.right") }
+            NavigationLink { CompassScreen() } label: { Label("Boussole", systemImage: "location.north.line") }
             NavigationLink { BaroScreen() } label: { Label("Baromètre", systemImage: "barometer") }
             NavigationLink { SoundScreen() } label: { Label("Sonomètre", systemImage: "waveform") }
             NavigationLink { StepScreen() } label: { Label("Podomètre", systemImage: "figure.walk") }
+            NavigationLink { ShakeScreen() } label: { Label("Secousse / toc", systemImage: "burst") }
+            NavigationLink { ChronoScreen() } label: { Label("Chronomètre", systemImage: "stopwatch") }
+            NavigationLink { TorchScreen() } label: { Label("Lampe", systemImage: "flashlight.on.fill") }
+            NavigationLink { DiagnosticScreen() } label: { Label("Diagnostic", systemImage: "stethoscope") }
         }
         .navigationTitle("Outils")
     }
@@ -20,17 +40,17 @@ struct LevelScreen: View {
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
-                Circle().stroke(CW.secondary.opacity(0.4), lineWidth: 2).frame(width: 120, height: 120)
+                Circle().stroke(CW.secondary.opacity(0.4), lineWidth: 2).frame(width: 110, height: 110)
                 Circle().stroke(CW.secondary.opacity(0.25), lineWidth: 1).frame(width: 12, height: 12)
-                Circle().fill(tool.level ? CW.green : CW.orange).frame(width: 26, height: 26)
-                    .offset(x: tool.bubble.x * 50, y: tool.bubble.y * 50)
+                Circle().fill(tool.level ? CW.green : CW.orange).frame(width: 24, height: 24)
+                    .offset(x: tool.bubble.x * 46, y: tool.bubble.y * 46)
                     .animation(.easeOut(duration: 0.1), value: tool.bubble)
             }
             Text(tool.level ? "Au niveau" : String(format: "%.0f° / %.0f°", tool.pitch, tool.roll))
                 .font(.caption.monospaced()).foregroundStyle(tool.level ? CW.green : CW.secondary)
+            StatusLine(text: tool.status)
         }
-        .navigationTitle("Niveau")
-        .onAppear { tool.start() }.onDisappear { tool.stop() }
+        .navigationTitle("Niveau").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
 }
 
@@ -42,9 +62,8 @@ struct MagnetScreen: View {
     var body: some View {
         List {
             VStack(spacing: 4) {
-                Text(String(format: "%.0f", tool.field)).font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(color)
-                Text("µT").font(.caption2).foregroundStyle(CW.secondary)
-                Text(tool.level.title).font(.caption).foregroundStyle(color)
+                Text(String(format: "%.0f", tool.field)).font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(color)
+                Text("µT — \(tool.level.title)").font(.caption2).foregroundStyle(color)
             }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -55,9 +74,25 @@ struct MagnetScreen: View {
             LabeledContent("Référence", value: String(format: "%.0f µT", tool.baseline)).font(.caption)
             LabeledContent("Maximum", value: String(format: "%.0f µT", tool.maxField)).font(.caption)
             Button("Réinitialiser", systemImage: "arrow.counterclockwise") { tool.resetBaseline() }
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
-        .navigationTitle("Métal")
-        .onAppear { tool.start() }.onDisappear { tool.stop() }
+        .navigationTitle("Métal").onAppear { tool.start() }.onDisappear { tool.stop() }
+    }
+}
+
+struct CompassScreen: View {
+    @State private var tool = CompassTool()
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Circle().stroke(CW.secondary.opacity(0.3), lineWidth: 2).frame(width: 110, height: 110)
+                Image(systemName: "location.north.fill").font(.largeTitle).foregroundStyle(CW.red)
+                    .rotationEffect(.degrees(-tool.heading)).animation(.easeOut(duration: 0.15), value: tool.heading)
+            }
+            Text(String(format: "%.0f°", tool.heading)).font(.title3.monospaced().bold())
+            StatusLine(text: tool.accuracy < 0 ? tool.status : "Actif · précision ±\(Int(tool.accuracy))°")
+        }
+        .navigationTitle("Boussole").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
 }
 
@@ -66,14 +101,14 @@ struct BaroScreen: View {
     var body: some View {
         List {
             VStack(spacing: 2) {
-                Text(String(format: "%.1f", tool.pressure)).font(.system(size: 36, weight: .bold, design: .rounded))
+                Text(String(format: "%.1f", tool.pressure)).font(.system(size: 34, weight: .bold, design: .rounded))
                 Text("hPa").font(.caption2).foregroundStyle(CW.secondary)
             }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             LabeledContent("Altitude relative", value: String(format: "%+.1f m", tool.relativeAltitude)).font(.caption)
             Text(tool.trendText).font(.caption).foregroundStyle(tool.trendText.contains("orage") ? CW.red : CW.secondary)
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
-        .navigationTitle("Baromètre")
-        .onAppear { tool.start() }.onDisappear { tool.stop() }
+        .navigationTitle("Baromètre").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
 }
 
@@ -81,15 +116,12 @@ struct SoundScreen: View {
     @State private var tool = SoundTool()
     var body: some View {
         VStack(spacing: 6) {
-            if tool.denied { Text("Micro refusé. Autorisez-le dans les réglages.").font(.caption).foregroundStyle(CW.orange).multilineTextAlignment(.center) }
-            else {
-                Text(String(format: "%.0f", tool.spl)).font(.system(size: 48, weight: .bold, design: .rounded))
-                Text("dB (approx.)").font(.caption2).foregroundStyle(CW.secondary)
-                Text(tool.scaleText).font(.caption).foregroundStyle(tool.spl >= 85 ? CW.red : tool.spl >= 70 ? CW.orange : CW.green)
-            }
+            Text(String(format: "%.0f", tool.spl)).font(.system(size: 46, weight: .bold, design: .rounded))
+            Text("dB (approx.)").font(.caption2).foregroundStyle(CW.secondary)
+            Text(tool.scaleText).font(.caption).foregroundStyle(tool.spl >= 85 ? CW.red : tool.spl >= 70 ? CW.orange : CW.green)
+            StatusLine(text: tool.status)
         }
-        .navigationTitle("Sonomètre")
-        .onAppear { tool.start() }.onDisappear { tool.stop() }
+        .navigationTitle("Sonomètre").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
 }
 
@@ -97,17 +129,82 @@ struct StepScreen: View {
     @State private var tool = StepTool()
     var body: some View {
         List {
-            if !tool.available { Text("Podomètre indisponible.").font(.caption).foregroundStyle(CW.orange) }
-            else {
-                VStack(spacing: 2) {
-                    Text("\(tool.steps)").font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(CW.green)
-                    Text("pas aujourd'hui").font(.caption2).foregroundStyle(CW.secondary)
-                }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
-                LabeledContent("Distance", value: String(format: "%.2f km", tool.distance / 1000)).font(.caption)
-                LabeledContent("Cadence", value: String(format: "%.0f pas/min", tool.cadence * 60)).font(.caption)
-            }
+            VStack(spacing: 2) {
+                Text("\(tool.steps)").font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(CW.green)
+                Text("pas aujourd'hui").font(.caption2).foregroundStyle(CW.secondary)
+            }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            LabeledContent("Distance", value: String(format: "%.2f km", tool.distance / 1000)).font(.caption)
+            LabeledContent("Cadence", value: String(format: "%.0f pas/min", tool.cadence * 60)).font(.caption)
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
-        .navigationTitle("Podomètre")
-        .onAppear { tool.start() }.onDisappear { tool.stop() }
+        .navigationTitle("Podomètre").onAppear { tool.start() }.onDisappear { tool.stop() }
+    }
+}
+
+struct ShakeScreen: View {
+    @State private var tool = ShakeTool()
+    var body: some View {
+        List {
+            VStack(spacing: 2) {
+                Text("\(tool.knocks)").font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(CW.orange)
+                Text("tocs détectés").font(.caption2).foregroundStyle(CW.secondary)
+            }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            LabeledContent("Accélération", value: String(format: "%.2f g", tool.g)).font(.caption)
+            LabeledContent("Pic max", value: String(format: "%.2f g", tool.maxG)).font(.caption)
+            Button("Réinitialiser", systemImage: "arrow.counterclockwise") { tool.reset() }
+            StatusLine(text: tool.status).listRowBackground(Color.clear)
+        }
+        .navigationTitle("Secousse").onAppear { tool.start() }.onDisappear { tool.stop() }
+    }
+}
+
+struct ChronoScreen: View {
+    @State private var tool = ChronoTool()
+    private var text: String {
+        let t = tool.elapsed, m = Int(t) / 60, s = Int(t) % 60, c = Int((t - floor(t)) * 100)
+        return String(format: "%02d:%02d.%02d", m, s, c)
+    }
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(text).font(.system(size: 30, weight: .bold, design: .monospaced))
+            HStack {
+                Button(tool.running ? "Pause" : "Départ", systemImage: tool.running ? "pause.fill" : "play.fill") { tool.toggle() }
+                    .tint(tool.running ? CW.orange : CW.green)
+                Button("Zéro", systemImage: "arrow.counterclockwise") { tool.reset() }.tint(CW.secondary)
+            }.buttonStyle(.bordered)
+        }
+        .navigationTitle("Chrono")
+    }
+}
+
+struct TorchScreen: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        ZStack { Color.white.ignoresSafeArea() }
+            .onTapGesture { dismiss() }
+            .navigationTitle("Lampe").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct DiagnosticScreen: View {
+    private func row(_ name: String, _ ok: Bool) -> some View {
+        HStack {
+            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? CW.green : CW.red)
+            Text(name).font(.caption)
+        }
+    }
+    var body: some View {
+        let m = CMMotionManager()
+        return List {
+            row("Device motion", m.isDeviceMotionAvailable)
+            row("Accéléromètre", m.isAccelerometerAvailable)
+            row("Gyroscope", m.isGyroAvailable)
+            row("Magnétomètre (brut)", m.isMagnetometerAvailable)
+            row("Baromètre", CMAltimeter.isRelativeAltitudeAvailable())
+            row("Podomètre", CMPedometer.isStepCountingAvailable())
+            row("Boussole", CLLocationManager.headingAvailable())
+            Text("Capture cet écran si un outil ne marche pas.").font(.caption2).foregroundStyle(CW.secondary)
+        }
+        .navigationTitle("Diagnostic")
     }
 }

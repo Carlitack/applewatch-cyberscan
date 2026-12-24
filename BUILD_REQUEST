@@ -11,3 +11,4 @@ architecture iphone cerveau / flipper capteur / watch dashboard 1798057497
 fix observation 1798057884
 boite a outils capteurs watch (magnetometre) 1798123646
 fix observable 1798124030
+outils watch : robustesse concurrence + boussole/secousse/chrono/lampe/diagnostic 1798129340

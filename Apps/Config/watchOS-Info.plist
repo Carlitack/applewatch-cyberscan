@@ -8,5 +8,7 @@
 	<string>Pour les instruments de la montre : niveau, boussole magnétique et podomètre.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pour le sonomètre : mesurer le niveau sonore ambiant.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Pour la boussole : indiquer le cap magnétique.</string>
 </dict>
 </plist>
