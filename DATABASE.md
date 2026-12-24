@@ -22,5 +22,5 @@ SwiftData, `SchemaV1` (`Packages/Database/SchemaV1.swift`), sans CloudKit. Les 1
 - **Détails** : les rapports complets sont stockés en JSON (`Codable`) à côté de colonnes interrogeables.
 - **Écritures** : via `Repository`, sur le MainActor.
 - **Rétention** : 90 jours par défaut (7 à 365), appliquée au lancement. Projets, favoris et appareils sont conservés.
-- **Migration** : créer `SchemaV2`, l'ajouter à `CyberWatchMigrationPlan.schemas` avec une étape, puis déplacer les alias. Ne jamais modifier `SchemaV1` après publication. Une base illisible affiche une erreur ; elle n'est jamais effacée.
+- **Migration** : seuls des ajouts optionnels ou avec valeur par défaut sont permis dans `SchemaV1` ; SwiftData les migre automatiquement. Tout autre changement exige un `SchemaV2` et un plan contenant toutes les versions déjà installées. `Scripts/upgrade-test.sh` installe une ancienne version, puis la nouvelle par-dessus, et vérifie que les données restent. Une base illisible affiche une erreur ; elle n'est jamais effacée.
 - **Limite** : sans adresse MAC, un appareil qui change d'IP apparaît comme nouveau.

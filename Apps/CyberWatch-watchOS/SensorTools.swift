@@ -8,6 +8,54 @@ import AVFoundation
 import WatchKit
 #endif
 
+/// Micro ouvert hors du fil principal : `record()` peut attendre indéfiniment le service audio.
+/// L'enregistreur n'est touché que sur `queue` ; l'état partagé est protégé par `lock`. Rien n'est conservé.
+nonisolated private final class MicrophoneMeter: @unchecked Sendable {
+    enum State: Sendable { case opening, level(Double), failed(String) }
+    private let queue = DispatchQueue(label: "cyberwatch.micro", qos: .userInitiated)
+    private let lock = NSLock()
+    private var shared = State.opening
+    private var wanted = false
+    private var recorder: AVAudioRecorder?
+
+    var state: State { lock.withLock { shared } }
+    private var isWanted: Bool { lock.withLock { wanted } }
+    private func set(_ s: State) { lock.withLock { shared = s } }
+
+    func open() {
+        lock.withLock { wanted = true; shared = .opening }
+        queue.async { [self] in
+            guard isWanted, recorder == nil else { return }
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.record)
+                try session.setActive(true)
+                let r = try AVAudioRecorder(url: URL(fileURLWithPath: "/dev/null"), settings: [
+                    AVFormatIDKey: Int(kAudioFormatAppleLossless), AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 1,
+                ])
+                r.isMeteringEnabled = true
+                guard r.record() else { set(.failed("il n'a pas démarré")); return }
+                recorder = r
+                measure()
+            } catch { set(.failed(error.localizedDescription)) }
+        }
+    }
+    private func measure() {
+        guard isWanted, let r = recorder else { return }
+        r.updateMeters()
+        set(.level(Double(r.averagePower(forChannel: 0))))
+        queue.asyncAfter(deadline: .now() + 0.2) { [self] in measure() }
+    }
+    func close() {
+        lock.withLock { wanted = false }
+        queue.async { [self] in
+            guard !isWanted, let r = recorder else { return }
+            r.stop(); recorder = nil
+            try? AVAudioSession.sharedInstance().setActive(false)
+        }
+    }
+}
+
 @MainActor private func haptic(_ type: WKHapticType) {
     #if canImport(WatchKit)
     WKInterfaceDevice.current().play(type)
@@ -179,7 +227,7 @@ final class SoundTool {
     var calibration = UserDefaults.standard.object(forKey: "sound.calibration") as? Double ?? 100 {
         didSet { UserDefaults.standard.set(calibration, forKey: "sound.calibration"); stats = SoundStats() }
     }
-    @ObservationIgnored private var recorder: AVAudioRecorder?
+    @ObservationIgnored private let meter = MicrophoneMeter()
     @ObservationIgnored private var task: Task<Void, Never>?
 
     func start() {
@@ -190,35 +238,28 @@ final class SoundTool {
         status = "Autorisation micro…"
         guard await AVAudioApplication.requestRecordPermission() else { status = "Micro refusé (Réglages)"; return }
         guard !Task.isCancelled else { return }
-        do {
-            ToolTrace.mark("Sonomètre : session audio")
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record)
-            try session.setActive(true)
-            ToolTrace.mark("Sonomètre : ouverture du micro")
-            let r = try AVAudioRecorder(url: URL(fileURLWithPath: "/dev/null"), settings: [
-                AVFormatIDKey: Int(kAudioFormatAppleLossless), AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 1,
-            ])
-            r.isMeteringEnabled = true
-            guard r.record() else { status = "Le micro n'a pas démarré"; ToolTrace.clear(); return }
-            recorder = r
-            ToolTrace.mark("Sonomètre : mesure")
-            status = "Actif"
-        } catch { status = "Micro : \(error.localizedDescription)"; ToolTrace.clear(); return }
-        while !Task.isCancelled, let r = recorder {
-            r.updateMeters()
-            let v = SoundMeter.estimatedSPL(dBFS: Double(r.averagePower(forChannel: 0)), calibration: calibration)
-            spl = v
-            stats.add(v)
+        ToolTrace.mark("Sonomètre : ouverture du micro")
+        status = "Ouverture du micro…"
+        meter.open()
+        // L'ouverture peut rester bloquée dans le système : l'écran, lui, doit rester utilisable et le dire.
+        let deadline = ContinuousClock.now + .seconds(6)
+        while !Task.isCancelled {
+            switch meter.state {
+            case .opening: if ContinuousClock.now > deadline { status = "Le micro ne répond pas. Fermez l'app et réessayez." }
+            case .failed(let reason): status = "Micro : \(reason)"; ToolTrace.clear(); return
+            case .level(let dBFS):
+                if status != "Actif" { status = "Actif"; ToolTrace.mark("Sonomètre : mesure") }
+                let v = SoundMeter.estimatedSPL(dBFS: dBFS, calibration: calibration)
+                spl = v
+                stats.add(v)
+            }
             try? await Task.sleep(for: .milliseconds(200))
         }
     }
     func resetStats() { stats = SoundStats() }
     func stop() {
         task?.cancel(); task = nil
-        guard let r = recorder else { return }
-        r.stop(); recorder = nil
-        try? AVAudioSession.sharedInstance().setActive(false)
+        meter.close()
         ToolTrace.clear()
     }
 }

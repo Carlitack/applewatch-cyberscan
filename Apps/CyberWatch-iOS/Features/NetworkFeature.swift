@@ -15,6 +15,8 @@ final class NetworkModel {
     private(set) var lastDiff: ScanDiff?
     private(set) var lastReport: ScanReport?
     private(set) var autoScanNote: String?
+    /// Dernière connexion observée.
+    private(set) var link: ConnectionSnapshot?
     @ObservationIgnored private var lastAutoScan: [UUID: Date] = [:]
 
     init(_ s: AppServices) {
@@ -29,41 +31,63 @@ final class NetworkModel {
     static func scannable(ip: IPv4, network: IPv4Network) -> IPv4Network {
         network.addressCount <= ScanEngine.maxAddresses ? network : IPv4Network(address: ip, prefix: 24) ?? network
     }
-    func scopeID(covering n: IPv4Network) -> UUID? {
-        (try? services.repository.policy())?.scopes.first {
+    private func scopeIDs(covering n: IPv4Network) -> [UUID] {
+        ((try? services.repository.policy())?.scopes ?? []).filter {
             if case .network(let s) = $0.target { !$0.isExpired(at: Date()) && s.contains(n) && s.addressCount <= ScanEngine.maxAddresses } else { false }
-        }?.id
+        }.map(\.id)
+    }
+    /// Périmètre du réseau `n`. Quand iOS donne le nom du Wi-Fi, il doit avoir été déclaré sous ce nom.
+    func scopeID(covering n: IPv4Network, ssid: String? = nil) -> UUID? {
+        let ids = scopeIDs(covering: n)
+        return ssid.map { services.bindings.declared(ssid: $0, among: ids) } ?? ids.first
     }
     /// Inscrit le réseau dans la liste blanche, après que l'utilisateur a déclaré le posséder ou y être autorisé.
     @discardableResult
-    func authorizeOwned(_ n: IPv4Network) throws -> UUID {
-        if let id = scopeID(covering: n) { return id }
-        let s = try AuthorizedScope(label: "Mon Wi-Fi", target: .network(n), justification: "Propriété ou autorisation déclarée par l'utilisateur dans l'app")
+    func authorizeOwned(_ n: IPv4Network, at point: AccessPoint? = nil) throws -> UUID {
+        if let id = scopeID(covering: n, ssid: point?.ssid) {
+            if let point { services.bindings.bind(point, to: id) }
+            return id
+        }
+        // Un périmètre par nom de réseau : deux box en 192.168.1.0/24 ne mélangent pas leurs appareils.
+        let s = try AuthorizedScope(label: point?.ssid ?? "Mon Wi-Fi", target: .network(n), justification: "Propriété ou autorisation déclarée par l'utilisateur dans l'app")
         services.repository.context.insert(ScopeRecord(s))
         try services.repository.save()
+        if let point { services.bindings.bind(point, to: s.id) }
         services.onDataChange?()
         return s.id
     }
 
-    /// Réseau autorisé auquel l'iPhone est connecté en ce moment, s'il y en a un.
-    func currentAuthorizedScopeID() -> UUID? {
-        guard let i = LocalInterface.wifi() else { return nil }
-        return scopeID(covering: NetworkModel.scannable(ip: i.ip, network: i.network))
+    /// Réseau Wi-Fi du moment, ramené à une taille analysable.
+    var currentSubnet: IPv4Network? {
+        LocalInterface.wifi().map { NetworkModel.scannable(ip: $0.ip, network: $0.network) }
     }
-    /// Analyse automatique du réseau connecté — uniquement s'il est déjà dans la liste blanche. Jamais un réseau inconnu.
-    func autoScan(_ snapshot: ConnectionSnapshot) {
-        guard (try? services.repository.settings())?.autoScanKnownNetworks ?? true else { return }
-        guard snapshot.interface == .wifi || snapshot.interface == .other, let net = snapshot.network else { return }
-        let n = NetworkModel.scannable(ip: snapshot.ip ?? net.base, network: net)
-        guard let id = scopeID(covering: n), !services.operations.isRunning(.network) else { return }
+    /// Réseau autorisé auquel l'iPhone est connecté en ce moment, s'il y en a un.
+    func currentAuthorizedScopeID() -> UUID? { currentSubnet.flatMap { scopeID(covering: $0, ssid: link?.ssid) } }
+    /// Vrai si ce point d'accès précis n'a pas encore été déclaré.
+    var needsDeclaration: Bool {
+        guard let n = currentSubnet else { return false }
+        guard let p = link?.accessPoint else { return scopeID(covering: n) == nil }
+        return services.bindings.automatic(p, among: scopeIDs(covering: n)) == nil
+    }
+
+    func connected(_ s: ConnectionSnapshot) {
+        if link?.accessPoint != s.accessPoint || link?.network != s.network { autoScanNote = nil }
+        link = s
+        autoScan(s)
+    }
+    /// Analyse automatique du réseau connecté, uniquement sur un point d'accès que l'utilisateur a déclaré.
+    private func autoScan(_ snapshot: ConnectionSnapshot) {
+        guard (try? services.repository.settings())?.autoScanKnownNetworks == true, let net = snapshot.network, let ip = snapshot.ip else { return }
+        let n = NetworkModel.scannable(ip: ip, network: net)
+        guard let id = services.bindings.automatic(snapshot.accessPoint, among: scopeIDs(covering: n)), !services.operations.isRunning(.network) else { return }
         // Une seule analyse automatique par réseau toutes les 10 minutes.
         if let last = lastAutoScan[id], Date().timeIntervalSince(last) < 600 { return }
         lastAutoScan[id] = Date()
-        let label = (try? services.repository.policy())?.scopes.first { $0.id == id }?.label ?? n.description
+        let label = snapshot.ssid ?? n.description
         autoScanNote = "Analyse automatique de « \(label) »…"
         Task {
             let o = await scan(scopeID: id, profile: .common)
-            autoScanNote = o.status == .failed ? nil : "Analysé automatiquement : « \(label) »"
+            autoScanNote = o.status == .completed ? "Analysé automatiquement : « \(label) »" : nil
         }
     }
 
@@ -72,6 +96,7 @@ final class NetworkModel {
         let scope = (try? services.repository.policy())?.scopes.first { $0.id == scopeID }
         return await services.operations.run(id: id, module: .network, action: "Analyse réseau (\(profile.title.lowercased()))", scope: scope?.target.description) { [self] progress in
             guard let scope, case .network(let network) = scope.target else { throw CyberError.notFound("périmètre réseau") }
+            try await services.verifyPresence(on: network, scope: scopeID)
             let report = try await engine.scan(network, ports: profile.ports, policy: services.repository.policy()) { await progress($0) }
             lastReport = report
             let outcome = try services.repository.store(report, scope: scope)
@@ -88,6 +113,7 @@ final class NetworkModel {
     func testPorts(of device: DeviceRecord, ports: [UInt16] = PortProfile.extended.ports) async {
         guard let ip = IPv4(device.ip), let target = IPv4Network(address: ip, prefix: 32) else { return }
         await services.operations.run(module: .network, action: "Test de ports", scope: device.ip) { [self] progress in
+            try await services.verifyPresence(on: target, scope: device.key.split(separator: "|").first.flatMap { UUID(uuidString: String($0)) })
             let report = try await engine.scan(target, ports: ports, policy: services.repository.policy()) { await progress($0) }
             guard let h = report.hosts.first else { return "Aucune réponse de \(device.ip)" }
             try services.repository.update(device, with: h)
@@ -121,7 +147,7 @@ struct QuickScanButton: View {
             Button {
                 guard let i = LocalInterface.wifi() else { app.services.message = "Connectez l'iPhone à un réseau Wi-Fi."; return }
                 let n = NetworkModel.scannable(ip: i.ip, network: i.network)
-                if app.network.scopeID(covering: n) == nil { asking = n } else { scan(n) }
+                if app.network.needsDeclaration { asking = n } else { scan(n) }
             } label: { Label("Analyser mon Wi-Fi", systemImage: "wifi").fontWeight(.semibold) }
                 .cyberRow()
                 .confirmationDialog("Le réseau \(asking?.description ?? "") est-il à vous, ou êtes-vous autorisé à l'analyser ?",
@@ -131,7 +157,7 @@ struct QuickScanButton: View {
         }
     }
     private func scan(_ n: IPv4Network) {
-        guard let id = app.services.attempt({ try app.network.authorizeOwned(n) }) else { return }
+        guard let id = app.services.attempt({ try app.network.authorizeOwned(n, at: app.network.link?.accessPoint) }) else { return }
         Task {
             let o = await app.network.scan(scopeID: id, profile: .common)
             if o.status == .failed { app.services.message = o.result }
@@ -143,6 +169,7 @@ struct NetworkView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \ScopeRecord.createdAt) private var scopes: [ScopeRecord]
     @Query(sort: \DeviceRecord.sortKey) private var devices: [DeviceRecord]
+    @Environment(\.scenePhase) private var phase
     @State private var selection: UUID?
     @State private var profile = PortProfile.common
     @State private var addingScope = false
@@ -159,11 +186,7 @@ struct NetworkView: View {
         }
     }
 
-    private var currentSubnet: IPv4Network? { app.wifi.current?.network.map { n in app.wifi.current?.ip.map { NetworkModel.scannable(ip: $0, network: n) } ?? n } }
-    private var currentIsSelected: Bool {
-        guard case .network(let s)? = selected?.target, let c = currentSubnet else { return false }
-        return s.contains(c)
-    }
+    private var currentIsSelected: Bool { selected != nil && selected?.id == app.network.currentAuthorizedScopeID() }
 
     var body: some View {
         List {
@@ -172,6 +195,10 @@ struct NetworkView: View {
             if currentIsSelected, let c = app.wifi.current {
                 Section("Réseau connecté") {
                     diag("Nom (SSID)", c.ssid)
+                    if c.ssid == nil {
+                        Text("Sans le nom du Wi-Fi, l'app ne peut pas distinguer deux réseaux de même adresse : l'analyse automatique reste inactive.").font(.caption).foregroundStyle(CW.orange).cyberRow()
+                        if app.wifi.locationStatus == .notDetermined { Button("Autoriser l'accès au nom du réseau", systemImage: "location") { app.wifi.requestSSIDAccess() }.cyberRow() }
+                    }
                     if let enc = app.wifi.isEncrypted { Label(enc ? "Chiffré" : "Non chiffré", systemImage: enc ? "lock.fill" : "lock.open.fill").foregroundStyle(enc ? CW.green : CW.red).cyberRow() }
                     diag("Sécurité", c.security)
                     diag("Passerelle", c.gateway)
@@ -202,6 +229,18 @@ struct NetworkView: View {
 
             if let d = app.network.lastDiff, !d.isEmpty { Section("Depuis l'analyse précédente") { DiffRows(diff: d) } }
 
+            let online = visible.filter(\.respondedLastScan)
+            if !online.isEmpty {
+                Section {
+                    RadarView(blips: online.prefix(80).map { .init(id: $0.radarID, strength: $0.radarStrength, highlighted: false, color: $0.risk.color) },
+                              isActive: app.services.operations.isRunning(.network), label: "Radar du réseau")
+                        .frame(maxHeight: 240).frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                    ForEach([Severity.critical, .high, .medium, .low], id: \.self) { s in
+                        let n = online.count { $0.risk == s }
+                        if n > 0 { Label("\(n) appareil(s) · \(s == .low ? "rien de sensible parmi les ports testés" : "risque " + s.title.lowercased())", systemImage: s.symbol).font(.caption).foregroundStyle(s.color).cyberRow() }
+                    }
+                } footer: { Text("Plus un point est proche du centre, plus l'appareil répond vite. La couleur vient des services exposés : c'est une exposition à vérifier, pas une faille prouvée.") }
+            }
             Section("Appareils (\(visible.count { $0.respondedLastScan }) en ligne)") {
                 ForEach(visible) { d in NavigationLink { DeviceView(device: d) } label: { DeviceRow(device: d) }.cyberRow() }
                 if visible.isEmpty && !networks.isEmpty { Text("Lancez une analyse pour découvrir les appareils.").foregroundStyle(CW.secondary).cyberRow() }
@@ -215,8 +254,9 @@ struct NetworkView: View {
                 }
             }
         }
-        .onAppear { if selection == nil { selection = app.network.currentAuthorizedScopeID() } }
-        .onChange(of: app.wifi.current?.network) { if selection == nil || !currentIsSelected, let id = app.network.currentAuthorizedScopeID() { selection = id } }
+        .task { await app.wifi.refresh(); if selection == nil { selection = app.network.currentAuthorizedScopeID() } }
+        .onChange(of: app.network.currentAuthorizedScopeID()) { _, id in if let id { selection = id } }
+        .onChange(of: phase) { _, p in if p == .active { Task { await app.wifi.refresh() } } }
         .searchable(text: $search, prompt: "IP, nom, modèle")
         .navigationTitle("Réseau").cyberScreen()
         .toolbar {
@@ -236,18 +276,17 @@ struct CurrentNetworkBanner: View {
     @Environment(AppModel.self) private var app
     @State private var asking: IPv4Network?
     var body: some View {
-        if let i = LocalInterface.wifi(), app.network.scopeID(covering: NetworkModel.scannable(ip: i.ip, network: i.network)) == nil {
-            let n = NetworkModel.scannable(ip: i.ip, network: i.network)
+        if app.network.needsDeclaration, let n = app.network.currentSubnet {
             let name = app.wifi.current?.ssid ?? n.description
             VStack(alignment: .leading, spacing: 6) {
                 Label("Nouveau réseau : \(name)", systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold))
-                Text("Hors de vos réseaux autorisés. Il n'est pas analysé tant que vous ne le déclarez pas vôtre.").font(.caption).foregroundStyle(CW.secondary)
+                Text("Ce point d'accès n'a pas été déclaré. Rien n'est analysé tant que vous ne le déclarez pas vôtre.").font(.caption).foregroundStyle(CW.secondary)
                 Button("C'est mon réseau, l'analyser", systemImage: "checkmark.shield") { asking = n }.buttonStyle(.borderedProminent).foregroundStyle(.black)
             }.cyberRow()
             .confirmationDialog("Déclarez-vous posséder « \(name) » (\(n.description)) ou y être autorisé ?",
                 isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { net in
                 Button("Oui, l'analyser") {
-                    guard let id = app.services.attempt({ try app.network.authorizeOwned(net) }) else { return }
+                    guard let id = app.services.attempt({ try app.network.authorizeOwned(net, at: app.network.link?.accessPoint) }) else { return }
                     Task { let o = await app.network.scan(scopeID: id, profile: .common); if o.status == .failed { app.services.message = o.result } }
                 }
             }
@@ -269,19 +308,30 @@ struct DiffRows: View {
     }
 }
 
+extension DeviceRecord {
+    var findings: [NetworkFinding] { decodedObservation.map { NetworkRisk.assess(hosts: [$0]) } ?? [] }
+    /// `low` : rien de sensible parmi les ports testés, ce qui ne prouve pas l'absence de faille.
+    var risk: Severity { max(NetworkRisk.level(findings), .low) }
+    /// Position stable sur le radar, tirée de l'adresse.
+    var radarID: UUID { let v = UInt32(truncatingIfNeeded: sortKey) &* 2_654_435_769; return UUID(uuid: (UInt8(v >> 24), UInt8(v >> 16 & 255), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(sortKey >> 24 & 255), UInt8(sortKey >> 16 & 255), UInt8(sortKey >> 8 & 255), UInt8(sortKey & 255))) }
+    /// 1 ms ou moins au centre, 1 s au bord ; sans mesure, à mi-distance.
+    var radarStrength: Double { decodedObservation?.latencyMS.map { 1 - min(max(log10(max($0, 1)) / 3, 0), 1) } ?? 0.5 }
+}
+
 struct DeviceRow: View {
     let device: DeviceRecord
     var body: some View {
         HStack {
             Image(systemName: device.respondedLastScan ? "circle.fill" : "circle").font(.caption2)
-                .foregroundStyle(device.respondedLastScan ? CW.green : CW.secondary)
+                .foregroundStyle(device.respondedLastScan ? device.risk.color : CW.secondary)
                 .accessibilityLabel(device.respondedLastScan ? "Présent" : "Sans réponse")
             VStack(alignment: .leading) {
                 Text(device.displayName).font(.subheadline.bold()).lineLimit(1)
                 Text(device.ip).font(.caption.monospaced()).foregroundStyle(CW.secondary)
             }
             Spacer()
-            if !device.isAcknowledged { Text("À identifier").font(.caption2).foregroundStyle(CW.orange) }
+            if device.respondedLastScan, device.risk > .low { SeverityBadge(device.risk) }
+            else if !device.isAcknowledged { Text("À identifier").font(.caption2).foregroundStyle(CW.orange) }
         }
     }
 }
@@ -308,6 +358,27 @@ struct DeviceView: View {
                 if let v = device.declaredVendor { LabeledContent("Constructeur (déclaré)", value: v).cyberRow() }
                 LabeledContent("Adresse MAC", value: "Inaccessible sur iOS").cyberRow()
                 Toggle("Appareil reconnu", isOn: $device.isAcknowledged).cyberRow()
+            }
+            Section {
+                ForEach(device.findings) { f in
+                    VStack(alignment: .leading, spacing: 4) {
+                        SeverityBadge(f.severity, text: f.title)
+                        Text(f.detail).font(.caption)
+                        Text(f.recommendation).font(.caption).foregroundStyle(CW.secondary)
+                    }.cyberRow()
+                }
+                if device.findings.isEmpty { Text("Rien de sensible parmi les ports testés").foregroundStyle(CW.secondary).cyberRow() }
+            } header: { Text("Risque") }
+            let ways = ConnectionGuide.ways(o?.openPorts.map(\.port) ?? [], ip: device.ip)
+            if !ways.isEmpty {
+                Section {
+                    ForEach(ways) { w in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(w.title).font(.subheadline.bold())
+                            Text(w.how).font(.caption).foregroundStyle(CW.secondary).textSelection(.enabled)
+                        }.cyberRow()
+                    }
+                } header: { Text("Comment s'y connecter") } footer: { Text("Avec vos propres identifiants. L'app n'en essaie aucun.") }
             }
             Section("Présence") {
                 LabeledContent("État", value: device.respondedLastScan ? "A répondu" : "Sans réponse").cyberRow()

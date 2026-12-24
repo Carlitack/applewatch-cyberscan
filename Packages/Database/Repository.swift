@@ -15,7 +15,9 @@ public enum CyberDatabase {
         if !inMemory { try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true) }
         let schema = Schema(versionedSchema: SchemaV1.self)
         let configuration = ModelConfiguration("CyberWatch", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
-        return try ModelContainer(for: schema, migrationPlan: CyberWatchMigrationPlan.self, configurations: configuration)
+        // Sans plan : un plan refuse toute base dont l'empreinte n'y figure pas. La migration légère automatique
+        // accepte les ajouts dotés d'une valeur par défaut, quelle que soit la version installée auparavant.
+        return try ModelContainer(for: schema, configurations: configuration)
     }
 }
 

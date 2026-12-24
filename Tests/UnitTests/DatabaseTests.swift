@@ -70,7 +70,7 @@ final class DatabaseTests: XCTestCase {
     func testPersistsOnDisk() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).store")
         let schema = Schema(versionedSchema: SchemaV1.self)
-        func open() throws -> ModelContainer { try ModelContainer(for: schema, migrationPlan: CyberWatchMigrationPlan.self, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)) }
+        func open() throws -> ModelContainer { try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)) }
         let scope = ScopeRecord(try AuthorizedScope(label: "l", target: .init(parsing: "*.exemple.fr"), justification: "contrat"))
         let id = scope.uuid
         let first = Repository(container: try open())

@@ -30,6 +30,8 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
         self.supportsIPv6 = supportsIPv6; self.isExpensive = isExpensive; self.isConstrained = isConstrained
     }
 
+    public var accessPoint: AccessPoint? { ssid.flatMap { s in bssid.map { AccessPoint(ssid: s, bssid: $0) } } }
+
     /// Changements lisibles entre deux relevés.
     public func changes(since old: ConnectionSnapshot) -> [String] {
         func diff(_ label: String, _ a: String?, _ b: String?) -> String? {

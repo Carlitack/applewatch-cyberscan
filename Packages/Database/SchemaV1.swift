@@ -3,7 +3,8 @@ import CyberCore
 import Foundation
 import SwiftData
 
-/// Schéma initial. Toute évolution passe par un SchemaV2 et une étape de `CyberWatchMigrationPlan`.
+/// Seuls des ajouts optionnels ou dotés d'une valeur par défaut sont permis (migration légère automatique).
+/// Toute autre évolution passe par un SchemaV2 et un plan. `Scripts/upgrade-test.sh` vérifie la mise à jour réelle.
 /// Aucun secret ici : les clés SSH et d'API sont dans le trousseau, référencées par l'UUID du modèle.
 public enum SchemaV1: VersionedSchema {
     public static let versionIdentifier = Schema.Version(1, 0, 0)
@@ -336,11 +337,6 @@ public enum SchemaV1: VersionedSchema {
             auditAnchor = String(repeating: "0", count: 64); auditSequence = 0
         }
     }
-}
-
-public enum CyberWatchMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    public static var stages: [MigrationStage] { [] }
 }
 
 public typealias ScopeRecord = SchemaV1.Scope

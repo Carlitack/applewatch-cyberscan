@@ -42,7 +42,7 @@ public enum ConnectionMonitor {
         }.first
         #if os(iOS)
         // Exige la capacité « Access Wi-Fi Information » ET l'autorisation de localisation précise ; sinon nil.
-        if kind == .wifi, let n = await NEHotspotNetwork.fetchCurrent() {
+        if kind == .wifi || (kind == .other && s.ip != nil), let n = await NEHotspotNetwork.fetchCurrent() {
             s.ssid = n.ssid
             s.bssid = n.bssid
             s.security = switch n.securityType {

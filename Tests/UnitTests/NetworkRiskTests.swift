@@ -34,4 +34,8 @@ final class NetworkRiskTests: XCTestCase {
         let f = NetworkRisk.assess(report([host("192.168.1.30", [443])]))
         XCTAssertTrue(f.isEmpty)
     }
+    func testConnectionGuideListsOnlyKnownServices() {
+        XCTAssertEqual(ConnectionGuide.ways([445, 22, 6379], ip: "10.0.0.5").map(\.port), [22, 445])
+        XCTAssertTrue(ConnectionGuide.ways([8443], ip: "10.0.0.5")[0].how.contains("https://10.0.0.5:8443"))
+    }
 }

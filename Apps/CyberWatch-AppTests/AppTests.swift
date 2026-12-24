@@ -7,6 +7,7 @@ import PDFKit
 import WatchBridge
 import AppAudit
 import ServiceAudit
+import WiFiAnalyzer
 import XCTest
 
 /// Tests hébergés par l'app : trousseau réel, composition, parcours transverses.
@@ -107,6 +108,19 @@ final class AppTests: XCTestCase {
         let id = try a.network.authorizeOwned(n)
         XCTAssertEqual(try a.network.authorizeOwned(n), id)
         XCTAssertEqual(a.network.scopeID(covering: n), id)
+    }
+    /// Deux réseaux de même adresse ont chacun leur périmètre, et l'automatique n'agit que sur le point d'accès déclaré.
+    func testNetworksSharingASubnetStaySeparate() async throws {
+        let a = try app()
+        let n = IPv4Network("192.168.1.0/24")!, home = AccessPoint(ssid: "Maison", bssid: "aa:aa:aa:aa:aa:01"), cafe = AccessPoint(ssid: "Café", bssid: "bb:bb:bb:bb:bb:01")
+        let id = try a.network.authorizeOwned(n, at: home)
+        XCTAssertNil(a.network.scopeID(covering: n, ssid: "Café"))
+        a.network.connected(ConnectionSnapshot(date: .now, interface: .wifi, ssid: cafe.ssid, bssid: cafe.bssid, ip: IPv4("192.168.1.7"), network: n))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(a.network.autoScanNote)
+        XCTAssertTrue(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).isEmpty, "aucune analyse sur un réseau non déclaré")
+        XCTAssertNotEqual(try a.network.authorizeOwned(n, at: cafe), id)
+        XCTAssertEqual(try a.network.authorizeOwned(n, at: home), id)
     }
     func testDiagnosticHidesNamesAndAddresses() async throws {
         let a = try app()

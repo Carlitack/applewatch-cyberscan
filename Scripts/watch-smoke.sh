@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ouvre chaque écran de la montre dans le simulateur et vérifie que l'app est toujours vivante.
+# Ouvre chaque écran de la montre dans le simulateur et vérifie que l'app est vivante ET répond (une app figée a passé ce test pendant plusieurs versions).
 # Usage, sur un Mac : Scripts/watch-smoke.sh écran [écran…]
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -19,12 +19,16 @@ app=$(find build/wdd/Build/Products -maxdepth 2 -path '*watchsimulator*' -name '
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app" || exit 1
 for s in microphone location motion; do xcrun simctl privacy "$udid" grant $s $id 2>&1 | head -1; done
+data=$(xcrun simctl get_app_container "$udid" $id data)
 bad=0
 for s in "$@"; do
   pid=$(xcrun simctl launch --terminate-running-process "$udid" $id -cwScreen "$s" | awk '{print $NF}')
   sleep 8
   xcrun simctl io "$udid" screenshot "$out/$s.png" > /dev/null 2>&1
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "OK      $s"; else echo "PLANTÉ  $s"; bad=1; fi
+  beat=$(stat -f %m "$data/tmp/battement" 2>/dev/null || echo 0)
+  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo "PLANTÉ  $s"; bad=1
+  elif [ $(( $(date +%s) - beat )) -gt 4 ]; then echo "FIGÉ    $s"; bad=1
+  else echo "OK      $s"; fi
 done
 sleep 5
 find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer "$out/build.log" -exec cp {} "$out/" \; 2>/dev/null

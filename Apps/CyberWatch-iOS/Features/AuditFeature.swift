@@ -36,6 +36,7 @@ final class AuditModel {
     @discardableResult
     func audit(_ host: String, ports: [UInt16], accessChecks: Bool) async -> CyberOperation {
         await services.operations.run(module: .pentest, action: accessChecks ? "Audit de services, accès anonymes compris" : "Audit de services", scope: host) { [self] progress in
+            if let ip = IPv4(host), let n = IPv4Network(address: ip, prefix: 32) { try await services.verifyPresence(on: n) }
             let r = try await auditor.audit(host: host, ports: ports, accessChecks: accessChecks, policy: services.repository.policy()) { await progress($0) }
             let previous = previousReport(host)
             reports[host] = r

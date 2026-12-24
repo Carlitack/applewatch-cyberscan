@@ -21,6 +21,11 @@ struct CyberWatchWatchApp: App {
                     d.string(forKey: "cwSites")?.split(separator: ",").forEach { _ = tools.add(String($0)) }
                     router.screen = d.string(forKey: "cwScreen").flatMap(WatchRouter.Screen.init(rawValue:))
                     if router.screen == .cve { await tools.loadExploited() }
+                    // Preuve de vie du fil principal, lue par Scripts/watch-smoke.sh : une app figée reste « vivante ».
+                    while router.screen != nil || d.string(forKey: "cwScreen") != nil {
+                        try? Data().write(to: URL.temporaryDirectory.appending(path: "battement"))
+                        do { try await Task.sleep(for: .seconds(1)) } catch { break }
+                    }
                     #endif
                 }
         }

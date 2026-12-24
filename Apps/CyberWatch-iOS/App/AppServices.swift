@@ -5,6 +5,7 @@ import Foundation
 import SecurityEngine
 import SwiftData
 import UserNotifications
+import WiFiAnalyzer
 
 /// Dépendances partagées par les modèles de chaque module (injection par initialiseur).
 @Observable
@@ -15,12 +16,17 @@ final class AppServices {
     let secrets: any SecretStore
     let vault: EvidenceVault
     let gate = BiometricGate()
+    /// Points d'accès déclarés pour chaque périmètre, propres à cet iPhone.
+    var bindings: NetworkBindings {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(bindings), forKey: "network.bindings") }
+    }
     /// Message à présenter à l'utilisateur.
     var message: String?
     @ObservationIgnored var onAlert: ((SecurityAlertRecord) -> Void)?
     @ObservationIgnored var onDataChange: (() -> Void)?
 
     init(repository: Repository, http: any HTTPClient, secrets: any SecretStore) {
+        bindings = UserDefaults.standard.data(forKey: "network.bindings").flatMap { try? JSONDecoder().decode(NetworkBindings.self, from: $0) } ?? NetworkBindings()
         self.repository = repository; self.http = http; self.secrets = secrets
         vault = EvidenceVault(store: secrets, directory: URL.applicationSupportDirectory.appending(path: "Evidence"))
     }
@@ -33,6 +39,18 @@ final class AppServices {
             onDataChange?()
             return v
         } catch { message = error.localizedDescription; return nil }
+    }
+
+    /// Refuse d'agir sur une adresse privée quand l'iPhone est sur un autre réseau que celui déclaré pour elle.
+    func verifyPresence(on target: IPv4Network, scope: UUID? = nil) async throws {
+        let covering = try repository.policy().scopes.filter {
+            if case .network(let n) = $0.target { !$0.isExpired(at: Date()) && n.contains(target) && (scope == nil || $0.id == scope) } else { false }
+        }
+        guard !covering.isEmpty else { return }
+        let ssid = await ConnectionMonitor.current()?.ssid
+        if !covering.contains(where: { bindings.allows($0.id, ssid: ssid) }) {
+            throw CyberError.outOfScope("\(target) : l'iPhone est connecté à « \(ssid ?? "?") », pas à « \(covering[0].label) »")
+        }
     }
 
     func raise(_ event: SecurityEvent) {

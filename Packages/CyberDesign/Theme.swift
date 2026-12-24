@@ -76,14 +76,17 @@ public struct ScoreRing: View {
 /// Radar : le rayon traduit la force du signal. L'angle est arbitraire (le BLE ne donne pas la direction).
 public struct RadarView: View {
     public struct Blip: Identifiable, Equatable {
-        public let id: UUID, strength: Double, highlighted: Bool
-        public init(id: UUID, strength: Double, highlighted: Bool) { self.id = id; self.strength = strength; self.highlighted = highlighted }
+        public let id: UUID, strength: Double, highlighted: Bool, color: Color
+        public init(id: UUID, strength: Double, highlighted: Bool, color: Color = CW.green) {
+            self.id = id; self.strength = strength; self.highlighted = highlighted; self.color = color
+        }
         var angle: Double { Double(id.uuid.0) / 256 * 2 * .pi + Double(id.uuid.1) / 256 * 0.1 }
     }
     let blips: [Blip]
     let isActive: Bool
+    let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    public init(blips: [Blip], isActive: Bool) { self.blips = blips; self.isActive = isActive }
+    public init(blips: [Blip], isActive: Bool, label: String = "Radar Bluetooth") { self.blips = blips; self.isActive = isActive; self.label = label }
 
     public var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: !isActive || reduceMotion)) { timeline in
@@ -102,13 +105,13 @@ public struct RadarView: View {
                 for b in blips {
                     let d = r * (1 - b.strength * 0.9), s: CGFloat = b.highlighted ? 12 : 7
                     let p = CGPoint(x: c.x + cos(b.angle) * d, y: c.y + sin(b.angle) * d)
-                    g.fill(Path(ellipseIn: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s)), with: .color(b.highlighted ? .white : CW.green))
+                    g.fill(Path(ellipseIn: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s)), with: .color(b.highlighted ? .white : b.color))
                 }
             }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement()
-        .accessibilityLabel("Radar Bluetooth")
+        .accessibilityLabel(label)
         .accessibilityValue("\(blips.count) appareils")
     }
 }

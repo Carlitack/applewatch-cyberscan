@@ -113,7 +113,7 @@ struct BluetoothView: View {
         let m = app.bluetooth, list = m.filtered(text: search, category: category)
         List {
             Section {
-                RadarView(blips: list.filter { $0.isRecent(at: .now) }.map { .init(id: $0.id, strength: $0.strength, highlighted: $0.id == selected) }, isActive: m.isScanning)
+                RadarView(blips: list.filter { $0.isRecent(at: .now) }.map { .init(id: $0.id, strength: $0.strength, highlighted: $0.id == selected, color: $0.attention.color) }, isActive: m.isScanning)
                     .frame(maxHeight: 280).frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 Button(m.isScanning ? "Arrêter" : "Démarrer l'écoute", systemImage: m.isScanning ? "stop.fill" : "play.fill") {
                     if m.isScanning { m.stopByUser() } else { Task { await m.start() } }
@@ -123,7 +123,7 @@ struct BluetoothView: View {
                         .font(.caption).foregroundStyle(CW.secondary).cyberRow()
                 }
                 if let p = m.problem { Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(CW.orange).font(.caption).cyberRow() }
-            } footer: { Text("Plus un point est proche du centre, plus le signal est fort. La direction n'est pas mesurable en BLE.") }
+            } footer: { Text("Plus un point est proche du centre, plus le signal est fort. La direction n'est pas mesurable en BLE. Jaune ou orange : à regarder. Le Bluetooth ne dit pas si un appareil est vulnérable ; pour cela, ouvrez Réseau.") }
             let flagged = list.filter { $0.notice != nil }
             if !flagged.isEmpty {
                 Section("À regarder (\(flagged.count))") {

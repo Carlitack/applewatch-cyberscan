@@ -65,6 +65,8 @@ public struct TrackedPeripheral: Identifiable, Sendable, Equatable {
         default: nil
         }
     }
+    /// Attention à porter, d'après l'annonce seule. Le Bluetooth ne révèle aucune vulnérabilité.
+    public var attention: Severity { isPersistent ? .high : notice != nil ? .medium : .low }
     /// Temps entre la première et la dernière annonce. Sans position : une balise immobile près de vous dure aussi.
     public var presence: TimeInterval { lastSeen.timeIntervalSince(firstSeen) }
     public var isPersistent: Bool { category == .tracker && nickname == nil && presence >= 600 }

@@ -153,7 +153,7 @@ struct RadarScreen: View {
     @Environment(RadarModel.self) private var radar
     var body: some View {
         List {
-            RadarView(blips: radar.devices.filter { $0.isRecent(at: .now) }.prefix(30).map { .init(id: $0.id, strength: $0.strength, highlighted: false) }, isActive: radar.isScanning)
+            RadarView(blips: radar.devices.filter { $0.isRecent(at: .now) }.prefix(30).map { .init(id: $0.id, strength: $0.strength, highlighted: false, color: $0.attention.color) }, isActive: radar.isScanning)
                 .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             Button(radar.isScanning ? "Arrêter" : "Démarrer", systemImage: radar.isScanning ? "stop.fill" : "play.fill") { radar.isScanning ? radar.stop() : radar.start() }
             if radar.isScanning, radar.devices.isEmpty {
