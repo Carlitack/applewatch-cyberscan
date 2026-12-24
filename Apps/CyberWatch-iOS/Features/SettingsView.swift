@@ -33,6 +33,7 @@ struct SettingsForm: View {
                     }
                 })).cyberRow()
                 Toggle("Actions sensibles depuis la montre", isOn: $settings.allowSensitiveFromWatch).cyberRow()
+                Toggle("Analyser automatiquement mes réseaux connus", isOn: $settings.autoScanKnownNetworks).cyberRow()
             } header: { Text("Sécurité") } footer: { Text("Désactivées par défaut : redémarrer un serveur depuis la montre ne peut pas être protégé par Face ID.") }
 
             Section {

@@ -63,6 +63,7 @@ final class AppModel {
         services.onDataChange = { [weak self] in self?.scheduleRefresh() }
         services.onAlert = { [weak self] in self?.watch.alertRaised($0) }
         watch.start()
+        wifi.onConnect = { [weak self] s in self?.network.autoScan(s) }
         wifi.start()
         services.attempt { try services.repository.purge() }
     }

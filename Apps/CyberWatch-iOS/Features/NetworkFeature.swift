@@ -6,6 +6,7 @@ import PentestManager
 import SecurityEngine
 import SwiftData
 import SwiftUI
+import WiFiAnalyzer
 
 @Observable
 final class NetworkModel {
@@ -13,6 +14,8 @@ final class NetworkModel {
     private let engine: ScanEngine
     private(set) var lastDiff: ScanDiff?
     private(set) var lastReport: ScanReport?
+    private(set) var autoScanNote: String?
+    @ObservationIgnored private var lastAutoScan: [UUID: Date] = [:]
 
     init(_ s: AppServices) {
         services = s
@@ -40,6 +43,28 @@ final class NetworkModel {
         try services.repository.save()
         services.onDataChange?()
         return s.id
+    }
+
+    /// Réseau autorisé auquel l'iPhone est connecté en ce moment, s'il y en a un.
+    func currentAuthorizedScopeID() -> UUID? {
+        guard let i = LocalInterface.wifi() else { return nil }
+        return scopeID(covering: NetworkModel.scannable(ip: i.ip, network: i.network))
+    }
+    /// Analyse automatique du réseau connecté — uniquement s'il est déjà dans la liste blanche. Jamais un réseau inconnu.
+    func autoScan(_ snapshot: ConnectionSnapshot) {
+        guard (try? services.repository.settings())?.autoScanKnownNetworks ?? true else { return }
+        guard snapshot.interface == .wifi || snapshot.interface == .other, let net = snapshot.network else { return }
+        let n = NetworkModel.scannable(ip: snapshot.ip ?? net.address, network: net)
+        guard let id = scopeID(covering: n), !services.operations.isRunning(.network) else { return }
+        // Une seule analyse automatique par réseau toutes les 10 minutes.
+        if let last = lastAutoScan[id], Date().timeIntervalSince(last) < 600 { return }
+        lastAutoScan[id] = Date()
+        let label = (try? services.repository.policy())?.scopes.first { $0.id == id }?.label ?? n.description
+        autoScanNote = "Analyse automatique de « \(label) »…"
+        Task {
+            let o = await scan(scopeID: id, profile: .common)
+            autoScanNote = o.status == .failed ? nil : "Analysé automatiquement : « \(label) »"
+        }
     }
 
     @discardableResult
@@ -134,8 +159,25 @@ struct NetworkView: View {
         }
     }
 
+    private var currentSubnet: IPv4Network? { app.wifi.current?.network.map { n in app.wifi.current?.ip.map { NetworkModel.scannable(ip: $0, network: n) } ?? n } }
+    private var currentIsSelected: Bool {
+        guard case .network(let s)? = selected?.target, let c = currentSubnet else { return false }
+        return s.contains(c)
+    }
+
     var body: some View {
         List {
+            if let note = app.network.autoScanNote { Label(note, systemImage: "wifi").font(.caption).foregroundStyle(CW.green).cyberRow() }
+            CurrentNetworkBanner()
+            if currentIsSelected, let c = app.wifi.current {
+                Section("Réseau connecté") {
+                    diag("Nom (SSID)", c.ssid)
+                    if let enc = app.wifi.isEncrypted { Label(enc ? "Chiffré" : "Non chiffré", systemImage: enc ? "lock.fill" : "lock.open.fill").foregroundStyle(enc ? CW.green : CW.red).cyberRow() }
+                    diag("Sécurité", c.security)
+                    diag("Passerelle", c.gateway)
+                    diag("DNS", c.dnsServers.isEmpty ? nil : c.dnsServers.joined(separator: ", "))
+                }
+            }
             Section {
                 if networks.isEmpty {
                     QuickScanButton()
@@ -173,6 +215,8 @@ struct NetworkView: View {
                 }
             }
         }
+        .onAppear { if selection == nil { selection = app.network.currentAuthorizedScopeID() } }
+        .onChange(of: app.wifi.current?.network) { if selection == nil || !currentIsSelected, let id = app.network.currentAuthorizedScopeID() { selection = id } }
         .searchable(text: $search, prompt: "IP, nom, modèle")
         .navigationTitle("Réseau").cyberScreen()
         .toolbar {
@@ -180,6 +224,34 @@ struct NetworkView: View {
             Button("Autoriser un réseau", systemImage: "plus") { addingScope = true }
         }
         .sheet(isPresented: $addingScope) { ScopeEditor(suggestion: LocalInterface.wifi()?.network.description) }
+    }
+
+    private func diag(_ title: String, _ value: String?) -> some View {
+        LabeledContent(title) { Text(value ?? "Non accessible").foregroundStyle(value == nil ? CW.secondary : .white) }.font(.callout).cyberRow()
+    }
+}
+
+/// Proposée seulement quand l'iPhone est sur un Wi-Fi hors périmètre : un geste pour le déclarer sien et l'analyser.
+struct CurrentNetworkBanner: View {
+    @Environment(AppModel.self) private var app
+    @State private var asking: IPv4Network?
+    var body: some View {
+        if let i = LocalInterface.wifi(), app.network.scopeID(covering: NetworkModel.scannable(ip: i.ip, network: i.network)) == nil {
+            let n = NetworkModel.scannable(ip: i.ip, network: i.network)
+            let name = app.wifi.current?.ssid ?? n.description
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Nouveau réseau : \(name)", systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold))
+                Text("Hors de vos réseaux autorisés. Il n'est pas analysé tant que vous ne le déclarez pas vôtre.").font(.caption).foregroundStyle(CW.secondary)
+                Button("C'est mon réseau, l'analyser", systemImage: "checkmark.shield") { asking = n }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            }.cyberRow()
+            .confirmationDialog("Déclarez-vous posséder « \(name) » (\(n.description)) ou y être autorisé ?",
+                isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { net in
+                Button("Oui, l'analyser") {
+                    guard let id = app.services.attempt({ try app.network.authorizeOwned(net) }) else { return }
+                    Task { let o = await app.network.scan(scopeID: id, profile: .common); if o.status == .failed { app.services.message = o.result } }
+                }
+            }
+        }
     }
 }
 

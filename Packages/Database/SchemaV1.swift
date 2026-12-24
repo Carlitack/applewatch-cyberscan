@@ -321,6 +321,7 @@ public enum SchemaV1: VersionedSchema {
         @Attribute(.unique) public var key: String
         public var appLock: Bool
         public var allowSensitiveFromWatch: Bool
+        public var autoScanKnownNetworks: Bool = true
         public var notificationsEnabled: Bool
         public var minimumNotificationSeverity: String
         public var mutedModules: [String]
@@ -330,7 +331,7 @@ public enum SchemaV1: VersionedSchema {
         public var auditAnchor: String
         public var auditSequence: Int
         public init() {
-            key = "default"; appLock = false; allowSensitiveFromWatch = false; notificationsEnabled = false
+            key = "default"; appLock = false; allowSensitiveFromWatch = false; autoScanKnownNetworks = true; notificationsEnabled = false
             minimumNotificationSeverity = Severity.medium.rawValue; mutedModules = []; dnsProvider = "cloudflare"; retentionDays = 90
             auditAnchor = String(repeating: "0", count: 64); auditSequence = 0
         }

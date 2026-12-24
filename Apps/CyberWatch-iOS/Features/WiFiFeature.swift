@@ -16,6 +16,8 @@ final class WiFiModel {
     private(set) var changes: [Change] = []
     private(set) var checks: [ConnectivityCheck] = []
     @ObservationIgnored private var observer: Task<Void, Never>?
+    /// Appelé à chaque relevé réseau (branché par AppModel pour l'analyse automatique).
+    @ObservationIgnored var onConnect: ((ConnectionSnapshot) -> Void)?
     @ObservationIgnored private let location = CLLocationManager()
 
     init(_ s: AppServices) { services = s }
@@ -38,6 +40,7 @@ final class WiFiModel {
         if changes.count > 100 { changes.removeLast(changes.count - 100) }
         current = s
         services.onDataChange?()
+        onConnect?(s)
     }
     func refresh() async { if let s = await ConnectionMonitor.current() { apply(s) } }
 
