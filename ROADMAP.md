@@ -1,6 +1,6 @@
 # Feuille de route
 
-État au 22 décembre 2026. « Testé » signifie qu'un test automatisé a réellement été exécuté.
+État au 25 décembre 2026. « Testé » signifie qu'un test automatisé a réellement été exécuté.
 
 ## État réel
 
@@ -14,7 +14,9 @@
 | Wi-Fi (SSID, sécurité) | Écran seulement | iPhone réel, entitlement signé |
 | Radar BLE, iPhone et montre | Suivi, filtrage, durée de vie du scanner (panne constatée sur appareil réel, corrigée) | Réception réelle, guide chaud/froid, lecture détaillée |
 | Lien iPhone–Watch | Données reçues par une Ultra 2 simulée jumelée ; traitement des commandes testé côté iPhone | Commandes touchées sur la montre, déconnexion et reprise réelles |
-| Écrans Watch | Compilation, tableau de bord affiché | Les huit autres écrans |
+| Écrans Watch | 16 écrans ouverts sur simulateur, sans plantage ni gel | Mesures des capteurs, sonomètre et cœur compris, sur une vraie montre |
+| Mise à jour de l'app | Deux anciennes versions mises à jour sur simulateur, données conservées | Appareil réel |
+| Réseau reconnu par IPv6 | Règles testées, réseaux simulés | Wi-Fi réel |
 | Complications | Compilation | Affichage sur un cadran |
 | Face ID, notifications, actualisation en arrière-plan | Compilation | iPhone réel |
 | IPA non signée | Construite sur macOS ; variante sans complications installée par AltStore-Watch | Complications sur appareil réel |
@@ -31,7 +33,6 @@
 
 ## Ensuite
 
-- Tests d'interface automatisés de l'app Watch.
 - Import de clés Ed25519 protégées par phrase secrète.
 - Demande à Apple de l'entitlement multicast, si la découverte de tous les services Bonjour est utile.
 - Localisation anglaise.

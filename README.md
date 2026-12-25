@@ -16,7 +16,12 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 
 [Fonctions](#fonctions) · [Compatibilité](#compatibilité) · [Installation](#installation) · [Premiers pas](#premiers-pas) · [Architecture](#architecture) · [Limites](#limites) · [FAQ](#faq)
 
-<!-- CAPTURES -->
+
+<img src="docs/images/iphone-centre.png" width="200" alt="iPhone : centre, score de sécurité et actions"> <img src="docs/images/iphone-reseau.png" width="200" alt="iPhone : radar du réseau et appareils"> <img src="docs/images/iphone-osint.png" width="200" alt="iPhone : enregistrements publics d'example.com"> <img src="docs/images/iphone-outils.png" width="200" alt="iPhone : liste des outils">
+
+<img src="docs/images/montre-radar.png" width="150" alt="Montre : radar Bluetooth"> <img src="docs/images/montre-cve.png" width="150" alt="Montre : CVE exploitées en ce moment"> <img src="docs/images/montre-internet.png" width="150" alt="Montre : état de la connexion"> <img src="docs/images/montre-sweep.png" width="150" alt="Montre : balayage d'une pièce">
+
+<sub>Captures prises sur simulateurs : ni Bluetooth, ni vrai réseau.</sub>
 
 </div>
 
