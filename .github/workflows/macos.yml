@@ -10,10 +10,15 @@ on:
         type: choice
         options: [tout, ipa, moteurs, apps, montre, mise-a-jour]
         default: tout
+      machine:
+        description: Machine pour l'IPA (Intel si les Mac Apple Silicon manquent)
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 permissions:
   contents: read
 concurrency:
-  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}
+  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}-${{ inputs.machine || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
@@ -109,7 +114,7 @@ jobs:
   ipa:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'ipa' }}
     name: IPA pour AltStore-Watch
-    runs-on: macos-26
+    runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
