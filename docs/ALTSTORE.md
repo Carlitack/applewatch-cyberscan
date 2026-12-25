@@ -1,14 +1,14 @@
-# Installer sans Mac : Codemagic et AltStore-Watch
+# Installer sans Mac : GitHub et AltStore-Watch
 
 Un compte Apple gratuit suffit. SideStore n'installe pas l'app Watch : utilisez AltStore-Watch.
 
-## Construire l'IPA
+## Obtenir l'IPA
 
-1. Sur [codemagic.io](https://codemagic.io), *Add application* › GitHub › `applewatch-cyberscan`, puis « codemagic.yaml ».
-2. *Start new build* › choisissez la branche et « CYBER WATCH IPA ».
-3. Téléchargez `CyberWatch.ipa` dans les artefacts.
+1. Connecté à GitHub, ouvrez l'onglet *Actions* du dépôt, puis « macOS (à la demande) ».
+2. Ouvrez la dernière exécution dont la tâche « IPA pour AltStore-Watch » est verte.
+3. En bas de la page, téléchargez l'artefact **CyberWatch-ipa** et décompressez-le. Il est conservé 30 jours.
 
-Ensuite, modifier `BUILD_REQUEST` relance une construction. Autre voie : le workflow GitHub « macOS (à la demande) », dont les minutes comptent dix fois sur un dépôt privé.
+Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en modifiant `.github/macos-request`. Autre voie : Codemagic, avec `codemagic.yaml`, en modifiant `BUILD_REQUEST`.
 
 ## Installer
 
