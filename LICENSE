@@ -1,0 +1,41 @@
+CYBER WATCH — Licence de consultation
+Copyright © 2026 Carlitack. Tous droits réservés.
+
+1. Ce qui est permis
+   Lire ce code sur GitHub, à des fins personnelles, d'étude ou de recherche.
+   Le télécharger, le compiler et l'exécuter sans le modifier, uniquement pour
+   évaluer le projet dans un cadre scolaire ou universitaire (enseignants, jury).
+   Le citer brièvement, en nommant l'auteur et le dépôt.
+
+2. Ce qui est interdit sans accord écrit préalable de l'auteur
+   Copier, redistribuer ou publier tout ou partie du code ou de l'application,
+   y compris les fichiers IPA, modifiés ou non.
+   Le modifier ou en tirer une œuvre dérivée.
+   L'utiliser à des fins commerciales.
+   Le présenter comme son propre travail, notamment dans un devoir ou un mémoire.
+
+3. Droits qui restent acquis
+   Cette licence ne limite ni les droits accordés aux utilisateurs de GitHub par
+   ses conditions d'utilisation (voir et dupliquer un dépôt public sur GitHub),
+   ni les exceptions prévues par la loi.
+
+4. Usage responsable
+   Le logiciel est réservé aux systèmes que l'utilisateur possède ou est
+   explicitement autorisé à tester. L'utilisateur répond seul de son usage.
+
+5. Composants tiers
+   Ils restent soumis à leurs propres licences : voir THIRD_PARTY.md.
+
+6. Absence de garantie
+   Le logiciel est fourni « en l'état », sans garantie d'aucune sorte. Dans les
+   limites permises par la loi, l'auteur n'est responsable d'aucun dommage lié à
+   son utilisation.
+
+Toute autre utilisation : demander l'accord de l'auteur sur GitHub (@Carlitack).
+
+--------------------------------------------------------------------------------
+English summary (the French text prevails): all rights reserved. You may read
+this code, and build it unmodified for academic evaluation only. Copying,
+redistribution, modification, commercial use, or presenting it as your own work
+requires prior written permission. Rights granted by GitHub's Terms of Service
+and by law are unaffected. Provided "as is", without warranty.

@@ -8,6 +8,7 @@ Suite de cybersécurité défensive pour iPhone et Apple Watch, en Swift 6 et Sw
 | [SPECIFICATIONS.md](SPECIFICATIONS.md) | Fonctions, score, limites d'iOS et watchOS |
 | [SECURITY.md](SECURITY.md) | Mesures et limites |
 | [DATABASE.md](DATABASE.md) | Schéma et migrations |
+| [LICENSE](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) | Consultation seule, tous droits réservés ; composants tiers |
 | [ROADMAP.md](ROADMAP.md) | État réel, validation restante |
 | [docs/ALTSTORE.md](docs/ALTSTORE.md) | Installation sans Mac, compte gratuit |
 | [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md) | Publication |

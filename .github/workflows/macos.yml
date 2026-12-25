@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/build-ipa.sh ${{ github.run_number }}
+      - run: Scripts/build-ipa.sh $((2000 + ${{ github.run_number }})) # au-dessus des numéros de Codemagic
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: CyberWatch-ipa, path: "CyberWatch.ipa\nbuild/archive.log", retention-days: 30 }
