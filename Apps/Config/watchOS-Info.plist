@@ -4,6 +4,14 @@
 <dict>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Pour afficher votre fréquence cardiaque en direct. Elle reste sur la montre et n'est jamais enregistrée par l'app.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Le capteur cardiaque ne mesure en continu que pendant une séance. Celle-ci est supprimée à la fin, sans rien ajouter à Santé.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Pour les instruments de la montre : niveau, boussole magnétique et podomètre.</string>
 	<key>NSMicrophoneUsageDescription</key>

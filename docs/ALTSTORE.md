@@ -17,6 +17,10 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 3. Restez dans AltStore jusqu'à la fin. Le transfert vers la montre vient après l'iPhone et peut demander plusieurs essais.
 4. Mode développeur actif sur les deux appareils.
 
+## Fréquence cardiaque
+
+`CyberWatch-coeur.ipa` est la même app, mais demande l'accès à Santé pour la montre. Si AltStore refuse de l'installer, votre compte n'a pas obtenu cette autorisation : installez `CyberWatch.ipa`, seul l'outil « Cœur » sera indisponible.
+
 ## Limites du compte gratuit
 
 - 3 apps actives au maximum sur l'iPhone, AltStore et SideStore compris.

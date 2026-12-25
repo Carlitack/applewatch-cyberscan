@@ -69,7 +69,7 @@ struct DashboardScreen: View {
             switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen()
             case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
             case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen()
-            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen() }
+            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }

@@ -1,5 +1,7 @@
 #!/bin/bash
 # Construit CyberWatch.ipa (iPhone + Apple Watch, sans complications) sans certificat, pour AltStore-Watch.
+# Produit aussi CyberWatch-coeur.ipa, dont l'app Watch demande HealthKit : AltStore-Watch lit cette demande dans le binaire,
+# et refuse l'installation si le compte ne l'obtient pas. D'où deux fichiers.
 # Usage, sur un Mac : Scripts/build-ipa.sh [numéro de build]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,3 +35,13 @@ lipo -archs "$watch/$(plutil -extract CFBundleExecutable raw "$watch/Info.plist"
 (cd "$work" && zip -qr -X "$out" Payload)
 unzip -tq "$out"
 ls -l "$out"; shasum -a 256 "$out"
+
+# Signature ad hoc du seul exécutable de la montre, pour y inscrire la demande ; AltStore signe ensuite l'ensemble.
+heart=${out%.ipa}-coeur.ipa; bin=$work/CyberWatchRemote
+rm -f "$heart"; cp "$watch/CyberWatchRemote" "$bin"
+codesign -f -s - -i "$id.watchkitapp" --entitlements Apps/Config/WatchHealth.entitlements "$bin"
+codesign -d --entitlements - --xml "$bin" 2>/dev/null | grep -q com.apple.developer.healthkit
+cp "$bin" "$watch/CyberWatchRemote"
+(cd "$work" && zip -qr -X "$heart" Payload)
+unzip -tq "$heart"
+ls -l "$heart"

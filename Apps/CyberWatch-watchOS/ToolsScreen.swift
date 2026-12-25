@@ -23,6 +23,7 @@ struct ToolsScreen: View {
         List {
             NavigationLink { SweepScreen() } label: { Label("Balayage", systemImage: "eye.trianglebadge.exclamationmark") }
             NavigationLink { WaypointScreen() } label: { Label("Retour au point", systemImage: "mappin.and.ellipse") }
+            NavigationLink { HeartScreen() } label: { Label("Cœur", systemImage: "heart.fill") }
             NavigationLink { LevelScreen() } label: { Label("Niveau", systemImage: "level") }
             NavigationLink { MagnetScreen() } label: { Label("Magnétomètre", systemImage: "wave.3.right") }
             NavigationLink { CompassScreen() } label: { Label("Boussole", systemImage: "location.north.line") }
@@ -118,6 +119,36 @@ struct BaroScreen: View {
             StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
         .navigationTitle("Baromètre").onAppear { tool.start() }.onDisappear { tool.stop() }
+    }
+}
+
+struct HeartScreen: View {
+    @State private var tool = HeartTool()
+    private func text(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "—" }
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 2)) { t in
+            let live = tool.stats.isLive(at: t.date)
+            List {
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill").font(.title3).foregroundStyle(live ? CW.red : CW.secondary)
+                            .symbolEffect(.pulse, isActive: live)
+                        Text(live ? text(tool.stats.samples.last?.bpm) : "—").font(.system(size: 46, weight: .bold, design: .rounded))
+                    }
+                    Text("battements / min").font(.caption2).foregroundStyle(CW.secondary)
+                }.frame(maxWidth: .infinity).listRowBackground(Color.clear).accessibilityElement(children: .combine)
+                StatusLine(text: tool.isMeasuring && !live ? (tool.stats.samples.isEmpty ? "Recherche du pouls… Serrez la montre." : "Signal perdu. Serrez la montre.") : tool.status).listRowBackground(Color.clear)
+                if tool.stats.samples.count > 1 {
+                    Chart(tool.stats.samples, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("bpm", $0.bpm)) }
+                        .chartYScale(domain: .automatic(includesZero: false)).foregroundStyle(CW.red).frame(height: 70)
+                }
+                LabeledContent("Minimum", value: text(tool.stats.minimum)).font(.caption)
+                LabeledContent("Moyenne", value: text(tool.stats.average)).font(.caption)
+                LabeledContent("Maximum", value: text(tool.stats.maximum)).font(.caption)
+                Text("Indicatif, pas un avis médical. Rien n'est enregistré.").font(.caption2).foregroundStyle(CW.secondary)
+            }
+        }
+        .navigationTitle("Cœur").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
 }
 

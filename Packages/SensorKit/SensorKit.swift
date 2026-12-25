@@ -126,6 +126,27 @@ public struct SoundStats: Sendable, Equatable {
     public var average: Double? { count == 0 ? nil : 10 * log10(energy / Double(count)) }
 }
 
+/// Fréquence cardiaque d'une mesure en cours. Rien n'est conservé après.
+public struct HeartStats: Sendable, Equatable {
+    public struct Sample: Sendable, Equatable { public let date: Date, bpm: Double }
+    public private(set) var samples: [Sample] = []
+    public private(set) var minimum: Double?, maximum: Double?
+    private var sum = 0.0
+    private var count = 0
+    public init() {}
+    /// Ignore les valeurs impossibles et les relevés déjà reçus.
+    public mutating func add(_ bpm: Double, at date: Date) {
+        guard (20...260).contains(bpm), date > samples.last?.date ?? .distantPast else { return }
+        samples.append(Sample(date: date, bpm: bpm))
+        if samples.count > 300 { samples.removeFirst() }
+        minimum = min(minimum ?? bpm, bpm); maximum = max(maximum ?? bpm, bpm)
+        sum += bpm; count += 1
+    }
+    public var average: Double? { count == 0 ? nil : sum / Double(count) }
+    /// Un relevé trop ancien n'est plus « en direct » : montre desserrée ou retirée.
+    public func isLive(at date: Date) -> Bool { samples.last.map { date.timeIntervalSince($0.date) < 20 } ?? false }
+}
+
 public struct GeoPoint: Codable, Sendable, Equatable {
     public let latitude: Double, longitude: Double
     public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }

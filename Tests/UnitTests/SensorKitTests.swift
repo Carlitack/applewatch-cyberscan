@@ -81,4 +81,15 @@ final class SensorKitTests: XCTestCase {
         XCTAssertEqual(paris.bearing(to: GeoPoint(latitude: 48.8566, longitude: 2.34)), 270, accuracy: 0.1)
         XCTAssertEqual(paris.distance(to: paris), 0)
     }
+    func testHeartStatsIgnoreImpossibleAndRepeatedValues() {
+        var h = HeartStats()
+        let t = Date(timeIntervalSince1970: 1000)
+        XCTAssertNil(h.average); XCTAssertFalse(h.isLive(at: t))
+        h.add(60, at: t); h.add(80, at: t + 5); h.add(80, at: t + 5); h.add(0, at: t + 6); h.add(400, at: t + 7)
+        XCTAssertEqual(h.samples.count, 2)
+        XCTAssertEqual([h.minimum, h.average, h.maximum], [60, 70, 80])
+        XCTAssertTrue(h.isLive(at: t + 20)); XCTAssertFalse(h.isLive(at: t + 60), "un relevé ancien n'est plus en direct")
+        for i in 0..<400 { h.add(90, at: t + 10 + Double(i)) }
+        XCTAssertEqual(h.samples.count, 300); XCTAssertEqual(h.minimum, 60, "le minimum couvre toute la mesure")
+    }
 }

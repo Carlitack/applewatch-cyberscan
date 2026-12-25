@@ -27,6 +27,7 @@ workflows:
         script: Scripts/build-ipa.sh "$((1000 + BUILD_NUMBER))"
     artifacts:
       - CyberWatch.ipa
+      - CyberWatch-coeur.ipa
       - build/archive.log
   tests-simulateur:
     name: Tests de l'app (simulateur, à la demande)
@@ -56,7 +57,7 @@ workflows:
       - name: Plateforme watchOS
         script: xcrun simctl list runtimes | grep -q watchOS || xcodebuild -downloadPlatform watchOS
       - name: Ouvrir chaque écran
-        script: Scripts/watch-smoke.sh radar level magnet compass baro sound steps shake chrono sweep waypoint diagnostic
+        script: Scripts/watch-smoke.sh radar level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart
     artifacts:
       - build/watch/*.png
       - build/watch/*.ips

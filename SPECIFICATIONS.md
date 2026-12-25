@@ -50,10 +50,11 @@ Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier 
 
 ## Boîte à outils capteurs (Apple Watch)
 
-Section « Outils » autonome sur la montre, bâtie sur les capteurs accessibles (sans HealthKit) :
+Section « Outils » autonome sur la montre, bâtie sur les capteurs accessibles :
 - Niveau à bulle / inclinomètre (accéléromètre, gravité) avec retour haptique « au niveau ».
 - Magnétomètre / détecteur de métal (µT, référence glissante, intensité, maximum, vibration de plus en plus rapide quand un métal/aimant approche).
 - Baromètre / altimètre relatif + tendance (alerte chute de pression / orage).
+- Fréquence cardiaque en direct (HealthKit). Une séance est ouverte pour activer le capteur, puis supprimée : rien n'est ajouté à Santé. Exige l'IPA « cœur » avec AltStore.
 - Sonomètre (micro, dB approximatif non calibré, échelle calme→nocif).
 - Podomètre (CMPedometer : pas, distance, cadence ; indépendant de HealthKit).
 Maths pures isolées dans le paquet SensorKit, testées sous Linux.

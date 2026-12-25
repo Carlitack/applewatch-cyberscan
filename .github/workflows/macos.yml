@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic
+      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips", if-no-files-found: ignore, retention-days: 7 }
@@ -105,4 +105,4 @@ jobs:
       - run: Scripts/build-ipa.sh $((2000 + ${{ github.run_number }})) # au-dessus des numéros de Codemagic
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: CyberWatch-ipa, path: "CyberWatch.ipa\nbuild/archive.log", retention-days: 30 }
+        with: { name: CyberWatch-ipa, path: "CyberWatch.ipa\nCyberWatch-coeur.ipa\nbuild/archive.log", retention-days: 30 }

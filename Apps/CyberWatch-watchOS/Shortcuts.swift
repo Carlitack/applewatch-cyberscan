@@ -5,7 +5,7 @@ import AppIntents
 final class WatchRouter {
     enum Screen: String, Identifiable {
         case radar, internet, sites, cve
-        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic
+        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart
         var id: String { rawValue }
     }
     static let shared = WatchRouter()
