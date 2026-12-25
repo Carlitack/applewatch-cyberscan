@@ -1,5 +1,5 @@
 name: macOS (à la demande)
-# Dépôt privé : les minutes macOS comptent 10 fois. Ne se lance que si .github/macos-request change, ou à la main.
+# Ne se lance que si .github/macos-request change, ou à la main.
 on:
   push:
     paths: [.github/macos-request]
@@ -71,6 +71,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  montre:
+    name: Écrans de la montre
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips", if-no-files-found: ignore, retention-days: 7 }
+
+  mise-a-jour:
+    name: Mise à jour depuis d'anciennes versions
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # 256cc88 modifiait la base sans migration : VIA rejoue aussi ce passage intermédiaire.
+      - run: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 086c5e7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: mise-a-jour, path: build/upgrade, retention-days: 7 }
 
   ipa:
     name: IPA pour AltStore-Watch
