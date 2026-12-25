@@ -16,7 +16,7 @@ final class AppServices {
     let secrets: any SecretStore
     let vault: EvidenceVault
     let gate = BiometricGate()
-    /// Points d'accès déclarés pour chaque périmètre, propres à cet iPhone.
+    /// Réseaux déclarés pour chaque périmètre, propres à cet iPhone.
     var bindings: NetworkBindings {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(bindings), forKey: "network.bindings") }
     }
@@ -47,9 +47,9 @@ final class AppServices {
             if case .network(let n) = $0.target { !$0.isExpired(at: Date()) && n.contains(target) && (scope == nil || $0.id == scope) } else { false }
         }
         guard !covering.isEmpty else { return }
-        let ssid = await ConnectionMonitor.current()?.ssid
-        if !covering.contains(where: { bindings.allows($0.id, ssid: ssid) }) {
-            throw CyberError.outOfScope("\(target) : l'iPhone est connecté à « \(ssid ?? "?") », pas à « \(covering[0].label) »")
+        let here = await ConnectionMonitor.current()
+        if let here, !covering.contains(where: { bindings.allows($0.id, on: here.identity) }) {
+            throw CyberError.outOfScope("\(target) : l'iPhone n'est pas sur le réseau déclaré « \(covering[0].label) »\(here.ssid.map { ", mais sur « \($0) »" } ?? ""). Si c'est bien lui, déclarez-le de nouveau dans Réseau")
         }
     }
 

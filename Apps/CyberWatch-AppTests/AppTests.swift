@@ -112,15 +112,23 @@ final class AppTests: XCTestCase {
     /// Deux réseaux de même adresse ont chacun leur périmètre, et l'automatique n'agit que sur le point d'accès déclaré.
     func testNetworksSharingASubnetStaySeparate() async throws {
         let a = try app()
-        let n = IPv4Network("192.168.1.0/24")!, home = AccessPoint(ssid: "Maison", bssid: "aa:aa:aa:aa:aa:01"), cafe = AccessPoint(ssid: "Café", bssid: "bb:bb:bb:bb:bb:01")
-        let id = try a.network.authorizeOwned(n, at: home)
-        XCTAssertNil(a.network.scopeID(covering: n, ssid: "Café"))
-        a.network.connected(ConnectionSnapshot(date: .now, interface: .wifi, ssid: cafe.ssid, bssid: cafe.bssid, ip: IPv4("192.168.1.7"), network: n))
+        let n = IPv4Network("192.168.1.0/24")!, home = NetworkIdentity(prefixes: ["2a01:e0a:1:1::/64"]), cafe = NetworkIdentity(prefixes: ["2a01:cb00:9:9::/64"])
+        let id = try a.network.authorizeOwned(n, on: home)
+        XCTAssertNil(a.network.scopeID(covering: n, on: cafe))
+        var away = ConnectionSnapshot(date: .now, interface: .wifi, ip: IPv4("192.168.1.7"), network: n)
+        away.ipv6Prefixes = Array(cafe.prefixes)
+        a.network.connected(away)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(a.network.autoScanNote)
         XCTAssertTrue(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).isEmpty, "aucune analyse sur un réseau non déclaré")
-        XCTAssertNotEqual(try a.network.authorizeOwned(n, at: cafe), id)
-        XCTAssertEqual(try a.network.authorizeOwned(n, at: home), id)
+        XCTAssertNotEqual(try a.network.authorizeOwned(n, on: cafe), id)
+        // L'opérateur change le préfixe : l'utilisateur rattache le réseau à son périmètre, sans perdre l'historique.
+        let renumbered = NetworkIdentity(prefixes: ["2a01:e0a:2:2::/64"])
+        XCTAssertNil(a.network.scopeID(covering: n, on: renumbered))
+        XCTAssertEqual(a.network.candidates(for: n).count, 2)
+        a.network.recognize(id, on: renumbered)
+        XCTAssertEqual(a.network.scopeID(covering: n, on: renumbered), id)
+        XCTAssertEqual(try a.network.authorizeOwned(n, on: home), id)
     }
     func testDiagnosticHidesNamesAndAddresses() async throws {
         let a = try app()

@@ -35,7 +35,10 @@ public enum ConnectionMonitor {
         var s = ConnectionSnapshot(date: Date(), interface: kind, dnsServers: dnsServers(), supportsIPv6: path.supportsIPv6,
                                    isExpensive: path.isExpensive, isConstrained: path.isConstrained)
         // « other » : un VPN actif (LocalDevVPN, par exemple) masque le type Wi-Fi.
-        if kind == .wifi || kind == .other, let i = LocalInterface.wifi() { s.ip = i.ip; s.network = i.network }
+        if kind == .wifi || kind == .other, let i = LocalInterface.wifi() { 
+            s.ip = i.ip; s.network = i.network
+            s.ipv6Prefixes = Set(LocalInterface.wifiIPv6().compactMap(IPv6Prefix.identifying)).sorted()
+        }
         s.gateway = path.gateways.lazy.compactMap { endpoint -> String? in
             if case .hostPort(.ipv4(let a), _) = endpoint { return "\(a)".components(separatedBy: "%").first }
             return nil

@@ -20,7 +20,8 @@ if has sshd; then
   spec+=" 21022=ssh-weak"
 fi
 if has redis-server; then start redis-server --bind 127.0.0.1 --port 6379 --save '' --dir "$D"; spec+=" 6379=redis-open"; fi
-if has mosquitto; then printf 'listener 1883 127.0.0.1\nallow_anonymous true\n' >"$D/m.conf"; start mosquitto -c "$D/m.conf"; spec+=" 1883=mqtt-clear,mqtt-anon"; fi
+# Sans fichier de configuration : écoute locale et accès anonyme, et rien à lire hors des chemins permis par AppArmor.
+if has mosquitto; then start mosquitto -p 1883; spec+=" 1883=mqtt-clear,mqtt-anon"; fi
 if has vsftpd; then
   mkdir -p "$D/empty" "$D/ftp"; chmod 755 "$D" "$D/ftp" "$D/empty"
   printf 'listen=YES\nlisten_address=127.0.0.1\nlisten_port=21021\nbackground=NO\nanonymous_enable=YES\nanon_root=%s/ftp\nsecure_chroot_dir=%s/empty\n' "$D" "$D" >"$D/v.conf"
@@ -34,4 +35,4 @@ fi
 if has memcached; then start memcached -u nobody -l 127.0.0.1 -p 11211 -U 0; spec+=" 11211=memcached-open"; fi
 if has Xvnc; then start Xvnc :77 -rfbport 21900 -localhost -SecurityTypes None; spec+=" 21900=vnc-open"; fi
 sleep 3
-CW_AUDIT_PORTS="${spec# }" swift test --filter AuditIntegrationTests "$@"
+CW_AUDIT_PORTS="${spec# }" swift test --filter AuditIntegrationTests "$@" || { tail -n 5 "$D"/*.log; exit 1; }

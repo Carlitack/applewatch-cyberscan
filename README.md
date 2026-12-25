@@ -78,11 +78,11 @@ L'app iPhone fonctionne sans montre. L'iPad n'est pas pris en charge. L'interfac
 |---|:---:|:---:|
 | Analyse réseau, radar, audit, capteurs | ✅ | ✅ |
 | Nom, borne et type de sécurité du Wi-Fi | ❌ | ✅ |
-| Analyse automatique d'un réseau déclaré | ❌ | ✅ |
+| Analyse automatique d'un réseau déclaré | ✅ si le réseau a l'IPv6 | ✅ |
 | Durée avant renouvellement | 7 jours | 1 an |
 | TestFlight | ❌ | ✅ |
 
-L'analyse automatique a besoin d'identifier la borne Wi-Fi, ce qu'Apple réserve aux comptes payants. Avec un compte gratuit, l'analyse se lance d'un bouton.
+Deux réseaux peuvent avoir la même adresse, par exemple `192.168.1.0/24`. Avant toute analyse automatique, l'app reconnaît donc le vôtre à sa borne Wi-Fi, ou à son préfixe IPv6 avec un compte gratuit. Sans l'un ni l'autre, l'analyse se lance d'un bouton.
 
 ## Installation
 

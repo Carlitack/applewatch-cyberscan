@@ -72,6 +72,16 @@ public struct LocalInterface: Sendable, Equatable, Codable {
             return LocalInterface(name: String(cString: e.ifa_name), ip: ip, network: network)
         }
     }
+    /// Adresses IPv6 (16 octets) de l'interface Wi-Fi.
+    public static func wifiIPv6() -> [[UInt8]] {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0 else { return [] }
+        defer { freeifaddrs(head) }
+        return sequence(first: head, next: { $0?.pointee.ifa_next }).compactMap { entry in
+            guard let e = entry?.pointee, let a = e.ifa_addr, a.pointee.sa_family == sa_family_t(AF_INET6), String(cString: e.ifa_name) == "en0" else { return nil }
+            return a.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { p in withUnsafeBytes(of: p.pointee.sin6_addr) { Array($0) } }
+        }
+    }
     private static func ipv4(_ p: UnsafeMutablePointer<sockaddr>) -> IPv4? {
         p.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { IPv4(value: UInt32(bigEndian: $0.pointee.sin_addr.s_addr)) }
     }

@@ -17,6 +17,8 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
     public var ip: IPv4?
     public var network: IPv4Network?
     public var gateway: String?
+    /// Préfixes IPv6 qui identifient le réseau Wi-Fi, triés.
+    public var ipv6Prefixes: [String] = []
     public var dnsServers: [String]
     public var supportsIPv6: Bool
     public var isExpensive: Bool
@@ -30,6 +32,7 @@ public struct ConnectionSnapshot: Codable, Sendable, Equatable {
         self.supportsIPv6 = supportsIPv6; self.isExpensive = isExpensive; self.isConstrained = isConstrained
     }
 
+    public var identity: NetworkIdentity { NetworkIdentity(point: accessPoint, prefixes: Set(ipv6Prefixes)) }
     public var accessPoint: AccessPoint? { ssid.flatMap { s in bssid.map { AccessPoint(ssid: s, bssid: $0) } } }
 
     /// Changements lisibles entre deux relevés.

@@ -10,7 +10,7 @@ import WiFiAnalyzer
 
 @Observable
 final class NetworkModel {
-    private let services: AppServices
+    fileprivate let services: AppServices
     private let engine: ScanEngine
     private(set) var lastDiff: ScanDiff?
     private(set) var lastReport: ScanReport?
@@ -36,23 +36,33 @@ final class NetworkModel {
             if case .network(let s) = $0.target { !$0.isExpired(at: Date()) && s.contains(n) && s.addressCount <= ScanEngine.maxAddresses } else { false }
         }.map(\.id)
     }
-    /// Périmètre du réseau `n`. Quand iOS donne le nom du Wi-Fi, il doit avoir été déclaré sous ce nom.
-    func scopeID(covering n: IPv4Network, ssid: String? = nil) -> UUID? {
+    /// Périmètre du réseau `n`. Dès que le réseau est identifiable, il doit avoir été déclaré comme tel.
+    func scopeID(covering n: IPv4Network, on identity: NetworkIdentity = .init()) -> UUID? {
         let ids = scopeIDs(covering: n)
-        return ssid.map { services.bindings.declared(ssid: $0, among: ids) } ?? ids.first
+        return identity.isEmpty ? ids.first : services.bindings.declared(identity, among: ids)
     }
+    /// Périmètres de même adresse que l'utilisateur peut reconnaître comme étant le réseau actuel.
+    func candidates(for n: IPv4Network) -> [AuthorizedScope] {
+        let ids = Set(scopeIDs(covering: n))
+        return ((try? services.repository.policy())?.scopes ?? []).filter { ids.contains($0.id) }
+    }
+    /// L'utilisateur confirme que le réseau actuel est un réseau déjà déclaré (préfixe changé, ancienne déclaration).
+    func recognize(_ scope: UUID, on identity: NetworkIdentity) { services.bindings.bind(identity, to: scope) }
+
     /// Inscrit le réseau dans la liste blanche, après que l'utilisateur a déclaré le posséder ou y être autorisé.
     @discardableResult
-    func authorizeOwned(_ n: IPv4Network, at point: AccessPoint? = nil) throws -> UUID {
-        if let id = scopeID(covering: n, ssid: point?.ssid) {
-            if let point { services.bindings.bind(point, to: id) }
+    func authorizeOwned(_ n: IPv4Network, on identity: NetworkIdentity = .init()) throws -> UUID {
+        if let id = scopeID(covering: n, on: identity) {
+            services.bindings.bind(identity, to: id)
             return id
         }
-        // Un périmètre par nom de réseau : deux box en 192.168.1.0/24 ne mélangent pas leurs appareils.
-        let s = try AuthorizedScope(label: point?.ssid ?? "Mon Wi-Fi", target: .network(n), justification: "Propriété ou autorisation déclarée par l'utilisateur dans l'app")
+        // Un périmètre par réseau : deux box en 192.168.1.0/24 ne mélangent pas leurs appareils.
+        let taken = candidates(for: n).count
+        let label = identity.point?.ssid ?? (taken == 0 ? "Mon Wi-Fi" : "Mon Wi-Fi \(taken + 1)")
+        let s = try AuthorizedScope(label: label, target: .network(n), justification: "Propriété ou autorisation déclarée par l'utilisateur dans l'app")
         services.repository.context.insert(ScopeRecord(s))
         try services.repository.save()
-        if let point { services.bindings.bind(point, to: s.id) }
+        services.bindings.bind(identity, to: s.id)
         services.onDataChange?()
         return s.id
     }
@@ -62,28 +72,29 @@ final class NetworkModel {
         LocalInterface.wifi().map { NetworkModel.scannable(ip: $0.ip, network: $0.network) }
     }
     /// Réseau autorisé auquel l'iPhone est connecté en ce moment, s'il y en a un.
-    func currentAuthorizedScopeID() -> UUID? { currentSubnet.flatMap { scopeID(covering: $0, ssid: link?.ssid) } }
-    /// Vrai si ce point d'accès précis n'a pas encore été déclaré.
+    func currentAuthorizedScopeID() -> UUID? { currentSubnet.flatMap { scopeID(covering: $0, on: identity) } }
+    var identity: NetworkIdentity { link?.identity ?? .init() }
+    /// Vrai si ce réseau précis n'a pas encore été déclaré.
     var needsDeclaration: Bool {
         guard let n = currentSubnet else { return false }
-        guard let p = link?.accessPoint else { return scopeID(covering: n) == nil }
-        return services.bindings.automatic(p, among: scopeIDs(covering: n)) == nil
+        if identity.isEmpty { return scopeID(covering: n) == nil }
+        return services.bindings.automatic(identity, among: scopeIDs(covering: n)) == nil
     }
 
     func connected(_ s: ConnectionSnapshot) {
-        if link?.accessPoint != s.accessPoint || link?.network != s.network { autoScanNote = nil }
+        if link?.identity != s.identity || link?.network != s.network { autoScanNote = nil }
         link = s
         autoScan(s)
     }
-    /// Analyse automatique du réseau connecté, uniquement sur un point d'accès que l'utilisateur a déclaré.
+    /// Analyse automatique du réseau connecté, uniquement sur un réseau que l'utilisateur a déclaré.
     private func autoScan(_ snapshot: ConnectionSnapshot) {
         guard (try? services.repository.settings())?.autoScanKnownNetworks == true, let net = snapshot.network, let ip = snapshot.ip else { return }
         let n = NetworkModel.scannable(ip: ip, network: net)
-        guard let id = services.bindings.automatic(snapshot.accessPoint, among: scopeIDs(covering: n)), !services.operations.isRunning(.network) else { return }
+        guard let id = services.bindings.automatic(snapshot.identity, among: scopeIDs(covering: n)), !services.operations.isRunning(.network) else { return }
         // Une seule analyse automatique par réseau toutes les 10 minutes.
         if let last = lastAutoScan[id], Date().timeIntervalSince(last) < 600 { return }
         lastAutoScan[id] = Date()
-        let label = snapshot.ssid ?? n.description
+        let label = (try? services.repository.policy())?.scopes.first { $0.id == id }?.label ?? n.description
         autoScanNote = "Analyse automatique de « \(label) »…"
         Task {
             let o = await scan(scopeID: id, profile: .common)
@@ -150,17 +161,43 @@ struct QuickScanButton: View {
                 if app.network.needsDeclaration { asking = n } else { scan(n) }
             } label: { Label("Analyser mon Wi-Fi", systemImage: "wifi").fontWeight(.semibold) }
                 .cyberRow()
-                .confirmationDialog("Le réseau \(asking?.description ?? "") est-il à vous, ou êtes-vous autorisé à l'analyser ?",
-                                    isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { n in
-                    Button("Oui, analyser") { scan(n) }
-                }
+                .declareNetwork($asking)
         }
     }
     private func scan(_ n: IPv4Network) {
-        guard let id = app.services.attempt({ try app.network.authorizeOwned(n, at: app.network.link?.accessPoint) }) else { return }
+        guard let id = app.services.attempt({ try app.network.authorizeOwned(n, on: app.network.identity) }) else { return }
+        app.network.start(id)
+    }
+}
+
+extension NetworkModel {
+    func start(_ id: UUID) {
         Task {
-            let o = await app.network.scan(scopeID: id, profile: .common)
-            if o.status == .failed { app.services.message = o.result }
+            let o = await scan(scopeID: id, profile: .common)
+            if o.status == .failed { services.message = o.result }
+        }
+    }
+}
+
+extension View {
+    /// Déclaration du réseau actuel, puis analyse. Rien n'est autorisé sans ce choix explicite.
+    func declareNetwork(_ asking: Binding<IPv4Network?>) -> some View { modifier(DeclareNetwork(asking: asking)) }
+}
+
+struct DeclareNetwork: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Binding var asking: IPv4Network?
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Le réseau \(app.wifi.current?.ssid ?? asking?.description ?? "") est-il à vous, ou êtes-vous autorisé à l'analyser ?",
+                                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { n in
+            let known = app.network.candidates(for: n)
+            ForEach(known) { s in
+                Button("Oui, c'est « \(s.label) »") { app.network.recognize(s.id, on: app.network.identity); app.network.start(s.id) }
+            }
+            Button(known.isEmpty ? "Oui, analyser" : "Oui, c'est un autre réseau") {
+                guard let id = app.services.attempt({ try app.network.authorizeOwned(n, on: app.network.identity) }) else { return }
+                app.network.start(id)
+            }
         }
     }
 }
@@ -195,8 +232,9 @@ struct NetworkView: View {
             if currentIsSelected, let c = app.wifi.current {
                 Section("Réseau connecté") {
                     diag("Nom (SSID)", c.ssid)
-                    if c.ssid == nil {
-                        Text("Sans le nom du Wi-Fi, l'app ne peut pas distinguer deux réseaux de même adresse : l'analyse automatique reste inactive.").font(.caption).foregroundStyle(CW.orange).cyberRow()
+                    diag("Reconnu par", c.accessPoint != nil ? "Borne Wi-Fi" : c.ipv6Prefixes.isEmpty ? nil : "Préfixe IPv6")
+                    if c.identity.isEmpty {
+                        Text("Sans nom de Wi-Fi ni IPv6, l'app ne peut pas distinguer deux réseaux de même adresse : lancez l'analyse à la main.").font(.caption).foregroundStyle(CW.orange).cyberRow()
                         if app.wifi.locationStatus == .notDetermined { Button("Autoriser l'accès au nom du réseau", systemImage: "location") { app.wifi.requestSSIDAccess() }.cyberRow() }
                     }
                     if let enc = app.wifi.isEncrypted { Label(enc ? "Chiffré" : "Non chiffré", systemImage: enc ? "lock.fill" : "lock.open.fill").foregroundStyle(enc ? CW.green : CW.red).cyberRow() }
@@ -280,16 +318,10 @@ struct CurrentNetworkBanner: View {
             let name = app.wifi.current?.ssid ?? n.description
             VStack(alignment: .leading, spacing: 6) {
                 Label("Nouveau réseau : \(name)", systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold))
-                Text("Ce point d'accès n'a pas été déclaré. Rien n'est analysé tant que vous ne le déclarez pas vôtre.").font(.caption).foregroundStyle(CW.secondary)
+                Text("Ce réseau n'a pas été déclaré. Rien n'est analysé tant que vous ne le déclarez pas vôtre.").font(.caption).foregroundStyle(CW.secondary)
                 Button("C'est mon réseau, l'analyser", systemImage: "checkmark.shield") { asking = n }.buttonStyle(.borderedProminent).foregroundStyle(.black)
             }.cyberRow()
-            .confirmationDialog("Déclarez-vous posséder « \(name) » (\(n.description)) ou y être autorisé ?",
-                isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { net in
-                Button("Oui, l'analyser") {
-                    guard let id = app.services.attempt({ try app.network.authorizeOwned(net, at: app.network.link?.accessPoint) }) else { return }
-                    Task { let o = await app.network.scan(scopeID: id, profile: .common); if o.status == .failed { app.services.message = o.result } }
-                }
-            }
+            .declareNetwork($asking)
         }
     }
 }
