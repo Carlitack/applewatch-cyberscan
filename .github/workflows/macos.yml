@@ -4,14 +4,21 @@ on:
   push:
     paths: [.github/macos-request]
   workflow_dispatch:
+    inputs:
+      quoi:
+        description: Tâche à lancer
+        type: choice
+        options: [tout, ipa, moteurs, apps, montre, mise-a-jour]
+        default: tout
 permissions:
   contents: read
 concurrency:
-  group: macos-${{ github.ref }}
+  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}
   cancel-in-progress: true
 
 jobs:
   moteurs:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'moteurs' }}
     name: Moteurs
     runs-on: macos-26
     timeout-minutes: 20
@@ -32,6 +39,7 @@ jobs:
           Scripts/audit-integration.sh --skip-build 2>&1 | grep -E 'error:|ignoré|Test Case|Executed'
 
   apps:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' }}
     name: Apps (${{ matrix.suite }})
     runs-on: macos-26
     timeout-minutes: 25
@@ -73,6 +81,7 @@ jobs:
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
 
   montre:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'montre' }}
     name: Écrans de la montre
     runs-on: macos-26
     timeout-minutes: 30
@@ -84,6 +93,7 @@ jobs:
         with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips", if-no-files-found: ignore, retention-days: 7 }
 
   mise-a-jour:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'mise-a-jour' }}
     name: Mise à jour depuis d'anciennes versions
     runs-on: macos-26
     timeout-minutes: 40
@@ -97,6 +107,7 @@ jobs:
         with: { name: mise-a-jour, path: build/upgrade, retention-days: 7 }
 
   ipa:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'ipa' }}
     name: IPA pour AltStore-Watch
     runs-on: macos-26
     timeout-minutes: 25
