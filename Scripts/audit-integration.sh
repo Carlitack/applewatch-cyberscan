@@ -30,7 +30,8 @@ fi
 if has smbd; then
   mkdir "$D/smb"
   printf '[global]\nserver min protocol = NT1\ninterfaces = 127.0.0.1\nbind interfaces only = yes\nsmb ports = 445\nprivate dir = %s/smb\nlock directory = %s/smb\nstate directory = %s/smb\ncache directory = %s/smb\npid directory = %s/smb\nncalrpc dir = %s/smb/n\nlog file = %s/smb/log\n' "$D" "$D" "$D" "$D" "$D" "$D" "$D" >"$D/smb.conf"
-  start smbd -F --no-process-group -s "$D/smb.conf"; spec+=" 445=smb1,smb-signing"
+  # À l’arrêt, smbd signale tout son groupe : sans session à lui, il arrêtait aussi la machine de test.
+  start setsid smbd -F --no-process-group -s "$D/smb.conf"; spec+=" 445=smb1,smb-signing"
 fi
 if has memcached; then start memcached -u nobody -l 127.0.0.1 -p 11211 -U 0; spec+=" 11211=memcached-open"; fi
 if has Xvnc; then start Xvnc :77 -rfbport 21900 -localhost -SecurityTypes None; spec+=" 21900=vnc-open"; fi
