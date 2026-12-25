@@ -27,7 +27,10 @@ if has vsftpd; then
   printf 'listen=YES\nlisten_address=127.0.0.1\nlisten_port=21021\nbackground=NO\nanonymous_enable=YES\nanon_root=%s/ftp\nsecure_chroot_dir=%s/empty\n' "$D" "$D" >"$D/v.conf"
   start vsftpd "$D/v.conf"; spec+=" 21021=ftp-clear,ftp-anon"
 fi
-if has smbd; then
+# Le smbd de macOS n'est pas Samba, malgré son nom.
+if has smbd && ! { command -v setsid >/dev/null && smbd -V 2>/dev/null | grep -q '^Version'; }; then
+  echo "ignoré : smbd n'est pas Samba"
+elif command -v smbd >/dev/null; then
   mkdir "$D/smb"
   printf '[global]\nserver min protocol = NT1\ninterfaces = 127.0.0.1\nbind interfaces only = yes\nsmb ports = 445\nprivate dir = %s/smb\nlock directory = %s/smb\nstate directory = %s/smb\ncache directory = %s/smb\npid directory = %s/smb\nncalrpc dir = %s/smb/n\nlog file = %s/smb/log\n' "$D" "$D" "$D" "$D" "$D" "$D" "$D" >"$D/smb.conf"
   # À l’arrêt, smbd signale tout son groupe : sans session à lui, il arrêtait aussi la machine de test.
@@ -35,5 +38,10 @@ if has smbd; then
 fi
 if has memcached; then start memcached -u nobody -l 127.0.0.1 -p 11211 -U 0; spec+=" 11211=memcached-open"; fi
 if has Xvnc; then start Xvnc :77 -rfbport 21900 -localhost -SecurityTypes None; spec+=" 21900=vnc-open"; fi
-sleep 3
+# Attend que chaque service réponde : une machine lente dépasse largement trois secondes.
+for item in $spec; do
+  port=${item%%=*}; ready=
+  for _ in $(seq 60); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && { ready=1; break; }; sleep 0.5; done
+  [ -n "$ready" ] || { echo "error: le service du port $port n'a pas démarré"; tail -n 5 "$D"/*.log; exit 1; }
+done
 CW_AUDIT_PORTS="${spec# }" swift test --filter AuditIntegrationTests "$@" || { tail -n 5 "$D"/*.log; exit 1; }
