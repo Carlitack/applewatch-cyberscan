@@ -28,7 +28,7 @@ private struct OperationRow: View {
     let operation: SecurityOperation
 
     var body: some View {
-        NavigationLink(value: Place.operation(operation.id)) {
+        Open(.operation(operation.id)) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .top) { Text(operation.purpose).fontWeight(.medium).lineLimit(2); Spacer(); Badge(text: French.word(.operationState, operation.state), color: operation.state.color) }
                 Text("\(operation.tasks.first.map { French.word(.capability, $0.capability) } ?? "")\(operation.tasks.count > 1 ? " et \(operation.tasks.count - 1) de plus" : "") · \(operation.createdAt.ago)")
@@ -66,7 +66,7 @@ struct OperationView: View {
                 Fact("Limite de débit", "\(o.limits.maxRequestsPerMinute) requêtes par minute")
             }
             Section("Autorisation") {
-                NavigationLink(value: Place.scope(o.scopeId)) { LabeledContent("Périmètre") { Text("version \(o.scopeVersion)") } }
+                Open(.scope(o.scopeId)) { LabeledContent("Périmètre") { Text("version \(o.scopeVersion)") } }
                 Fact("Demandée par", o.requestedBy.kind == .human ? model.name(of: o.requestedBy.id) : French.word(.principal, o.requestedBy.kind))
                 Fact("Demandée", o.createdAt)
                 Fact("Expire", o.expiresAt)

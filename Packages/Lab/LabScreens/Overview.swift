@@ -23,7 +23,7 @@ struct OverviewView: View {
             if !s.urgent.isEmpty {
                 Section("À traiter d’abord") {
                     ForEach(s.urgent, id: \.assetId) { a in
-                        NavigationLink(value: Place.asset(a.assetId)) {
+                        Open(.asset(a.assetId)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack { Text(a.name).fontWeight(.medium); Spacer(); Badge(text: a.level.word, color: a.level.color) }
                                 if let worst = a.worst { Text(French.text(worst)).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }

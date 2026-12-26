@@ -12,7 +12,7 @@ struct ScopesView: View {
     var body: some View {
         Loaded(loader: scopes, endpoint: model.api?.scopes) { page in
             ForEach(page.items, id: \.id) { s in
-                NavigationLink(value: Place.scope(s.id)) {
+                Open(.scope(s.id)) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(s.name).fontWeight(.medium); Spacer(); Badge(text: s.status.text, color: s.status.color) }
                         Text("\(plural(s.targets.count, "cible")) · \(French.word(.scopeMode, s.mode))").font(.footnote).foregroundStyle(.secondary)

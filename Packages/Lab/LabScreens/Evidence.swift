@@ -16,7 +16,7 @@ struct EvidenceListView: View {
         Loaded(loader: evidence, endpoint: model.api?.evidence()) { page in
             WaitingFiles()
             ForEach(page.items, id: \.id) { e in
-                NavigationLink(value: Place.evidence(e.id)) {
+                Open(.evidence(e.id)) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(e.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                         Text("\(French.word(.format, e.format)) · \(Int64(e.size).formatted(.byteCount(style: .file))) · \(e.addedAt.ago)").font(.footnote).foregroundStyle(.secondary)
@@ -119,8 +119,8 @@ struct EvidenceView: View {
                 if !e.note.isEmpty { Text(e.note) }
                 Fact("Recueilli", e.collectedAt)
                 Fact("Ajouté", "\(e.addedAt.formatted(date: .abbreviated, time: .shortened)), par \(model.name(of: e.addedBy))")
-                if let a = e.assetId { NavigationLink("Machine", value: Place.asset(a)) }
-                if let o = e.operationId { NavigationLink("Opération", value: Place.operation(o)) }
+                if let a = e.assetId { Open("Machine", .asset(a)) }
+                if let o = e.operationId { Open("Opération", .operation(o)) }
             }
             if let d = e.destruction {
                 Section("Contenu détruit") { Text(d.reason); Fact("Quand", d.at) }
@@ -196,7 +196,7 @@ private struct AnalysisSections: View {
                 if !s.hidden.isEmpty { Text("Présents dans le fichier, non affichés : \(s.hidden.joined(separator: ", "))").font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(French.word(.signalKind, s.kind)) } footer: { Text("Lecture seule : l’app n’émet et ne copie rien.") }
         }
-        if !analysis.assets.isEmpty { Section("Machines reconnues") { ForEach(analysis.assets, id: \.self) { a in NavigationLink(a.address, value: Place.asset(a.assetId)) } } }
+        if !analysis.assets.isEmpty { Section("Machines reconnues") { ForEach(analysis.assets, id: \.self) { a in Open(a.address, .asset(a.assetId)) } } }
         if !analysis.watched.isEmpty { Section("Indicateurs surveillés") { ForEach(analysis.watched, id: \.self) { w in Fact(w.value, w.source) }.foregroundStyle(.red) } }
         if !analysis.limitations.isEmpty { Section("Limites") { ForEach(analysis.limitations, id: \.self) { Text(French.text($0)).font(.footnote) } } }
     }

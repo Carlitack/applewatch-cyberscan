@@ -9,6 +9,7 @@ final class LabTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        executionTimeAllowance = 300 // Douze pages, sur un Mac partagé.
         let file = try XCTUnwrap(Bundle(for: LabTests.self).url(forResource: "demo-lab", withExtension: "json"))
         server = try DemoServer(file: file)
         port = try await server.start()
@@ -23,15 +24,25 @@ final class LabTests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
-    private func see(_ e: XCUIElement, _ what: String, _ timeout: TimeInterval = 15) { XCTAssertTrue(e.waitForExistence(timeout: timeout), what) }
+    private func see(_ e: XCUIElement, _ what: String, _ timeout: TimeInterval = 15) {
+        if e.waitForExistence(timeout: timeout) { return }
+        shot("99-manque-\(what)")
+        XCTFail(what)
+    }
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
     /// Descend jusqu'à la ligne : SwiftUI ne crée pas ce qui est hors de l'écran.
     private func tap(_ label: String) {
         // Un titre de section peut porter le même nom : la ligne qui s'ouvre est un bouton.
         let link = app.buttons[label].firstMatch, row = link.waitForExistence(timeout: 2) ? link : app.staticTexts[label].firstMatch
-        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        reach(row)
         see(row, label, 5)
         row.tap()
+    }
+    private func reach(_ e: XCUIElement) {
+        for _ in 0..<6 {
+            if e.exists, e.isHittable { return }
+            app.swipeUp()
+        }
     }
     private func text(containing part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
 
@@ -81,7 +92,7 @@ final class LabTests: XCTestCase {
         XCTAssertEqual(Set(server.unknown), [], "demandes sans réponse enregistrée")
     }
 
-    /// Les pages de détail s'ouvrent par une valeur, dans la même navigation que le reste de l'app.
+    /// Une ligne d'une liste ouvre sa page, et l'arrêt d'urgence va jusqu'au serveur.
     func testDetailsOpenFromTheLists() {
         pair()
         tap("Machines")
@@ -106,7 +117,7 @@ final class LabTests: XCTestCase {
         back(); back()
         // Le vrai chemin de l'arrêt d'urgence : un motif, puis le bilan du serveur.
         let stop = app.buttons["Arrêt d’urgence"].firstMatch
-        for _ in 0..<6 where !(stop.exists && stop.isHittable) { app.swipeUp() }
+        reach(stop)
         stop.tap()
         see(app.buttons["Tout arrêter"], "motif")
         let reason = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch

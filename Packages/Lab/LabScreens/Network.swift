@@ -19,7 +19,7 @@ struct NetworkView: View {
                 }
                 Section("Liens") {
                     ForEach(map.edges, id: \.self) { e in
-                        NavigationLink(value: Place.asset(e.from.id)) {
+                        Open(.asset(e.from.id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(e.from.name) → \(e.to.name)")
                                 if e.isGateway { Text("passerelle").font(.footnote).foregroundStyle(.secondary) }
@@ -29,7 +29,7 @@ struct NetworkView: View {
                 }
             }
             if !map.alone.isEmpty {
-                Section("Sans lien connu") { ForEach(map.alone, id: \.assetId) { a in NavigationLink(a.name, value: Place.asset(a.assetId)) } }
+                Section("Sans lien connu") { ForEach(map.alone, id: \.assetId) { a in Open(a.name, .asset(a.assetId)) } }
             }
         }
         .navigationTitle("Réseau du labo")
@@ -53,7 +53,7 @@ private struct Drawing: View {
             }
             .accessibilityHidden(true) // The list below says the same.
             ForEach(map.nodes) { n in
-                NavigationLink(value: Place.asset(n.id)) {
+                Open(.asset(n.id)) {
                     VStack(spacing: 2) {
                         Circle().fill(n.level.color).stroke(.background, lineWidth: 2).frame(width: 18, height: 18)
                         Text(n.name).font(.caption2).lineLimit(1).frame(maxWidth: 90)

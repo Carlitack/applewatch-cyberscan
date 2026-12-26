@@ -14,7 +14,7 @@ struct ReportsView: View {
     var body: some View {
         Loaded(loader: reports, endpoint: model.api?.reports) { page in
             ForEach(page.items, id: \.id) { r in
-                NavigationLink(value: Place.report(r)) {
+                Open(.report(r)) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(r.title).fontWeight(.medium)
                         Text("\(r.createdAt.ago) · par \(model.name(of: r.createdBy))").font(.footnote).foregroundStyle(.secondary)

@@ -20,12 +20,12 @@ struct IntelligenceView: View {
 
     var body: some View {
         Loaded(loader: indicators, endpoint: model.api?.indicators) { page in
-            if let cve { Section { NavigationLink("Ouvrir \(cve)", value: Place.vulnerability(cve)) } }
+            if let cve { Section { Open("Ouvrir \(cve)", .vulnerability(cve)) } }
             else if !search.isEmpty {
                 Section("Techniques ATT&CK") {
                     if let problem = found.problem { ProblemRow(problem) }
                     ForEach(found.value?.items ?? [], id: \.id) { t in
-                        NavigationLink(value: Place.technique(t.id)) { VStack(alignment: .leading) { Text(t.name); Text(t.id).font(.footnote.monospaced()).foregroundStyle(.secondary) } }
+                        Open(.technique(t.id)) { VStack(alignment: .leading) { Text(t.name); Text(t.id).font(.footnote.monospaced()).foregroundStyle(.secondary) } }
                     }
                     if found.value?.items.isEmpty == true { Text("Aucune.").foregroundStyle(.secondary) }
                 }

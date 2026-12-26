@@ -12,7 +12,7 @@ struct AgentsView: View {
     var body: some View {
         Loaded(loader: agents, endpoint: model.api?.agents) { page in
             ForEach(page.items, id: \.id) { a in
-                NavigationLink(value: Place.agent(a.id)) {
+                Open(.agent(a.id)) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(a.name).fontWeight(.medium); Spacer(); Badge(text: French.word(.agentState, a.state), color: a.state.color) }
                         Text("\(a.os) \(a.arch) · version \(a.version) · vu \(a.lastSeenAt.ago)").font(.footnote).foregroundStyle(.secondary)
@@ -47,7 +47,7 @@ struct AgentView: View {
         Loaded(loader: agent, endpoint: model.api?.agent(id)) { a in
             Section {
                 HStack { Badge(text: French.word(.agentState, a.state), color: a.state.color); Spacer(); Text("vu \(a.lastSeenAt.ago)").foregroundStyle(.secondary) }
-                NavigationLink("Sa machine", value: Place.asset(a.assetId))
+                Open("Sa machine", .asset(a.assetId))
                 Fact("Système", "\(a.os) \(a.arch)")
                 Fact("Version", a.version)
                 Fact("Enrôlé", a.enrolledAt)

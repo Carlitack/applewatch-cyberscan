@@ -14,7 +14,7 @@ struct AssetsView: View {
         Loaded(loader: ranking, endpoint: model.api?.risks) { r in
             let shown = r.items.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
             ForEach(shown, id: \.assetId) { a in
-                NavigationLink(value: Place.asset(a.assetId)) {
+                Open(.asset(a.assetId)) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(a.name).fontWeight(.medium); Spacer(); Badge(text: a.level.word, color: a.level.color) }
                         Text("\(French.word(.assetKind, a.kind)) · \(plural(a.openFindings, "constat")) · importance \(French.word(.criticality, a.criticality).lowercased())")
@@ -78,13 +78,13 @@ struct AssetView: View {
                 Fact("Connue par", French.word(.assetSource, a.source))
                 ForEach(a.identifiers, id: \.self) { i in Fact(i.kind.rawValue.uppercased(), i.value) }
                 Fact("Vue", a.lastSeenAt.ago)
-                if let agent = a.agentId { NavigationLink("Son agent", value: Place.agent(agent)) }
+                if let agent = a.agentId { Open("Son agent", .agent(agent)) }
             }
             if let r = risk.value {
                 Section {
                     HStack { Badge(text: r.level.word, color: r.level.color); Spacer(); Text(r.score.map { "\($0) / 100" } ?? "—").font(.title3.monospacedDigit()) }
                     ForEach(r.factors.prefix(8), id: \.findingId) { f in
-                        NavigationLink(value: Place.finding(f.findingId)) { LabeledContent(French.text(f.title)) { Text("+\(f.points)") }.font(.callout) }
+                        Open(.finding(f.findingId)) { LabeledContent(French.text(f.title)) { Text("+\(f.points)") }.font(.callout) }
                     }
                     ForEach(r.coverage, id: \.name) { c in
                         LabeledContent(French.word(.area, c.name)) {
@@ -114,7 +114,7 @@ struct AssetView: View {
             if let v = vulnerabilities.value, !v.items.isEmpty {
                 Section("Logiciels vulnérables") {
                     ForEach(v.items.prefix(30), id: \.self) { i in
-                        NavigationLink(value: Place.vulnerability(i.id)) {
+                        Open(.vulnerability(i.id)) {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack { Text(i.id).font(.callout.monospaced()); Spacer(); Badge(text: i.severity.word, color: i.severity.color) }
                                 Text("\(i.package) \(i.installed)" + (i.fixed.isEmpty ? "" : " → \(i.fixed)")).font(.footnote).foregroundStyle(.secondary)
@@ -129,7 +129,7 @@ struct AssetView: View {
                 Section("Ce qui a été observé") {
                     if o.items.isEmpty { Text("Rien encore. Lancez une opération sur cette machine.").foregroundStyle(.secondary) }
                     ForEach(o.items, id: \.id) { x in
-                        NavigationLink(value: Place.observation(x.id)) {
+                        Open(.observation(x.id)) {
                             LabeledContent(French.word(.fact, x.type) ?? x.type) { Text(x.observedAt.ago) }.font(.callout)
                         }
                     }
@@ -178,7 +178,7 @@ struct ObservationView: View {
                 Fact("Source", "\(French.word(.observationSource, o.source)) · \(o.producer) \(o.version)")
                 Fact("Confiance", French.word(.trust, o.trust))
                 Fact("Observé", o.observedAt)
-                if let operation = o.operationId { NavigationLink("L’opération", value: Place.operation(operation)) }
+                if let operation = o.operationId { Open("L’opération", .operation(operation)) }
             }
             let lines = JSONValue.object(o.data).lines()
             Section("Contenu") {

@@ -38,7 +38,7 @@ private struct FindingRow: View {
     let finding: Finding
 
     var body: some View {
-        NavigationLink(value: Place.finding(finding.id)) {
+        Open(.finding(finding.id)) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .top) { Text(French.text(finding.title)).fontWeight(.medium); Spacer(); Badge(text: finding.severity.word, color: finding.severity.color) }
                 Text("\(model.name(of: finding.assetId)) · \(French.word(.findingState, finding.state)) · \(finding.firstSeenAt.ago)").font(.footnote).foregroundStyle(.secondary)
@@ -61,7 +61,7 @@ struct FindingView: View {
             }
             if !f.remediation.isEmpty { Section("Que faire") { Text(French.text(f.remediation)).textSelection(.enabled) } }
             Section("Ce que l’on sait") {
-                NavigationLink(value: Place.asset(f.assetId)) { LabeledContent("Machine") { Text(model.name(of: f.assetId)) } }
+                Open(.asset(f.assetId)) { LabeledContent("Machine") { Text(model.name(of: f.assetId)) } }
                 Fact("Confiance", French.word(.confidence, f.confidence))
                 Fact("Exploitation", French.word(.exploitability, f.exploitability))
                 Fact("Première fois", f.firstSeenAt)
@@ -70,11 +70,11 @@ struct FindingView: View {
                 Fact("Règle", f.rule)
             }
             if !f.techniques.isEmpty {
-                Section("Techniques ATT&CK") { ForEach(f.techniques, id: \.self) { t in NavigationLink(t, value: Place.technique(t)) } }
+                Section("Techniques ATT&CK") { ForEach(f.techniques, id: \.self) { t in Open(t, .technique(t)) } }
             }
             Section("Ce qui le prouve") {
-                ForEach(f.observationIds, id: \.self) { o in NavigationLink("Observation …\(o.suffix(8))", value: Place.observation(o)) }
-                ForEach(f.evidenceIds, id: \.self) { e in NavigationLink("Preuve …\(e.suffix(8))", value: Place.evidence(e)) }
+                ForEach(f.observationIds, id: \.self) { o in Open("Observation …\(o.suffix(8))", .observation(o)) }
+                ForEach(f.evidenceIds, id: \.self) { e in Open("Preuve …\(e.suffix(8))", .evidence(e)) }
             }
             if let d = f.decision { Section("Décision") { Text(d.reason); Text("\(model.name(of: d.by)) · \(d.at.ago)").font(.footnote).foregroundStyle(.secondary) } }
             if model.may(.analyse) {

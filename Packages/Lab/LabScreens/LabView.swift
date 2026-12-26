@@ -113,7 +113,6 @@ public struct LabView: View {
                 }
             }
             .scrollContentBackground(.hidden).background(CW.background)
-            .screens()
             .task { if model.phase == .ready { await model.start() } }
         } else {
             // The store is not erased behind the back of the person.
@@ -172,22 +171,40 @@ enum Place: Hashable {
     case observation(String), vulnerability(String), technique(String)
 }
 
-extension View {
-    func screens() -> some View {
-        navigationDestination(for: Place.self) { place in
-            switch place {
-            case .asset(let id): AssetView(id: id)
-            case .finding(let id): FindingView(id: id)
-            case .operation(let id): OperationView(id: id)
-            case .scope(let id): ScopeView(id: id)
-            case .agent(let id): AgentView(id: id)
-            case .evidence(let id): EvidenceView(id: id)
-            case .analysis(let id): AnalysisView(id: id)
-            case .report(let report): ReportView(report: report)
-            case .observation(let id): ObservationView(id: id)
-            case .vulnerability(let id): VulnerabilityView(id: id)
-            case .technique(let id): TechniqueView(id: id)
-            }
+/// A row that opens a page. The app opens its own pages this way too: links by
+/// value did not always work once a page was opened by the other kind of link.
+struct Open<Content: View>: View {
+    private let place: Place
+    private let content: Content
+
+    init(_ place: Place, @ViewBuilder label: () -> Content) {
+        self.place = place
+        content = label()
+    }
+
+    var body: some View { NavigationLink { PlaceView(place: place) } label: { content } }
+}
+
+extension Open where Content == Text {
+    init(_ title: String, _ place: Place) { self.init(place) { Text(title) } }
+}
+
+private struct PlaceView: View {
+    let place: Place
+
+    var body: some View {
+        switch place {
+        case .asset(let id): AssetView(id: id)
+        case .finding(let id): FindingView(id: id)
+        case .operation(let id): OperationView(id: id)
+        case .scope(let id): ScopeView(id: id)
+        case .agent(let id): AgentView(id: id)
+        case .evidence(let id): EvidenceView(id: id)
+        case .analysis(let id): AnalysisView(id: id)
+        case .report(let report): ReportView(report: report)
+        case .observation(let id): ObservationView(id: id)
+        case .vulnerability(let id): VulnerabilityView(id: id)
+        case .technique(let id): TechniqueView(id: id)
         }
     }
 }

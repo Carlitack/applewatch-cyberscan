@@ -32,7 +32,7 @@ private struct AnalysisRow: View {
     let analysis: AiAnalysis
 
     var body: some View {
-        NavigationLink(value: Place.analysis(analysis.id)) {
+        Open(.analysis(analysis.id)) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(French.word(.aiTask, analysis.task)).fontWeight(.medium)
                 Text("\(French.word(.aiState, analysis.state)) · \(French.word(.aiLocation, analysis.location)) · \(analysis.requestedAt.ago)").font(.footnote).foregroundStyle(.secondary)
@@ -193,7 +193,7 @@ private struct Sources: View {
 
     var body: some View {
         ForEach(analysis.sources.filter { names.contains($0.item) }, id: \.item) { s in
-            if let place = Self.place(s) { NavigationLink(value: place) { Text("Source \(s.item)").font(.footnote) } } else { Text("Source \(s.item)").font(.footnote).foregroundStyle(.secondary) }
+            if let place = Self.place(s) { Open(place) { Text("Source \(s.item)").font(.footnote) } } else { Text("Source \(s.item)").font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
