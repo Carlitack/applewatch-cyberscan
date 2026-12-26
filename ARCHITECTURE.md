@@ -18,6 +18,12 @@ Packages/
   SensorKit                   Calculs des outils capteurs de la montre
   Atlas                       Points, trajets GPX, guidage et lieux à découvrir de la carte
   WatchBridge                 Protocole typé et enveloppe WatchConnectivity
+  Lab/                        Section Labo, facultative : client d'un serveur CYBER WATCH X
+    LabCore                   Types du contrat de l'API, textes, messages montre-iPhone
+    LabClient                 Serveur reconnu à l'empreinte de son autorité, réponses gardées, fichiers en attente
+    LabEngine                 Session, espace de travail, décisions, trousseau
+    LabLink                   État du labo au poignet, relevé Bluetooth en preuve
+    LabScreens                Écrans iPhone
   Database                    Schéma SwiftData et Repository
   CResolver                   Accès C à la liste des serveurs DNS du système
 Apps/
@@ -25,7 +31,7 @@ Apps/
   CyberWatch-iOS  CyberWatch-watchOS  CyberWatch-Widgets  Shared
   CyberWatch-AppTests  CyberWatch-UITests
   Config/                     Info.plist et entitlements
-Tests/UnitTests  IntegrationTests  SecurityTests
+Tests/UnitTests  IntegrationTests  SecurityTests  LabTests
 ```
 
 ## Règles
@@ -44,6 +50,14 @@ Tests/UnitTests  IntegrationTests  SecurityTests
 4. Montre injoignable : le résultat final part par `transferUserInfo` ; l'état général par `updateApplicationContext`.
 5. Sans confirmation, la montre renvoie la commande avec le même UUID à la reconnexion, puis la déclare en échec après 120 s. Une commande confirmée mais muette pendant 5 minutes devient « résultat inconnu ». Ces deux échecs sont des suppositions : un résultat arrivé plus tard les remplace.
 6. Si l'app iPhone a redémarré, elle répond d'après le journal ; sans trace, elle annonce « résultat inconnu » et ne relance rien.
+
+## Labo
+
+- La section est à part : elle a son propre magasin de données, son service de trousseau et son registre d'ordres. Rien d'autre dans l'app ne dépend d'elle, sauf la composition (`AppModel.lab`) et les boutons « Garder dans le labo ».
+- `Models.swift`, `French.swift` et `cases.json` sont écrits par le dépôt du serveur (`make app`), depuis son contrat OpenAPI. Une valeur inconnue devient `unknown` : l'iPhone est mis à jour après le serveur.
+- Les messages du labo passent par la liaison existante (`MessagePayload.lab`) et sont traités avant `CommandLedger`, car `WristLedger` a ses propres règles : un ordre a un numéro, n'est exécuté qu'une fois et expire après une minute.
+- La montre ne parle jamais au serveur et ne peut que ralentir : refuser, annuler, mettre en pause, arrêter.
+- `demo-lab.json` contient les réponses d'un vrai serveur sur un labo inventé. `LabTests` vérifie qu'elles sont toutes comprises, et les tests d'interface ouvrent chaque écran avec elles.
 
 ## États d'un résultat
 

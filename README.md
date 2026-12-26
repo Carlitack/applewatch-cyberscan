@@ -14,7 +14,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 ![watchOS 11+](https://img.shields.io/badge/watchOS-11%2B-000000?logo=apple)
 [![Licence : consultation](https://img.shields.io/badge/licence-consultation%20seule-orange)](LICENSE)
 
-[Fonctions](#fonctions) · [Compatibilité](#compatibilité) · [Installation](#installation) · [Premiers pas](#premiers-pas) · [Architecture](#architecture) · [Limites](#limites) · [FAQ](#faq)
+[Fonctions](#fonctions) · [Compatibilité](#compatibilité) · [Installation](#installation) · [Premiers pas](#premiers-pas) · [Labo](#labo) · [Architecture](#architecture) · [Limites](#limites) · [FAQ](#faq)
 
 
 <img src="docs/images/iphone-centre.png" width="200" alt="iPhone : centre, score de sécurité et actions"> <img src="docs/images/iphone-reseau.png" width="200" alt="iPhone : radar du réseau et appareils"> <img src="docs/images/iphone-osint.png" width="200" alt="iPhone : enregistrements publics d'example.com"> <img src="docs/images/iphone-outils.png" width="200" alt="iPhone : liste des outils">
@@ -32,7 +32,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 
 - **Le réseau d'un coup d'œil** : quels appareils répondent, ce qu'ils exposent, et ce qu'il faut corriger en premier.
 - **Une vraie app de montre** : radar Bluetooth, surveillance de sites, recherche de CVE et capteurs fonctionnent au poignet.
-- **Aucun serveur, aucun compte** : résultats, clés et preuves restent sur vos appareils.
+- **Aucun serveur, aucun compte** : résultats, clés et preuves restent sur vos appareils. Seule la section Labo, facultative, parle à un serveur : le vôtre.
 - **Pas de poudre aux yeux** : l'app distingue toujours ce qui est *observé*, *déclaré* par l'appareil ou seulement *supposé*.
 
 ## Fonctions
@@ -52,6 +52,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 | **Pentest** | Projets, périmètre, checklist OWASP WSTG, constats CVSS 3.1, preuves chiffrées, rapport PDF ou Markdown |
 | **Apps (.ipa)** | Analyse statique : protections du binaire, permissions, transport, bibliothèques ; constats OWASP MASVS |
 | **Flipper Zero** | Lecture de *votre* Flipper en Bluetooth, et analyse hors ligne des captures `.pcap`, `.sub`, `.nfc`, `.rfid` |
+| **Labo** | Facultatif : votre serveur CYBER WATCH X et ses agents Linux. Machines, constats, opérations à approuver, coffre de preuves, rapports, arrêt d'urgence |
 
 Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est exclu, jamais supposé bon.
 
@@ -67,12 +68,15 @@ Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est 
 
 La montre lance aussi les analyses de l'iPhone, affiche ses alertes et peut **tout arrêter** d'un geste.
 
+Reliée à un labo, elle en montre l'état et sait refuser, annuler, mettre une règle en pause ou déclencher l'**arrêt d'urgence**, aussi depuis le bouton Action. Elle n'approuve et ne lance rien.
+
 ## Compatibilité
 
 | | Minimum | Conçu pour |
 |---|---|---|
 | **iPhone** | iOS 18 | iPhone 17 Pro Max |
 | **Apple Watch** | watchOS 11 | Apple Watch Ultra 2 |
+| **Labo** | un serveur CYBER WATCH X | facultatif, [voir plus bas](#labo) |
 | **Synthèses par Apple Intelligence** | iOS 26 et iPhone compatible | facultatif, exécuté sur l'appareil |
 | **Compiler l'app** | macOS avec Xcode 26 | |
 | **Tester les moteurs** | macOS ou Linux, Swift 6 | |
@@ -122,6 +126,16 @@ GitHub construit une IPA non signée, qu'[AltStore-Watch](https://github.com/Gam
 3. **Outils › Vulnérabilités** › ajoutez vos logiciels pour être averti des failles connues.
 4. **Outils › Serveurs** › ajoutez un serveur, copiez la clé publique dans `~/.ssh/authorized_keys`, puis comparez l'empreinte.
 5. **Centre** › engrenage › activez Face ID et les notifications.
+
+## Labo
+
+La section **Outils › Labo** relie l'app à un serveur CYBER WATCH X installé chez vous. Son code (serveur, agents Linux et tableau de bord) est dans un dépôt privé séparé : **sans lui, tout le reste de l'app fonctionne normalement**.
+
+1. Dans le tableau de bord, *Réglages* affiche un code QR. Visez-le avec l'appareil photo de l'iPhone.
+2. Comparez l'empreinte affichée, puis connectez-vous. L'app refusera tout autre serveur.
+3. Le radar Bluetooth et les captures analysées peuvent alors être gardés dans le coffre de preuves du serveur.
+
+Approuver, modifier un périmètre ou révoquer un agent demande Face ID ou votre code. Sans réseau, l'app montre les dernières réponses avec leur date et garde vos fichiers à envoyer ; elle ne garde jamais un ordre pour plus tard.
 
 ## Sécurité et vie privée
 

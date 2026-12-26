@@ -33,6 +33,9 @@ L'analyse automatique exige en plus la borne Wi-Fi exacte ou le préfixe IPv6 : 
 | Interception HTTPS | ATS et validation système, TLS 1.2 minimum, redirections HTTP refusées |
 | Preuves altérées | AES-256-GCM lié au nom du fichier, plus SHA-256 du contenu |
 | Journal falsifié | Chaîne SHA-256 et compteur vérifiables depuis l'app : modification, suppression et effacement des dernières lignes sont signalés |
+| Faux serveur de labo | L'app n'accepte que l'autorité dont vous avez vérifié l'empreinte, et aucune redirection. Un lien ne relie rien sans votre accord |
+| Session du labo volée | Jeton dans le trousseau, jamais envoyé à la montre, révocable depuis le tableau de bord ; se déconnecter efface les données du labo |
+| Décision grave prise par un tiers | Approuver, changer un périmètre ou révoquer un agent demande Face ID ou le code. La montre peut seulement refuser, annuler, mettre en pause, arrêter |
 | Abus de débit | 96 connexions simultanées au plus ; quotas NVD respectés ; arrêt d'urgence |
 
 Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n'est superposé.
@@ -43,6 +46,7 @@ Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n
 - La chaîne du journal détecte une modification partielle, pas une réécriture complète par quelqu'un qui contrôle l'appareil.
 - La mesure de latence et le test de connexion ouvrent quelques connexions TCP ordinaires vers Internet sans entrée dans la liste blanche. Sur le réseau local, seules la passerelle et les cibles déclarées sont acceptées.
 - La carte transmet les recherches et la zone affichée à Apple. « À découvrir » envoie une position arrondie à une centaine de mètres à Wikipédia, après accord. Points et trajets ne quittent l'iPhone que vers la montre jumelée ou par un export demandé.
+- Relevés Bluetooth et captures ne partent au coffre du labo que si vous le demandez, fichier par fichier. Un relevé contient les noms donnés aux appareils et leurs identifiants.
 - Les domaines recherchés sont visibles du résolveur DNS choisi et des registres ; les produits déclarés sont visibles du NVD.
 - La découverte Bonjour ouvre une brève connexion vers chaque service annoncé sur le réseau local pour en connaître l'adresse ; les réponses hors périmètre sont ensuite ignorées.
 - La CI utilise les actions GitHub officielles par version (`@v4`), pas par empreinte de commit.
