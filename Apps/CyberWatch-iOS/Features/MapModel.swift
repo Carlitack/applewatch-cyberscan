@@ -163,7 +163,7 @@ final class MapModel {
     private func report(_ e: any Error) { if !(e is CancellationError) { services.message = Self.explain(e) } }
     private static func explain(_ e: any Error) -> String {
         if case CyberError.http(status: 429, host: _) = e { return "Trop de demandes à Wikipédia : réessayez dans une minute." }
-        switch (e as? MKError)?.code {
+        return switch (e as? MKError)?.code {
         case .directionsNotFound: "Aucun itinéraire trouvé pour ce trajet."
         case .placemarkNotFound: "Aucun résultat ici."
         case .loadingThrottled: "Trop de demandes : réessayez dans une minute."
