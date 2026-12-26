@@ -97,6 +97,27 @@ final class VulnerabilityTests: XCTestCase {
         XCTAssertEqual(try verdict("9.6", [CPEMatch(vulnerable: false, criteria: c)]), .undetermined)
         XCTAssertEqual(try verdict("8.5p1", [CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:8.5:p1:*:*:*:*:*:*")]), .versionListed)
     }
+    /// Régression : « 7.7p1 », la forme annoncée par SSH, sortait d'une plage « jusqu'à 7.7 inclus ».
+    func testSuffixesDoNotHideVulnerabilities() throws {
+        let c = "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"
+        func verdict(_ v: String, _ m: CPEMatch, conditional: Bool = false) throws -> MatchVerdict {
+            MatchingEngine.evaluate(try DeclaredSoftware(vendor: "openbsd", product: "openssh", version: v), against: record([m], conditional: conditional))
+        }
+        let upTo = CPEMatch(criteria: c, startIncluding: "5.0", endIncluding: "7.7")
+        for v in ["7.7p1", "7.7-3", "7.7p1-4ubuntu0.3", "7.7+dfsg"] { XCTAssertEqual(try verdict(v, upTo), .probable, v) }
+        for v in ["7.7", "7.6p1"] { XCTAssertEqual(try verdict(v, upTo), .versionListed, v) }
+        // Version suivante, correctif OpenSSL (« 1.0.2k »), plage antérieure : toujours écartés.
+        for v in ["7.8p1", "7.7.1", "7.7a", "4.9p1"] { XCTAssertEqual(try verdict(v, upTo), .notListed, v) }
+        XCTAssertEqual(try verdict("7.7p1", upTo, conditional: true), .conditional)
+        XCTAssertTrue(MatchVerdict.probable.needsReview)
+        // « 9.8p1 » corrige : une borne exclue ne doit jamais devenir probable.
+        XCTAssertEqual(try verdict("9.8p1", CPEMatch(criteria: c, startIncluding: "8.5", endExcluding: "9.8")), .notListed)
+        // Version exacte : « * » accepte toute révision, « - » seulement celle sans révision.
+        XCTAssertEqual(try verdict("9.3p2", CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:9.3:*:*:*:*:*:*:*")), .probable)
+        XCTAssertEqual(try verdict("9.3p2", CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:9.3:-:*:*:*:*:*:*")), .notListed)
+        XCTAssertEqual(try verdict("9.3-1", CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:9.3:-:*:*:*:*:*:*")), .probable)
+        XCTAssertEqual(try verdict("9.3p1-2", CPEMatch(criteria: "cpe:2.3:a:openbsd:openssh:9.3:p1:*:*:*:*:*:*")), .probable)
+    }
     func testCPEEscapes() {
         let c = CPEName(#"cpe:2.3:a:acme:foo\:bar\!:1.0:*:*:*:*:*:*:*"#)
         XCTAssertEqual(c?.product, "foo:bar!")
