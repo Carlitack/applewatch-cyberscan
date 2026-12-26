@@ -16,7 +16,10 @@ private let june = Date(timeIntervalSince1970: 1_781_000_000)
 /// Only a Mac or a phone can run these: Linux has another TLS.
 @Suite struct TrustTests {
     private func trust(_ chain: [String], host: String = "192.0.2.1", at date: Date = june) throws -> SecTrust {
-        let certificates = try chain.map { try #require(SecCertificateCreateWithData(nil, try #require(Data(base64Encoded: $0)) as CFData)) }
+        let certificates = try chain.map {
+            let bytes = try #require(Data(base64Encoded: $0))
+            return try #require(SecCertificateCreateWithData(nil, bytes as CFData))
+        }
         var trust: SecTrust?
         #expect(SecTrustCreateWithCertificates(certificates as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust) == errSecSuccess)
         let made = try #require(trust)
