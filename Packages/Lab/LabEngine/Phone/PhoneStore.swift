@@ -66,10 +66,14 @@ public actor PhoneStore: LocalStore {
                 old.at = at
             } else {
                 modelContext.insert(KeptAnswer(key: key, data: data, at: at))
-                var tooMany = FetchDescriptor<KeptAnswer>(sortBy: [SortDescriptor(\.at, order: .reverse)])
-                tooMany.fetchOffset = Self.limit
-                for old in try modelContext.fetch(tooMany) { modelContext.delete(old) }
             }
+            try modelContext.save()
+            // Counted once saved: an offset ignores what is not, and the new answer went away with the old ones.
+            let extra = try modelContext.fetchCount(FetchDescriptor<KeptAnswer>()) - Self.limit
+            guard extra > 0 else { return }
+            var oldest = FetchDescriptor<KeptAnswer>(sortBy: [SortDescriptor(\.at)])
+            oldest.fetchLimit = extra
+            for old in try modelContext.fetch(oldest) { modelContext.delete(old) }
             try modelContext.save()
         } catch { modelContext.rollback() }
     }
