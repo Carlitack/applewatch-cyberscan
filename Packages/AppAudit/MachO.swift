@@ -38,6 +38,8 @@ public struct MachOImage: Sendable, Equatable {
     public var rpaths: [String]
     /// Noms d'exécutables d'instrumentation connus, repérés dans les dépendances (FridaGadget, cycript).
     public var instrumentation: [String]
+    /// Droits réellement signés dans le binaire (plist XML), distincts de ceux que le profil autorise.
+    public var entitlements: Data?
 }
 
 public enum MachO {
@@ -110,7 +112,10 @@ public enum MachO {
             case LC_ENCRYPTION_INFO, LC_ENCRYPTION_INFO_64:
                 body.skip(16) // cmd, cmdsize, cryptoff, cryptsize
                 if let id = body.u32(be), id != 0 { img.isEncrypted = true }
-            case LC_CODE_SIGNATURE: img.isCodeSigned = true
+            case LC_CODE_SIGNATURE:
+                img.isCodeSigned = true
+                body.skip(8)
+                if let o = body.u32(be), let n = body.u32(be) { img.entitlements = entitlements(data, UInt64(o), UInt64(n)) }
             case LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB: if let s = string(&body, start, Int(size), be) { img.linkedDylibs.append(s) }
             case LC_RPATH: if let s = string(&body, start, Int(size), be) { img.rpaths.append(s) }
             case LC_SYMTAB:
@@ -128,6 +133,20 @@ public enum MachO {
         return img
     }
 
+    /// Signature : « SuperBlob » gros-boutiste contenant, entre autres, les droits en XML (cs_blobs.h).
+    private static func entitlements(_ data: [UInt8], _ offset: UInt64, _ size: UInt64) -> Data? {
+        guard size >= 12, offset <= UInt64(data.count), size <= UInt64(data.count) - offset else { return nil }
+        let blob = Array(data[Int(offset)..<Int(offset + size)])
+        var r = Reader(blob)
+        guard r.u32(true) == 0xFADE_0CC0, r.u32(true) != nil, let count = r.u32(true), count < 64 else { return nil }
+        for _ in 0..<count {
+            guard r.u32(true) != nil, let at = r.u32(true).map(Int.init), at < blob.count else { return nil }
+            var b = Reader(blob, at: at)
+            if b.u32(true) == 0xFADE_7171, let n = b.u32(true), n >= 8, let xml = b.take(Int(n) - 8) { return Data(xml) }
+        }
+        return nil
+    }
+
     /// Chaîne d'une commande de chargement : décalage sur 32 bits depuis le début de la commande.
     private static func string(_ r: inout Reader, _ start: Int, _ size: Int, _ be: Bool) -> String? {
         r.skip(8)
@@ -140,9 +159,12 @@ public enum MachO {
     /// La table des chaînes de l'éditeur de liens révèle les protections activées à la compilation.
     private static func scanStrings(_ data: [UInt8], strOffset: Int, strSize: Int, _ img: inout MachOImage) {
         guard strOffset >= 0, strSize > 0, strOffset + strSize <= data.count else { return }
-        let table = String(decoding: data[strOffset..<(strOffset + strSize)], as: UTF8.self)
-        if table.contains("stack_chk") { img.hasStackProtection = true }
-        if table.contains("_objc_release") || table.contains("objc_retainAutoreleased") { img.usesARC = true }
-        if table.contains("_system") || table.contains("_getenv") || table.contains("_popen") { img.hasGetenvOrSystem = true }
+        // Noms entiers : « _systemFont » n'est pas « _system ».
+        for raw in data[strOffset..<(strOffset + strSize)].split(separator: 0) where raw.count < 64 && raw.first == 0x5F {
+            let name = String(decoding: raw, as: UTF8.self)
+            if name.hasPrefix("___stack_chk") { img.hasStackProtection = true }
+            else if name.hasPrefix("_objc_release") || name.hasPrefix("_objc_retainAutoreleased") || name == "_swift_release" { img.usesARC = true }
+            else if ["_system", "_getenv", "_popen"].contains(name) { img.hasGetenvOrSystem = true }
+        }
     }
 }

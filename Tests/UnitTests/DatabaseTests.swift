@@ -34,6 +34,14 @@ final class DatabaseTests: XCTestCase {
         XCTAssertTrue(try r.fetch(nil as Predicate<ScanResultRecord>?).isEmpty, "suppression en cascade")
         XCTAssertTrue(try r.fetch(nil as Predicate<DeviceRecord>?).isEmpty)
     }
+    /// Régression : une fois les anciennes analyses purgées, plus aucun appareil n'était signalé comme nouveau.
+    func testNewDeviceIsStillReportedAfterPurge() throws {
+        let r = try repo(), scope = try AuthorizedScope(label: "labo", target: .network(net), justification: "propriétaire")
+        _ = try r.store(report(["10.0.0.1"], at: .now.addingTimeInterval(-200 * 86400)), scope: scope)
+        try r.purge()
+        XCTAssertTrue(try r.fetch(nil as Predicate<ScanSessionRecord>?).isEmpty)
+        XCTAssertEqual(try r.store(report(["10.0.0.1", "10.0.0.9"]), scope: scope).newDevices.map(\.ip), ["10.0.0.9"])
+    }
     func testDeletingScopeRemovesItsData() throws {
         let r = try repo(), scope = try AuthorizedScope(label: "labo", target: .network(net), justification: "propriétaire")
         let record = ScopeRecord(scope)
@@ -112,6 +120,54 @@ final class DatabaseTests: XCTestCase {
         XCTAssertFalse(again.isNew); XCTAssertTrue(again.becameExploited)
         XCTAssertFalse(again.entry.isDismissed, "à revoir")
         XCTAssertFalse(try r.store(v).becameExploited, "signalé une seule fois")
+    }
+    func testVulnerabilitiesFollowDeclaredSoftware() throws {
+        let r = try repo()
+        func declare(_ product: String) throws -> (SoftwareRecord, DeclaredSoftware) {
+            let s = SoftwareRecord(uuid: UUID(), vendor: "v", product: product, version: "1")
+            r.context.insert(s); try r.save()
+            return (s, try DeclaredSoftware(id: s.uuid, vendor: "v", product: product, version: "1"))
+        }
+        func cve(_ n: Int, _ products: [String]) -> VulnerabilityRecord {
+            .init(id: "CVE-2024-000\(n)", summary: "", references: [], configurations: [.init(matches: products.map { .init(criteria: "cpe:2.3:a:v:\($0):1:*:*:*:*:*:*:*") }, conditional: false)])
+        }
+        func ids() throws -> [String: String] { Dictionary(uniqueKeysWithValues: try r.fetch(#Predicate<VulnerabilityEntry> { $0.verdict != nil }).map { ($0.cveID, $0.matchedSoftware ?? "") }) }
+        let a = try declare("a"), b = try declare("b")
+        let favorite = try r.store(cve(3, ["a"])).entry
+        favorite.isFavorite = true
+        XCTAssertTrue(try r.store(cve(1, ["a"]), software: a.1, verdict: .versionListed).isNew)
+        try r.store(cve(2, ["a", "b"]), software: a.1, verdict: .versionListed)
+        XCTAssertTrue(try r.store(cve(3, ["a"]), software: a.1, verdict: .versionListed).isNew, "favori, mais nouveau pour ce logiciel")
+        try r.store(cve(4, ["b"]), software: b.1, verdict: .versionListed)
+        XCTAssertEqual(try r.reconcileVulnerabilities(with: b.1) { $0 == "CVE-2024-0004" }, 1, "retirée par NVD")
+        XCTAssertEqual(try r.reconcileVulnerabilities(), 0)
+        try r.delete([a.0])
+        XCTAssertEqual(try ids(), ["CVE-2024-0002": "b 1"], "rattachée à l'autre logiciel concerné")
+        XCTAssertEqual(try r.fetch(#Predicate<VulnerabilityEntry> { $0.isFavorite }).map(\.cveID), ["CVE-2024-0003"])
+    }
+    func testUnavailableSourceDoesNotEraseExploitation() throws {
+        let r = try repo()
+        var v = VulnerabilityRecord(id: "CVE-2024-0001", summary: "", references: [], configurations: [])
+        v.kevAdded = "2024-07-01"
+        try r.store(v)
+        v.kevAdded = nil
+        let e = try r.store(v).entry
+        XCTAssertTrue(e.isExploited); XCTAssertEqual(e.decoded?.kevAdded, "2024-07-01")
+    }
+    func testAuditLogDetectsRemovedTail() throws {
+        let r = try repo()
+        func add(_ d: Date = .now) throws { var o = CyberOperation(createdAt: d, module: .osint, action: "a"); try o.transition(to: .cancelled, at: d); try r.log(o) }
+        for _ in 0..<3 { try add() }
+        XCTAssertNil(try r.firstTamperedSequence())
+        let last = try XCTUnwrap(r.fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence, order: .reverse)]).first)
+        r.context.delete(last); try r.save()
+        XCTAssertEqual(try r.firstTamperedSequence(), 3)
+        // Une purge complète, elle, est légitime.
+        let q = try repo()
+        let old = Date.now.addingTimeInterval(-200 * 86400)
+        var o = CyberOperation(createdAt: old, module: .osint, action: "a"); try o.transition(to: .cancelled, at: old); try q.log(o)
+        try q.purge()
+        XCTAssertNil(try q.firstTamperedSequence())
     }
     func testAuditLogDetectsTamperingAndSurvivesPurge() throws {
         let r = try repo()

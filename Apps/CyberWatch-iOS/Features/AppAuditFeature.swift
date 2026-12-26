@@ -25,10 +25,7 @@ final class AppAuditModel {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try Data(contentsOf: url)
-            guard data.count < 600_000_000 else { throw CyberError.invalidInput("Fichier trop volumineux (600 Mo maximum).") }
-            let bytes = [UInt8](data)
-            report = try await Task.detached(priority: .userInitiated) { try AppAnalyzer.analyze(bytes) }.value
+            report = try await Task.detached(priority: .userInitiated) { try AppAnalyzer.analyze(ImportedFile.read(url, limitMB: 600)) }.value
         } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
     }
 
@@ -99,11 +96,15 @@ struct AppAuditView: View {
             LabeledContent("Version", value: r.version).cyberRow()
             LabeledContent("iOS minimum", value: r.minimumOS).cyberRow()
             LabeledContent("Architectures", value: r.architectures.joined(separator: ", ")).cyberRow()
-            protection("PIE (ASLR)", r.isPIE)
-            protection("Protection de pile", r.hasStackProtection)
-            protection("ARC", r.usesARC)
-            protection("Signé", r.isCodeSigned)
-            protection("Chiffré (FairPlay)", r.isEncrypted, inverted: false)
+            if r.architectures.isEmpty { Text("Exécutable illisible : protections non vérifiées.").font(.caption).foregroundStyle(CW.orange).cyberRow() }
+            else {
+                protection("PIE (ASLR)", r.isPIE)
+                protection("Protection de pile", r.hasStackProtection)
+                protection("ARC", r.usesARC)
+                protection("Signature présente", r.isCodeSigned)
+                // Ni bon ni mauvais : seules les apps de l'App Store sont chiffrées.
+                LabeledContent("Chiffré (FairPlay)", value: r.isEncrypted ? "Oui" : "Non").cyberRow()
+            }
         }
         if !r.findings.isEmpty {
             Section("Synthèse") { AssistantText(title: "Rédiger la synthèse", prompt: Self.summaryPrompt(r)).id(r.date).cyberRow() }
@@ -135,9 +136,8 @@ struct AppAuditView: View {
             }
         }
     }
-    private func protection(_ title: String, _ on: Bool, inverted: Bool = true) -> some View {
-        let good = inverted ? on : on
-        return LabeledContent(title) { Label(on ? "Oui" : "Non", systemImage: on ? "checkmark" : "xmark").foregroundStyle(good == on ? CW.green : CW.orange).labelStyle(.titleAndIcon) }.cyberRow()
+    private func protection(_ title: String, _ on: Bool) -> some View {
+        LabeledContent(title) { Label(on ? "Oui" : "Non", systemImage: on ? "checkmark" : "xmark").foregroundStyle(on ? CW.green : CW.orange).labelStyle(.titleAndIcon) }.cyberRow()
     }
 
     /// Uniquement nos propres constats. Aucune chaîne tirée du binaire analysé n'est donnée au modèle.

@@ -85,7 +85,7 @@ final class AuditModel {
                 try Task.checkCancellation()
                 do {
                     let s = try DeclaredSoftware(vendor: d.vendor, product: d.product, version: d.version)
-                    let hits = try await source.review(s).filter { $0.1.needsReview }.map(\.0)
+                    let hits = try await source.review(s).hits.map(\.record)
                     // Exploitées d'abord, puis les plus susceptibles de l'être.
                     out.append(Match(software: d, records: hits.sorted { Self.priority($0) > Self.priority($1) }))
                 } catch is CancellationError { throw CancellationError() }

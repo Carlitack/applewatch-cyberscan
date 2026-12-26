@@ -21,10 +21,7 @@ final class CaptureModel {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try Data(contentsOf: url)
-            guard data.count < 200_000_000 else { throw CyberError.invalidInput("Fichier trop volumineux (200 Mo max).") }
-            let bytes = [UInt8](data), name = url.lastPathComponent
-            report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(bytes, filename: name) }.value
+            report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(ImportedFile.read(url, limitMB: 200), filename: url.lastPathComponent) }.value
         } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
     }
 

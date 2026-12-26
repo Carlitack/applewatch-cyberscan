@@ -30,9 +30,9 @@ final class LiveSourceTests: XCTestCase {
         XCTAssertEqual(r.first?.severity, .critical)
         XCTAssertNotNil(r.first?.kevAdded)
         XCTAssertNotNil(r.first?.epss)
-        let hits = try await s.review(DeclaredSoftware(vendor: "openbsd", product: "openssh", version: "9.6p1"))
-        XCTAssertEqual(hits.first { $0.0.id == "CVE-2024-6387" }?.1, .versionListed)
-        XCTAssertFalse(hits.contains { $0.1 == .notListed })
+        let r2 = try await s.review(DeclaredSoftware(vendor: "openbsd", product: "openssh", version: "9.6p1"))
+        XCTAssertEqual(r2.hits.first { $0.record.id == "CVE-2024-6387" }?.verdict, .versionListed)
+        XCTAssertTrue(r2.coversEverything); XCTAssertFalse(r2.cleared.isEmpty)
     }
     func testInternetCheck() async {
         let r = await InternetChecker(http: SecureHTTPClient()).run(samples: 2)

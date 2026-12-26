@@ -11,13 +11,22 @@ extension DomainRecord {
     var decodedReport: OSINTReport? { try? JSONDecoder().decode(OSINTReport.self, from: report) }
 }
 extension VulnerabilityEntry {
-    var decoded: VulnerabilityRecord? { try? JSONDecoder().decode(VulnerabilityRecord.self, from: record) }
     var matchVerdict: MatchVerdict? { verdict.flatMap(MatchVerdict.init(rawValue:)) }
 }
 extension OSINTReport {
     var watchSummary: String {
         if let d = registration?.expiresAt { return "Expire le \(d.formatted(date: .numeric, time: .omitted))" }
         return "\(records.count) enregistrement(s) DNS"
+    }
+}
+
+/// Lecture d'un fichier choisi dans Fichiers. La taille est contrôlée avant tout chargement en mémoire.
+enum ImportedFile {
+    nonisolated static func read(_ url: URL, limitMB: Int) throws -> [UInt8] {
+        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limitMB * 1_000_000 {
+            throw CyberError.invalidInput("Fichier trop volumineux (\(limitMB) Mo maximum).")
+        }
+        return [UInt8](try Data(contentsOf: url, options: .mappedIfSafe))
     }
 }
 

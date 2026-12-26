@@ -142,6 +142,26 @@ final class VulnerabilityTests: XCTestCase {
         XCTAssertEqual(r.map(\.id), ["CVE-2024-6387"])
         XCTAssertNil(r[0].epss)
     }
+    /// Régression : au-delà de 200 publications, ou de 119 jours, une partie n'était jamais lue.
+    func testEveryPageIsReadAndTruncationIsReported() async throws {
+        let total = 1200
+        let http = StubHTTP { url in
+            let q = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+            let from = Int(q["startIndex"] ?? "0")!, size = Int(q["resultsPerPage"]!)!
+            let items = (from..<min(total, from + size)).map { #"{"cve":{"id":"CVE-2024-\#(10000 + $0)","descriptions":[]}}"# }
+            return #"{"totalResults":\#(q["lastModStartDate"] == nil ? total : 0),"vulnerabilities":[\#(q["lastModStartDate"] == nil ? items.joined(separator: ",") : "")]}"#
+        }
+        let nvd = NVDClient(http: http, limiter: RateLimiter(limit: 100, per: .seconds(1)), apiKey: { "k" })
+        let s = try DeclaredSoftware(vendor: "v", product: "p", version: "1")
+        let all = try await nvd.search(software: s)
+        XCTAssertEqual(Set(all.records.map(\.id)).count, total); XCTAssertTrue(all.isComplete)
+        let some = try await nvd.search(software: s, limit: 600)
+        XCTAssertFalse(some.isComplete); XCTAssertTrue(some.records.contains { $0.id == "CVE-2024-11199" }, "les plus récentes sont gardées")
+        let recent = try await nvd.search(software: s, modifiedSince: Date().addingTimeInterval(-86400))
+        XCTAssertTrue(recent.records.isEmpty)
+        let old = try await nvd.search(software: s, modifiedSince: Date().addingTimeInterval(-200 * 86400))
+        XCTAssertEqual(old.records.count, total, "au-delà de 119 jours, tout est relu")
+    }
     func testIdentifierValidation() {
         XCTAssertEqual(NVDClient.normalizeID(" cve-2024-12345 "), "CVE-2024-12345")
         XCTAssertNil(NVDClient.normalizeID("CVE-24-1"))

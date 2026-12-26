@@ -15,16 +15,22 @@ final class AppAuditTests: XCTestCase {
     }
     /// pie/canary/arc/encrypted/signed/instrumented réglables. Table des chaînes jointe après les commandes.
     private func macho(pie: Bool = true, canary: Bool = true, arc: Bool = true, encrypted: Bool = false,
-                       signed: Bool = true, dylibs: [String] = ["/usr/lib/libSystem.B.dylib"], arch: UInt32 = 0x0100_000C) -> [UInt8] {
-        var strings = "\0"
+                       signed: Bool = true, dylibs: [String] = ["/usr/lib/libSystem.B.dylib"], arch: UInt32 = 0x0100_000C, symbols: [String] = [], entitlements: String? = nil) -> [UInt8] {
+        var strings = "\0" + symbols.map { $0 + "\0" }.joined()
         if canary { strings += "___stack_chk_fail\0" }
         if arc { strings += "_objc_release\0" }
         let strtab = Array(strings.utf8)
+        // Signature réduite à ses droits, placée en fin de fichier.
+        let xml = Array((entitlements ?? "").utf8)
+        let blob = entitlements == nil ? [] : be(0xFADE_0CC0, 4) + be(UInt64(28 + xml.count), 4) + be(1, 4) + be(5, 4) + be(20, 4) + be(0xFADE_7171, 4) + be(UInt64(8 + xml.count), 4) + xml
         var cmds: [UInt8] = []
         var n = 0
         for d in dylibs { cmds += cmd(0xC, le32(24) + le32(0) + le32(0) + le32(0) + Array(d.utf8) + [0]); n += 1 }
         if encrypted { cmds += cmd(0x2C, le32(0) + le32(0) + le32(1)); n += 1 } // cryptid=1
-        if signed { cmds += cmd(0x1D, le32(0) + le32(0)); n += 1 }
+        if signed {
+            let end = 32 + cmds.count + 16 + 24 + strtab.count
+            cmds += cmd(0x1D, le32(blob.isEmpty ? 0 : UInt32(end)) + le32(UInt32(blob.count))); n += 1
+        }
         // symtab : la table des chaînes est placée juste après l'en-tête (32) + les commandes.
         let header = 32
         let symtabSize = 24
@@ -40,7 +46,7 @@ final class AppAuditTests: XCTestCase {
         out += le32(UInt32(cmds.count))        // sizeofcmds
         out += le32(flags)                     // flags
         out += le32(0)                         // reserved
-        out += cmds + strtab
+        out += cmds + strtab + blob
         return out
     }
 
@@ -138,6 +144,35 @@ final class AppAuditTests: XCTestCase {
         let r = try AppAnalyzer.analyze(ipa)
         XCTAssertFalse(r.findings.contains { $0.severity >= .high }, "app saine : \(r.findings.map(\.check))")
         XCTAssertTrue(r.isPIE && r.hasStackProtection && r.usesARC)
+    }
+    private func checks(_ info: [String: Any], _ binary: [UInt8], profile: String? = nil) throws -> [String: AppFinding] {
+        var files = [("Payload/A.app/Info.plist", plist(["CFBundleExecutable": "A"].merging(info) { a, _ in a })), ("Payload/A.app/A", binary)]
+        if let profile { files.append(("Payload/A.app/embedded.mobileprovision", Array(profile.utf8))) }
+        return Dictionary(uniqueKeysWithValues: try AppAnalyzer.analyze(storedZip(files)).findings.map { ($0.check, $0) })
+    }
+    /// iOS 10 et suivants ignorent la clé globale en présence d'une clé plus précise.
+    func testTransportSecurityFollowsAppleRules() throws {
+        func ats(_ d: [String: Any]) throws -> Set<String> { Set(try checks(["NSAppTransportSecurity": d], macho()).keys.filter { $0.hasPrefix("ats") }) }
+        XCTAssertEqual(try ats(["NSAllowsArbitraryLoads": true]), ["ats"])
+        XCTAssertEqual(try ats(["NSAllowsArbitraryLoads": true, "NSAllowsLocalNetworking": true]), ["ats-ignored"])
+        XCTAssertEqual(try ats(["NSAllowsArbitraryLoads": true, "NSAllowsArbitraryLoadsInWebContent": true]), ["ats-ignored", "ats-partial"])
+        XCTAssertEqual(try ats(["NSAllowsArbitraryLoads": true, "NSExceptionDomains": ["x.fr": ["NSExceptionAllowsInsecureHTTPLoads": true]]]), ["ats", "ats-domain"])
+        XCTAssertEqual(try ats([:]), [])
+    }
+    /// Les droits signés dans le binaire l'emportent sur ceux que le profil autorise.
+    func testSignedEntitlementsPrevail() throws {
+        func rights(_ v: String) -> String { "<plist version=\"1.0\"><dict><key>get-task-allow</key><\(v)/></dict></plist>" }
+        let profile = "<plist version=\"1.0\"><dict><key>Entitlements</key><dict><key>get-task-allow</key><true/></dict></dict></plist>"
+        XCTAssertNil(try checks([:], macho(entitlements: rights("false")), profile: profile)["debuggable"])
+        XCTAssertTrue(try XCTUnwrap(checks([:], macho(entitlements: rights("true")))["debuggable"]).detail.contains("signé dans le binaire"))
+        XCTAssertTrue(try XCTUnwrap(checks([:], macho(), profile: profile)["debuggable"]).detail.contains("n'ont pas pu être lus"))
+    }
+    func testSymbolNamesAreComparedWhole() {
+        XCTAssertEqual(MachO.images(macho(symbols: ["_systemFontOfSize"])).first?.hasGetenvOrSystem, false)
+        XCTAssertEqual(MachO.images(macho(symbols: ["_system"])).first?.hasGetenvOrSystem, true)
+    }
+    func testUnreadableExecutableIsReported() throws {
+        XCTAssertNotNil(try checks([:], [1, 2, 3, 4])["macho"])
     }
     func testRejectsNonArchive() {
         XCTAssertThrowsError(try AppAnalyzer.analyze([1, 2, 3, 4]))

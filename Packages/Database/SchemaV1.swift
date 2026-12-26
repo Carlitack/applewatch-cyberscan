@@ -167,6 +167,8 @@ public enum SchemaV1: VersionedSchema {
         public var version: String
         public var createdAt: Date
         public var lastCheckedAt: Date?
+        /// Dernière lecture de tout l'historique NVD du produit ; les autres contrôles ne lisent que les modifications.
+        public var lastFullCheckAt: Date?
         public init(uuid: UUID, vendor: String, product: String, version: String) {
             self.uuid = uuid; self.vendor = vendor; self.product = product; self.version = version; createdAt = Date()
         }
@@ -334,10 +336,12 @@ public enum SchemaV1: VersionedSchema {
         /// Empreinte de la dernière entrée de journal purgée.
         public var auditAnchor: String
         public var auditSequence: Int
+        /// Numéro de la dernière entrée purgée. Nil pour une base antérieure à ce suivi, jusqu'à sa prochaine purge.
+        public var auditPurgedThrough: Int?
         public init() {
             key = "default"; appLock = false; allowSensitiveFromWatch = false; autoScanKnownNetworks = true; notificationsEnabled = false
             minimumNotificationSeverity = Severity.medium.rawValue; mutedModules = []; dnsProvider = "cloudflare"; retentionDays = 90
-            auditAnchor = String(repeating: "0", count: 64); auditSequence = 0
+            auditAnchor = String(repeating: "0", count: 64); auditSequence = 0; auditPurgedThrough = 0
         }
     }
 }

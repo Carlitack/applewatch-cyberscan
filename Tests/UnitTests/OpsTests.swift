@@ -39,6 +39,26 @@ final class ServerTests: XCTestCase {
         XCTAssertThrowsError(try ServerHealth(parsing: "sh: command not found"))
     }
     /// Régression : une valeur absurde envoyée par le serveur arrêtait l'app.
+    /// Régression : un montage illisible faisait compter les disques deux fois et ajoutait les paquets « snap », toujours à 100 %.
+    func testOnlyRealVolumesAreMeasured() throws {
+        let h = try ServerHealth(parsing: """
+        #mem
+        MemTotal: 100 kB
+        #disk
+        Filesystem 1024-blocks Used Available Capacity Mounted on
+        udev 1000 0 1000 0% /dev
+        tmpfs 1000 10 990 1% /run
+        rpool/ROOT/ubuntu 1000 870 130 87% /
+        /dev/loop3 1000 1000 0 100% /snap/core/1
+        /dev/sda1 1000 100 900 10% /boot
+        efivarfs 100 90 10 90% /sys/firmware/efi/efivars
+        overlay 1000 990 10 99% /var/lib/docker/overlay2/x/merged
+        nas:/partage 1000 500 500 50% /mnt/nas disque
+        /dev/sda1 1000 100 900 10% /boot
+        """)
+        XCTAssertEqual(h.disks.map(\.mount), ["/", "/boot", "/mnt/nas disque"])
+        XCTAssertEqual(h.issues.map(\.key), ["disk|/"])
+    }
     func testAbsurdMeasuresAreDiscarded() throws {
         for v in ["1e30", "inf", "nan", "-5", "1e400"] {
             let h = try ServerHealth(parsing: "#mem\nMemTotal: \(v) kB\nMemAvailable: \(v) kB\n#uptime\n\(v) 1\n#load\n\(v) 0 0\n")

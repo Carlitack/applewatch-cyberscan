@@ -61,7 +61,7 @@ public final class Repository {
     public struct ScanOutcome {
         public let session: ScanSessionRecord
         public let diff: ScanDiff?
-        /// Appareils jamais vus ; vide lors de la première analyse, qui sert de référence.
+        /// Appareils jamais vus ; vide tant qu'aucun appareil n'est connu : la première analyse sert de référence.
         public let newDevices: [DeviceRecord]
     }
 
@@ -80,6 +80,8 @@ public final class Repository {
 
         var known = Dictionary(network.devices.map { ($0.ip, $0) }, uniquingKeysWith: { a, _ in a })
         known.values.forEach { $0.respondedLastScan = false }
+        // Les appareils connus survivent à la purge des analyses : ce sont eux la référence, pas l'analyse précédente.
+        let hasBaseline = !known.isEmpty
         var fresh: [DeviceRecord] = []
         let tested = Set(report.ports)
         for h in report.hosts {
@@ -94,7 +96,7 @@ public final class Repository {
                 context.insert(device)
                 device.network = network
                 known[device.ip] = device
-                if previous != nil { fresh.append(device) }
+                if hasBaseline { fresh.append(device) }
             }
             device.hostname = h.hostname ?? device.hostname
             device.declaredModel = h.declaredModel ?? device.declaredModel
@@ -142,16 +144,47 @@ public final class Repository {
     /// Renvoie l'entrée, indique si elle est nouvelle, et si son exploitation vient d'être constatée.
     @discardableResult
     public func store(_ r: VulnerabilityRecord, software: DeclaredSoftware? = nil, verdict: MatchVerdict? = nil) throws -> (entry: VulnerabilityEntry, isNew: Bool, becameExploited: Bool) {
-        let id = r.id, data = try JSONEncoder().encode(r)
-        let existing = try fetch(#Predicate<VulnerabilityEntry> { $0.cveID == id }, limit: 1).first
+        let id = r.id, existing = try fetch(#Predicate<VulnerabilityEntry> { $0.cveID == id }, limit: 1).first
+        var r = r
+        // KEV ou EPSS injoignable : l'absence de réponse n'efface pas ce qui était établi.
+        if let old = existing?.decoded { r.kevAdded = r.kevAdded ?? old.kevAdded; r.epss = r.epss ?? old.epss }
+        let data = try JSONEncoder().encode(r)
         let e = existing ?? VulnerabilityEntry(cveID: r.id, summary: r.summary, score: r.cvss?.score, published: r.published, isExploited: r.kevAdded != nil, record: data)
         if existing == nil { context.insert(e) }
+        // Un favori déjà enregistré est nouveau pour le logiciel qui vient de lui correspondre.
+        let isNew = software == nil ? existing == nil : existing?.verdict == nil
         let becameExploited = existing?.isExploited == false && r.kevAdded != nil
         // Traitée avant que l'exploitation soit connue : la décision est à revoir.
         if becameExploited { e.isDismissed = false }
         e.summary = r.summary; e.score = r.cvss?.score; e.isExploited = r.kevAdded != nil; e.record = data; e.updatedAt = Date()
         if let software { e.matchedSoftware = software.title; e.verdict = verdict?.rawValue }
-        return (e, existing == nil, becameExploited)
+        return (e, isNew, becameExploited && !isNew)
+    }
+
+    /// Retire les correspondances qui n'ont plus lieu d'être : logiciel supprimé, ou publication corrigée par NVD (`gone`).
+    /// Une CVE qui concerne aussi un autre logiciel déclaré lui est rattachée ; un favori est conservé.
+    @discardableResult
+    public func reconcileVulnerabilities(with software: DeclaredSoftware? = nil, gone: (String) -> Bool = { _ in true }) throws -> Int {
+        let declared = try fetch(nil as Predicate<SoftwareRecord>?).compactMap { try? DeclaredSoftware(id: $0.uuid, vendor: $0.vendor, product: $0.product, version: $0.version) }
+        let titles = Set(declared.map(\.title)), entries = try fetch(#Predicate<VulnerabilityEntry> { $0.verdict != nil })
+        var removed = 0
+        for e in entries {
+            let isStale = if let software { e.matchedSoftware == software.title && gone(e.cveID) } else { !titles.contains(e.matchedSoftware ?? "") }
+            guard isStale else { continue }
+            let other = e.decoded.flatMap { r in
+                declared.lazy.filter { $0.id != software?.id }.map { ($0, MatchingEngine.evaluate($0, against: r)) }.first { $0.1.needsReview }
+            }
+            if let other { e.matchedSoftware = other.0.title; e.verdict = other.1.rawValue; continue }
+            e.matchedSoftware = nil; e.verdict = nil; removed += 1
+            if !e.isFavorite { context.delete(e) }
+        }
+        try save()
+        return removed
+    }
+    public func delete(_ software: [SoftwareRecord]) throws {
+        software.forEach(context.delete)
+        try save()
+        try reconcileVulnerabilities()
     }
 
     // MARK: Serveurs
@@ -245,11 +278,14 @@ public final class Repository {
         try save()
     }
 
-    /// Numéro de séquence de la première entrée altérée, ou nil si le journal est intact.
+    /// Numéro de séquence de la première entrée altérée ou manquante, ou nil si le journal est intact.
     public func firstTamperedSequence() throws -> Int? {
         let entries = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)])
-        let i = AuditChain.firstBrokenIndex(entries.map { .init(content: $0.canonical, hash: $0.chainHash) }, anchor: try settings().auditAnchor)
-        return i.map { entries[$0].sequence }
+        let s = try settings()
+        if let i = AuditChain.firstBrokenIndex(entries.map { .init(content: $0.canonical, hash: $0.chainHash) }, anchor: s.auditAnchor) { return entries[i].sequence }
+        // La chaîne ne voit pas l'effacement des dernières entrées : le compteur, si.
+        guard let last = entries.last?.sequence ?? s.auditPurgedThrough else { return nil }
+        return last == s.auditSequence ? nil : last + 1
     }
 
     // MARK: Rétention
@@ -265,7 +301,7 @@ public final class Repository {
         try fetch(#Predicate<SecurityAlertRecord> { $0.isAcknowledged && $0.date < limit }).forEach(context.delete)
         // Purge un préfixe continu du journal, puis ancre la chaîne sur la dernière entrée retirée.
         let old = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)]).prefix { $0.finishedAt < limit }
-        if let last = old.last { s.auditAnchor = last.chainHash }
+        if let last = old.last { s.auditAnchor = last.chainHash; s.auditPurgedThrough = last.sequence }
         old.forEach(context.delete)
         try save()
     }
@@ -277,6 +313,10 @@ public final class Repository {
             Row(sequence: $0.sequence, date: $0.date, module: $0.module, action: $0.action, scope: $0.scope, status: $0.status, result: $0.result, hash: $0.chainHash)
         })
     }
+}
+
+extension VulnerabilityEntry {
+    public var decoded: VulnerabilityRecord? { try? JSONDecoder().decode(VulnerabilityRecord.self, from: record) }
 }
 
 extension DeviceRecord {

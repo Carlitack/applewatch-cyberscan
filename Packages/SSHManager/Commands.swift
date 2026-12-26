@@ -64,7 +64,7 @@ public struct ServerHealth: Codable, Sendable, Equatable {
     public static let probeCommand = """
     export LC_ALL=C; echo '#host'; hostname; echo '#cpu1'; head -n1 /proc/stat; sleep 1; echo '#cpu2'; head -n1 /proc/stat; \
     echo '#mem'; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; echo '#load'; cat /proc/loadavg; echo '#uptime'; cat /proc/uptime; \
-    echo '#disk'; df -Pk -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null || df -Pk; \
+    echo '#disk'; df -Pk 2>/dev/null; \
     if [ -d /run/systemd/system ]; then echo '#units'; systemctl --failed --no-legend --plain 2>/dev/null; fi; true
     """
 
@@ -99,12 +99,24 @@ public struct ServerHealth: Codable, Sendable, Equatable {
         }
         load1 = number(fields(sections["load"]?.first).first)
         uptimeSeconds = number(fields(sections["uptime"]?.first).first, limit: 1e10)
+        // `df` sort en erreur dès qu'un seul montage est illisible, alors que le reste est bon : son code de retour est ignoré.
+        var seen: Set<String> = []
         disks = (sections["disk"] ?? []).compactMap { l in
             let f = fields(l)
-            guard f.count >= 6, f[0].hasPrefix("/"), let total = Int(f[1]), let p = Int(f[4].dropLast()) else { return nil }
-            return Disk(mount: f[5...].joined(separator: " "), totalKB: total, usedPercent: p)
+            guard f.count >= 6, let total = Int(f[1]), total > 0, let p = Int(f[4].dropLast()), (0...100).contains(p) else { return nil }
+            let mount = f[5...].joined(separator: " ")
+            guard Self.isStorage(device: String(f[0]), mount: mount), seen.insert(mount).inserted else { return nil }
+            return Disk(mount: mount, totalKB: total, usedPercent: p)
         }
         failedUnits = sections["units"].map { $0.compactMap { fields($0).first.map(String.init) } }
+    }
+
+    /// Un vrai volume, ZFS (« rpool/ROOT ») et réseau compris. Ni mémoire, ni image en lecture seule, toujours pleine par nature.
+    static func isStorage(device: String, mount: String) -> Bool {
+        if device == "overlay" { return mount == "/" }                    // conteneur : son seul volume
+        if ["tmpfs", "devtmpfs", "udev", "none", "shm", "squashfs", "efivarfs", "ramfs", "Filesystem"].contains(device) { return false }
+        if device.hasPrefix("/dev/loop") || device.hasPrefix("/dev/sr") { return false }
+        return !["/snap/", "/var/lib/snapd/", "/dev/", "/proc/", "/sys/", "/run/"].contains { (mount + "/").hasPrefix($0) }
     }
 
     /// Seuils documentés dans SPECIFICATIONS.md.
