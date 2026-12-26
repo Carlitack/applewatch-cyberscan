@@ -11,7 +11,10 @@ nonisolated final class DemoServer: @unchecked Sendable {
 
     init(file: URL) throws {
         guard let all = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
-        answers = try all.mapValues { ($0 as? String).map { Data($0.utf8) } ?? (try JSONSerialization.data(withJSONObject: $0)) }
+        answers = try all.mapValues { answer in
+            if let page = answer as? String { return Data(page.utf8) }
+            return try JSONSerialization.data(withJSONObject: answer)
+        }
         let options = NWParameters.tcp
         options.requiredInterfaceType = .loopback
         listener = try NWListener(using: options)

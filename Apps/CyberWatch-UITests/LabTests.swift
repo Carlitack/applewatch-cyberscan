@@ -33,7 +33,7 @@ final class LabTests: XCTestCase {
         see(row, label, 5)
         row.tap()
     }
-    private func text(containing part: String) -> XCUIElement { app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
+    private func text(containing part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
 
     private func pair() {
         app.tabBars.buttons["Outils"].tap()
@@ -94,7 +94,7 @@ final class LabTests: XCTestCase {
         let finding = text(containing: "root")
         see(finding, "constat")
         finding.tap()
-        see(app.navigationBars.containing(NSPredicate(format: "identifier CONTAINS 'root'")).firstMatch, "page du constat")
+        see(app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS 'root'")).firstMatch, "page du constat")
         shot("81-constat")
         back(); back()
         tap("Opérations")
