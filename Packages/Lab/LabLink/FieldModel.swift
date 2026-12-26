@@ -128,6 +128,7 @@ public final class FieldModel {
     }
 
     private func show(_ new: WristSnapshot) {
+        guard new != snapshot else { return } // The system gives the same again with every other news of the iPhone.
         if let old = snapshot, old.workspace == new.workspace, new.at < old.at { return } // It came late.
         let fresh = new.news(since: snapshot)
         snapshot = new

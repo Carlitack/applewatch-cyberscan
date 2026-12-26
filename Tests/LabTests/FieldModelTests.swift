@@ -49,6 +49,9 @@ import LabTestServer
         // The first state is not news, and one that comes late is not shown.
         model.receive(.snapshot(snapshot(now - 5, alerts: ["old"])))
         #expect(model.snapshot == next && heard.isEmpty)
+        // The same one again costs nothing: a complication may only be drawn so many times a day.
+        model.receive(.snapshot(next))
+        #expect(kept == [next])
         next = snapshot(now + 20, alerts: ["CVE"])
         await model.refresh()
         #expect(heard.map(\.text) == ["nas : CVE"] && heard[0].isUrgent)
