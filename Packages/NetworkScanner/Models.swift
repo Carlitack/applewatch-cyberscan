@@ -55,6 +55,8 @@ public struct HostObservation: Hashable, Codable, Sendable, Identifiable {
     public var services: [AnnouncedService] = []
     public var latencyMS: Double?
     public var lastSeen: Date
+    /// Dernier test des ports d'administration en clair (`WellKnownPorts.cleartext`). nil : jamais testés, donc rien à en conclure.
+    public var cleartextCheckedAt: Date?
 
     public init(ip: IPv4, hostname: String? = nil, openPorts: [OpenPort] = [], services: [AnnouncedService] = [],
                 latencyMS: Double? = nil, lastSeen: Date) {
@@ -64,6 +66,18 @@ public struct HostObservation: Hashable, Codable, Sendable, Identifiable {
     public var declaredModel: String? { services.lazy.compactMap(\.declaredModel).first }
     public var declaredVendor: String? { services.lazy.compactMap(\.declaredVendor).first }
     public var displayName: String { hostname ?? services.first?.name ?? ip.description }
+
+    /// Complète l'observation par ce que cette analyse n'a pas testé : une découverte rapide n'efface pas
+    /// un Telnet trouvé auparavant par une analyse étendue.
+    public func completed(by previous: HostObservation?, tested: Set<UInt16>) -> HostObservation {
+        // Adresse reprise par une autre machine : ses anciens ports ne la concernent pas.
+        let sameHost = hostname == nil || previous?.hostname == nil || hostname == previous?.hostname
+        let previous = sameHost ? previous : nil
+        var h = self
+        h.openPorts = (openPorts + (previous?.openPorts ?? []).filter { !tested.contains($0.port) }).sorted { $0.port < $1.port }
+        h.cleartextCheckedAt = tested.isSuperset(of: WellKnownPorts.cleartext) ? lastSeen : previous?.cleartextCheckedAt
+        return h
+    }
 }
 
 public struct ScanReport: Codable, Sendable, Identifiable {
@@ -120,6 +134,8 @@ public struct ScanDiff: Codable, Sendable, Equatable {
 }
 
 public enum WellKnownPorts {
+    /// Administration et transfert sans chiffrement : FTP, Telnet, VNC.
+    public static let cleartext: Set<UInt16> = [21, 23, 5900]
     public static let names: [UInt16: String] = [
         21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 80: "HTTP", 110: "POP3", 139: "NetBIOS", 143: "IMAP",
         389: "LDAP", 443: "HTTPS", 445: "SMB", 515: "LPD", 548: "AFP", 554: "RTSP", 587: "SMTP (soumission)", 631: "IPP",
@@ -139,7 +155,7 @@ public enum PortProfile: String, Codable, Sendable, CaseIterable, Identifiable {
     public var ports: [UInt16] {
         switch self {
         case .discovery: [443, 80, 22, 445, 62078]
-        case .common: [443, 80, 22, 445, 62078, 53, 139, 548, 631, 3389, 5000, 5900, 7000, 8009, 8080, 8443, 9100]
+        case .common: [443, 80, 22, 445, 62078, 21, 23, 53, 139, 548, 631, 3389, 5000, 5900, 7000, 8009, 8080, 8443, 9100]
         case .extended: WellKnownPorts.names.keys.sorted()
         }
     }

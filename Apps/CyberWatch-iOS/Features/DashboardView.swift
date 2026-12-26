@@ -32,8 +32,8 @@ struct DashboardView: View {
                     StatTile(title: "Appareils", value: "\(devices.count)", symbol: "desktopcomputer")
                     StatTile(title: "Alertes", value: "\(alerts.count)", symbol: "bell", color: alerts.isEmpty ? CW.green : CW.orange)
                     StatTile(title: "CVE à vérifier", value: "\(matches.count)", symbol: "ladybug", color: matches.contains(where: \.isExploited) ? CW.red : CW.green)
-                    StatTile(title: "Serveurs en anomalie", value: "\(servers.count { $0.lastIssue != nil })/\(servers.count)", symbol: "server.rack",
-                             color: servers.contains { $0.lastIssue != nil } ? CW.orange : CW.green)
+                    StatTile(title: "Serveurs en anomalie", value: "\(servers.count { $0.condition().issue != nil })/\(servers.count)", symbol: "server.rack",
+                             color: servers.contains { $0.condition().issue != nil } ? CW.orange : CW.green)
                 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section("Agir") {

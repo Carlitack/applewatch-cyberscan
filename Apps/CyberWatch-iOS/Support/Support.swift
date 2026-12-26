@@ -7,9 +7,6 @@ import SwiftUI
 import UIKit
 import VulnerabilityMonitor
 
-extension DeviceRecord {
-    var decodedObservation: HostObservation? { observation.flatMap { try? JSONDecoder().decode(HostObservation.self, from: $0) } }
-}
 extension DomainRecord {
     var decodedReport: OSINTReport? { try? JSONDecoder().decode(OSINTReport.self, from: report) }
 }

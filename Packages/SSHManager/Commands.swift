@@ -108,12 +108,13 @@ public struct ServerHealth: Codable, Sendable, Equatable {
     }
 
     /// Seuils documentés dans SPECIFICATIONS.md.
-    public var issues: [(severity: Severity, message: String)] {
-        var out: [(Severity, String)] = []
-        for d in disks where d.usedPercent >= 85 { out.append((d.usedPercent >= 95 ? .critical : .high, "Disque \(d.mount) rempli à \(d.usedPercent) %")) }
-        if let m = memoryPercent, m >= 90 { out.append((.high, String(format: "Mémoire utilisée à %.0f %%", m))) }
-        if let c = cpuPercent, c >= 95 { out.append((.medium, String(format: "Processeur à %.0f %%", c))) }
-        if let u = failedUnits, !u.isEmpty { out.append((.high, "Services en échec : \(u.prefix(3).joined(separator: ", "))\(u.count > 3 ? "…" : "")")) }
+    /// `key` désigne la même anomalie d'un contrôle à l'autre, même si la valeur mesurée change.
+    public var issues: [(key: String, severity: Severity, message: String)] {
+        var out: [(String, Severity, String)] = []
+        for d in disks where d.usedPercent >= 85 { out.append(("disk|\(d.mount)", d.usedPercent >= 95 ? .critical : .high, "Disque \(d.mount) rempli à \(d.usedPercent) %")) }
+        if let m = memoryPercent, m >= 90 { out.append(("memory", .high, String(format: "Mémoire utilisée à %.0f %%", m))) }
+        if let c = cpuPercent, c >= 95 { out.append(("cpu", .medium, String(format: "Processeur à %.0f %%", c))) }
+        if let u = failedUnits, !u.isEmpty { out.append(("units", .high, "Services en échec : \(u.prefix(3).joined(separator: ", "))\(u.count > 3 ? "…" : "")")) }
         return out
     }
 }

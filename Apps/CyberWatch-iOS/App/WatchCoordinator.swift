@@ -147,11 +147,11 @@ final class WatchCoordinator {
             s.alerts = try r.fetch(#Predicate<SecurityAlertRecord> { !$0.isAcknowledged }, sort: [SortDescriptor(\.date, order: .reverse)], limit: n).map(\.watchAlert)
             s.servers = try r.fetch(nil as Predicate<ServerRecord>?, sort: [SortDescriptor(\.name)], limit: n).map { x in
                 let m = x.metrics.max { $0.date < $1.date }
-                return .init(id: x.uuid, name: x.name, checkedAt: x.lastCheckedAt, cpu: m?.cpu, memory: m?.memory, disk: m?.disk, issue: x.lastIssue)
+                return .init(id: x.uuid, name: x.name, checkedAt: x.lastCheckedAt, cpu: m?.cpu, memory: m?.memory, disk: m?.disk, issue: x.condition().issue)
             }
             // Risque réseau : reconstruit depuis les appareils présents (ports ouverts stockés).
             let present = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan }, sort: [SortDescriptor(\.lastSeen, order: .reverse)], limit: 64)
-            let risk = NetworkRisk.assess(hosts: present.compactMap(\.decodedObservation))
+            let risk = NetworkRisk.assess(hosts: present.compactMap(\.lastObservation))
             s.networkRiskCount = risk.count
             s.networkRisk = risk.isEmpty ? nil : NetworkRisk.level(risk)
             s.flipper = FlipperStatus.load()?.item

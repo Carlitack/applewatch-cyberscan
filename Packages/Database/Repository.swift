@@ -81,11 +81,13 @@ public final class Repository {
         var known = Dictionary(network.devices.map { ($0.ip, $0) }, uniquingKeysWith: { a, _ in a })
         known.values.forEach { $0.respondedLastScan = false }
         var fresh: [DeviceRecord] = []
+        let tested = Set(report.ports)
         for h in report.hosts {
             let result = ScanResultRecord(ip: h.ip.description, hostname: h.hostname, openPorts: h.openPorts.map { Int($0.port) }, date: h.lastSeen)
             context.insert(result)
             result.session = session
             let device: DeviceRecord
+            let before = known[h.ip.description]?.lastObservation
             if let d = known[h.ip.description] { device = d }
             else {
                 device = DeviceRecord(key: "\(key)|\(h.ip)", ip: h.ip, seen: h.lastSeen)
@@ -99,7 +101,7 @@ public final class Repository {
             device.declaredVendor = h.declaredVendor ?? device.declaredVendor
             device.lastSeen = h.lastSeen
             device.respondedLastScan = true
-            device.observation = try JSONEncoder().encode(h)
+            device.observation = try JSONEncoder().encode(h.completed(by: before, tested: tested))
         }
         try save()
         return ScanOutcome(session: session, diff: previous.map { ScanDiff(from: $0, to: report) }, newDevices: fresh)
@@ -107,11 +109,11 @@ public final class Repository {
     public func decodeReport(_ s: ScanSessionRecord) throws -> ScanReport { try JSONDecoder().decode(ScanReport.self, from: s.report) }
 
     /// Résultat d'un test de ports ciblé sur un appareil déjà connu.
-    public func update(_ device: DeviceRecord, with h: HostObservation) throws {
+    public func update(_ device: DeviceRecord, with h: HostObservation, tested: [UInt16]) throws {
         device.hostname = h.hostname ?? device.hostname
         device.lastSeen = h.lastSeen
         device.respondedLastScan = true
-        device.observation = try JSONEncoder().encode(h)
+        device.observation = try JSONEncoder().encode(h.completed(by: device.lastObservation, tested: Set(tested)))
         try save()
     }
 
@@ -137,15 +139,19 @@ public final class Repository {
 
     // MARK: Vulnérabilités
 
-    /// Renvoie l'entrée et indique si elle est nouvelle.
-    public func store(_ r: VulnerabilityRecord, software: DeclaredSoftware? = nil, verdict: MatchVerdict? = nil) throws -> (entry: VulnerabilityEntry, isNew: Bool) {
+    /// Renvoie l'entrée, indique si elle est nouvelle, et si son exploitation vient d'être constatée.
+    @discardableResult
+    public func store(_ r: VulnerabilityRecord, software: DeclaredSoftware? = nil, verdict: MatchVerdict? = nil) throws -> (entry: VulnerabilityEntry, isNew: Bool, becameExploited: Bool) {
         let id = r.id, data = try JSONEncoder().encode(r)
         let existing = try fetch(#Predicate<VulnerabilityEntry> { $0.cveID == id }, limit: 1).first
         let e = existing ?? VulnerabilityEntry(cveID: r.id, summary: r.summary, score: r.cvss?.score, published: r.published, isExploited: r.kevAdded != nil, record: data)
         if existing == nil { context.insert(e) }
+        let becameExploited = existing?.isExploited == false && r.kevAdded != nil
+        // Traitée avant que l'exploitation soit connue : la décision est à revoir.
+        if becameExploited { e.isDismissed = false }
         e.summary = r.summary; e.score = r.cvss?.score; e.isExploited = r.kevAdded != nil; e.record = data; e.updatedAt = Date()
         if let software { e.matchedSoftware = software.title; e.verdict = verdict?.rawValue }
-        return (e, existing == nil)
+        return (e, existing == nil, becameExploited)
     }
 
     // MARK: Serveurs
@@ -157,20 +163,71 @@ public final class Repository {
         m.server = server
         server.lastCheckedAt = date
         server.lastIssue = health.issues.max { $0.severity < $1.severity }?.message
+        server.lastFailure = nil; server.lastFailureAt = nil
         try save()
+    }
+
+    /// Contrôle sans réponse : l'ancien résultat ne prouve plus rien. Renvoie vrai si le serveur répondait jusque-là.
+    public func storeFailure(_ reason: String, for server: ServerRecord, at date: Date = Date()) throws -> Bool {
+        let wasReachable = server.lastFailure == nil
+        server.lastFailure = reason; server.lastFailureAt = date
+        try save()
+        return wasReachable
     }
 
     // MARK: Alertes
 
-    /// Renvoie nil si une alerte identique attend déjà d'être acquittée.
+    /// Renvoie l'alerte à signaler, ou nil si une alerte au moins aussi grave attend déjà d'être acquittée.
+    /// Une aggravation met à jour l'alerte en attente et doit être signalée de nouveau.
     @discardableResult
     public func raise(_ e: SecurityEvent) throws -> SecurityAlertRecord? {
         let key = e.key
-        guard try count(#Predicate<SecurityAlertRecord> { $0.key == key && !$0.isAcknowledged }) == 0 else { return nil }
+        let waiting = try fetch(#Predicate<SecurityAlertRecord> { $0.key == key && !$0.isAcknowledged })
+        if let worst = waiting.max(by: { $0.level < $1.level }) {
+            guard e.severity > worst.level else { return nil }
+            worst.severity = e.severity.rawValue; worst.title = e.title; worst.detail = e.detail; worst.date = e.date
+            try save()
+            return worst
+        }
         let a = SecurityAlertRecord(uuid: e.id, key: e.key, date: e.date, module: e.module, severity: e.severity, title: e.title, detail: e.detail)
         context.insert(a)
         try save()
         return a
+    }
+
+    // MARK: Score
+
+    /// Faits mesurés, hors chiffrement du Wi-Fi que seul l'iPhone connaît. Ce qui n'a pas été vérifié récemment reste nil.
+    public func postureFacts(wifiEncrypted: Bool?, now: Date = Date()) throws -> PostureFacts {
+        let limit = now.addingTimeInterval(-Posture.freshness)
+        var f = PostureFacts()
+        f.appLockEnabled = try settings().appLock
+        f.wifiEncrypted = wifiEncrypted
+        // Une analyse sans aucune réponse ne dit rien du réseau.
+        f.lastScan = try fetch(#Predicate<ScanSessionRecord> { $0.hostCount > 0 }, sort: [SortDescriptor(\.finishedAt, order: .reverse)], limit: 1).first?.finishedAt
+        // Les réseaux analysés il y a longtemps ne comptent plus.
+        let present = try fetch(#Predicate<DeviceRecord> { $0.respondedLastScan && $0.lastSeen > limit })
+        if !present.isEmpty {
+            f.unacknowledgedDevices = present.count { !$0.isAcknowledged }
+            let seen = present.map(\.lastObservation)
+            f.cleartextServices = seen.reduce(0) { n, h in n + (h?.openPorts.count { WellKnownPorts.cleartext.contains($0.port) } ?? 0) }
+            f.cleartextUntested = seen.count { ($0?.cleartextCheckedAt ?? .distantPast) <= limit }
+        }
+        let software = try fetch(nil as Predicate<SoftwareRecord>?)
+        f.softwareDeclared = software.count
+        // La vérification n'est à jour que si chaque logiciel l'est.
+        f.lastVulnerabilityCheck = software.contains { $0.lastCheckedAt == nil } ? nil : software.compactMap(\.lastCheckedAt).min()
+        let matches = try fetch(#Predicate<VulnerabilityEntry> { $0.verdict != nil && !$0.isDismissed })
+        f.exploitedMatches = matches.count(where: \.isExploited)
+        f.criticalMatches = matches.count { !$0.isExploited && ($0.score ?? 0) >= 9 }
+        let servers = try fetch(nil as Predicate<ServerRecord>?).map { $0.condition(at: now) }
+        f.serversTotal = servers.count
+        f.serversWithIssues = servers.count { if case .problem = $0 { true } else { false } }
+        f.serversChecked = f.serversWithIssues + servers.count { $0 == .good }
+        if try !fetch(nil as Predicate<PentestProjectRecord>?, limit: 1).isEmpty {
+            f.openCriticalFindings = try count(#Predicate<PentestFindingRecord> { $0.status == "open" && ($0.severity == "high" || $0.severity == "critical") })
+        }
+        return f
     }
 
     // MARK: Journal
@@ -219,6 +276,34 @@ public final class Repository {
         return try JSONEncoder.export.encode(try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)]).map {
             Row(sequence: $0.sequence, date: $0.date, module: $0.module, action: $0.action, scope: $0.scope, status: $0.status, result: $0.result, hash: $0.chainHash)
         })
+    }
+}
+
+extension DeviceRecord {
+    /// Dernière observation, complétée par les ports que l'analyse la plus récente n'a pas testés.
+    public var lastObservation: HostObservation? { observation.flatMap { try? JSONDecoder().decode(HostObservation.self, from: $0) } }
+}
+
+extension ServerRecord {
+    public enum Condition: Sendable, Equatable {
+        case never, good
+        /// Dernier contrôle trop ancien pour conclure.
+        case stale
+        case problem(String)
+        /// Ce qui empêche de considérer le serveur comme sain.
+        public var issue: String? {
+            switch self {
+            case .problem(let s): s
+            case .stale: "Dernier contrôle il y a plus de 7 jours"
+            case .never, .good: nil
+            }
+        }
+    }
+    public func condition(at date: Date = Date()) -> Condition {
+        if let f = lastFailure { return .problem("Injoignable : \(f)") }
+        guard let checked = lastCheckedAt else { return .never }
+        if let i = lastIssue { return .problem(i) }
+        return date.timeIntervalSince(checked) < Posture.freshness ? .good : .stale
     }
 }
 #endif

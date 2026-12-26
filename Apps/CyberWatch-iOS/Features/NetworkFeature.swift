@@ -109,6 +109,10 @@ final class NetworkModel {
             guard let scope, case .network(let network) = scope.target else { throw CyberError.notFound("périmètre réseau") }
             try await services.verifyPresence(on: network, scope: scopeID)
             let report = try await engine.scan(network, ports: profile.ports, policy: services.repository.policy()) { await progress($0) }
+            // Conserver ce relevé vide ferait passer un réseau muet, ou une permission manquante, pour un réseau sain.
+            guard !report.hosts.isEmpty else {
+                throw CyberError.unavailable("Aucun appareil n'a répondu sur \(network). Vérifiez le Wi-Fi et l'accès au réseau local (Réglages iOS › Confidentialité › Réseau local).")
+            }
             lastReport = report
             let outcome = try services.repository.store(report, scope: scope)
             lastDiff = outcome.diff
@@ -127,7 +131,7 @@ final class NetworkModel {
             try await services.verifyPresence(on: target, scope: device.key.split(separator: "|").first.flatMap { UUID(uuidString: String($0)) })
             let report = try await engine.scan(target, ports: ports, policy: services.repository.policy()) { await progress($0) }
             guard let h = report.hosts.first else { return "Aucune réponse de \(device.ip)" }
-            try services.repository.update(device, with: h)
+            try services.repository.update(device, with: h, tested: report.ports)
             return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
         }
     }
@@ -341,13 +345,13 @@ struct DiffRows: View {
 }
 
 extension DeviceRecord {
-    var findings: [NetworkFinding] { decodedObservation.map { NetworkRisk.assess(hosts: [$0]) } ?? [] }
+    var findings: [NetworkFinding] { lastObservation.map { NetworkRisk.assess(hosts: [$0]) } ?? [] }
     /// `low` : rien de sensible parmi les ports testés, ce qui ne prouve pas l'absence de faille.
     var risk: Severity { max(NetworkRisk.level(findings), .low) }
     /// Position stable sur le radar, tirée de l'adresse.
     var radarID: UUID { let v = UInt32(truncatingIfNeeded: sortKey) &* 2_654_435_769; return UUID(uuid: (UInt8(v >> 24), UInt8(v >> 16 & 255), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(sortKey >> 24 & 255), UInt8(sortKey >> 16 & 255), UInt8(sortKey >> 8 & 255), UInt8(sortKey & 255))) }
     /// 1 ms ou moins au centre, 1 s au bord ; sans mesure, à mi-distance.
-    var radarStrength: Double { decodedObservation?.latencyMS.map { 1 - min(max(log10(max($0, 1)) / 3, 0), 1) } ?? 0.5 }
+    var radarStrength: Double { lastObservation?.latencyMS.map { 1 - min(max(log10(max($0, 1)) / 3, 0), 1) } ?? 0.5 }
 }
 
 struct DeviceRow: View {
@@ -380,7 +384,7 @@ struct DeviceView: View {
     }
     private func test(_ ports: [UInt16]) { Task { await app.network.testPorts(of: device, ports: ports) } }
     var body: some View {
-        let o = device.decodedObservation
+        let o = device.lastObservation
         List {
             Section("Identité") {
                 TextField("Nom personnalisé", text: Binding(get: { device.customName ?? "" }, set: { device.customName = $0.isEmpty ? nil : $0 })).cyberRow()
@@ -421,7 +425,7 @@ struct DeviceView: View {
             Section {
                 ForEach(o?.openPorts ?? []) { p in
                     HStack {
-                        Text("\(p.port)").font(.body.monospaced()).foregroundStyle(CleartextPorts.all.contains(p.port) ? CW.orange : CW.green)
+                        Text("\(p.port)").font(.body.monospaced()).foregroundStyle(WellKnownPorts.cleartext.contains(p.port) ? CW.orange : CW.green)
                         Spacer()
                         Text(p.usualService.map { "\($0) (supposé)" } ?? "Service inconnu").font(.caption).foregroundStyle(CW.secondary)
                         if let u = Self.page(device.ip, p.port) { Link(destination: u) { Image(systemName: "safari") }.accessibilityLabel("Ouvrir dans Safari") }

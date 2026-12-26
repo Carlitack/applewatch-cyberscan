@@ -80,6 +80,26 @@ final class NetworkTests: XCTestCase {
         XCTAssertEqual(d.portChanges.first?.opened, [80], "443 n'était pas testé auparavant : pas un changement")
         XCTAssertEqual(d.portChanges.first?.closed, [22])
     }
+    /// Régression : une découverte rapide effaçait le Telnet trouvé par une analyse étendue, et le score remontait.
+    func testQuickScanKeepsWhatItDidNotTest() {
+        let t0 = Date(timeIntervalSince1970: 0), t1 = Date(timeIntervalSince1970: 100)
+        func host(_ ports: [UInt16], _ d: Date, _ name: String? = nil) -> HostObservation {
+            .init(ip: IPv4("10.0.0.1")!, hostname: name, openPorts: ports.map { .init(port: $0, latencyMS: 1) }, lastSeen: d)
+        }
+        let full = host([22, 23, 80], t0).completed(by: nil, tested: Set(PortProfile.extended.ports))
+        XCTAssertEqual(full.cleartextCheckedAt, t0)
+        let quick = host([443], t1).completed(by: full, tested: [80, 443])
+        XCTAssertEqual(quick.openPorts.map(\.port), [22, 23, 443], "80 testé et fermé, le reste conservé")
+        XCTAssertEqual(quick.cleartextCheckedAt, t0)
+        XCTAssertNil(host([443], t1).completed(by: nil, tested: [443]).cleartextCheckedAt)
+        XCTAssertEqual(host([443], t1, "imprimante").completed(by: host([23], t0, "nas"), tested: [443]).openPorts.map(\.port), [443], "adresse reprise par une autre machine")
+        for p in [PortProfile.common, .extended] { XCTAssertTrue(Set(p.ports).isSuperset(of: WellKnownPorts.cleartext), p.title) }
+    }
+    /// Les observations enregistrées par les versions précédentes restent lisibles.
+    func testObservationWithoutCleartextDateIsReadable() throws {
+        let old = #"{"ip":\#(String(decoding: try JSONEncoder().encode(IPv4("10.0.0.1")!), as: UTF8.self)),"services":[],"openPorts":[],"lastSeen":0}"#
+        XCTAssertNil(try JSONDecoder().decode(HostObservation.self, from: Data(old.utf8)).cleartextCheckedAt)
+    }
     func testLatencyStats() {
         XCTAssertNil(LatencyStats(samples: [nil, nil]))
         let s = LatencyStats(samples: [10, nil, 20, 12])!

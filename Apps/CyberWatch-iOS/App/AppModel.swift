@@ -80,37 +80,9 @@ final class AppModel {
 
     func refreshPosture() {
         do {
-            posture = Posture(try facts())
+            posture = Posture(try services.repository.postureFacts(wifiEncrypted: wifi.isEncrypted))
             watch.publish(posture)
         } catch { services.message = error.localizedDescription }
-    }
-
-    private func facts() throws -> PostureFacts {
-        let r = services.repository
-        var f = PostureFacts()
-        f.appLockEnabled = try r.settings().appLock
-        f.wifiEncrypted = wifi.isEncrypted
-        if let last = try r.fetch(nil as Predicate<ScanSessionRecord>?, sort: [SortDescriptor(\.finishedAt, order: .reverse)], limit: 1).first {
-            f.lastScan = last.finishedAt
-            f.unacknowledgedDevices = try r.count(#Predicate<DeviceRecord> { !$0.isAcknowledged && $0.respondedLastScan })
-            let responding = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan })
-            f.cleartextServices = responding.compactMap(\.decodedObservation).reduce(0) { n, h in n + h.openPorts.count { CleartextPorts.all.contains($0.port) } }
-        }
-        let software = try r.fetch(nil as Predicate<SoftwareRecord>?)
-        f.softwareDeclared = software.count
-        // La vérification n'est à jour que si chaque logiciel l'est.
-        f.lastVulnerabilityCheck = software.contains { $0.lastCheckedAt == nil } ? nil : software.compactMap(\.lastCheckedAt).min()
-        let matches = try r.fetch(#Predicate<VulnerabilityEntry> { $0.verdict != nil && !$0.isDismissed })
-        f.exploitedMatches = matches.count(where: \.isExploited)
-        f.criticalMatches = matches.count { !$0.isExploited && ($0.score ?? 0) >= 9 }
-        let servers = try r.fetch(nil as Predicate<ServerRecord>?)
-        f.serversTotal = servers.count
-        f.serversChecked = servers.count { $0.lastCheckedAt != nil }
-        f.serversWithIssues = servers.count { $0.lastIssue != nil }
-        if try !r.fetch(nil as Predicate<PentestProjectRecord>?, limit: 1).isEmpty {
-            f.openCriticalFindings = try r.count(#Predicate<PentestFindingRecord> { $0.status == "open" && ($0.severity == "high" || $0.severity == "critical") })
-        }
-        return f
     }
 
     // MARK: Cycle de vie

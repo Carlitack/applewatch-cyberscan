@@ -239,6 +239,9 @@ public enum SchemaV1: VersionedSchema {
         public var services: [String]
         public var lastCheckedAt: Date?
         public var lastIssue: String?
+        /// Dernier essai sans réponse. Effacé dès qu'un contrôle aboutit.
+        public var lastFailure: String?
+        public var lastFailureAt: Date?
         public var createdAt: Date
         public var updatedAt: Date
         @Relationship(deleteRule: .cascade, inverse: \ServerMetric.server) public var metrics: [ServerMetric] = []

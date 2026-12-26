@@ -3,7 +3,9 @@ import CyberCore
 import Database
 import NetworkScanner
 import SecurityEngine
+import SSHManager
 import SwiftData
+@testable import VulnerabilityMonitor
 import XCTest
 
 @MainActor
@@ -49,6 +51,67 @@ final class DatabaseTests: XCTestCase {
         a.isAcknowledged = true
         try r.save()
         XCTAssertNotNil(try r.raise(event()))
+    }
+    /// Régression : un disque passé de 86 à 96 % restait signalé « élevé » tant que l'alerte n'était pas acquittée.
+    func testWorseningAlertIsRaisedAgain() throws {
+        let r = try repo()
+        func event(_ s: Severity, _ detail: String) -> SecurityEvent { .init(module: .servers, severity: s, title: "srv", detail: detail, key: "disk") }
+        let id = try XCTUnwrap(r.raise(event(.high, "86 %"))).uuid
+        XCTAssertNil(try r.raise(event(.medium, "80 %")))
+        let worse = try XCTUnwrap(r.raise(event(.critical, "96 %")))
+        XCTAssertEqual(worse.uuid, id); XCTAssertEqual(worse.level, .critical); XCTAssertEqual(worse.detail, "96 %")
+        XCTAssertEqual(try r.fetch(nil as Predicate<SecurityAlertRecord>?).count, 1)
+    }
+    func testScoreIgnoresEmptyStaleAndUntestedScans() throws {
+        let r = try repo(), scope = try AuthorizedScope(label: "labo", target: .network(net), justification: "propriétaire")
+        func state(_ id: String) throws -> PostureIndicator.State? { try Posture(r.postureFacts(wifiEncrypted: nil)).indicators.first { $0.id == id }?.state }
+        _ = try r.store(report([]), scope: scope)
+        XCTAssertNil(try r.postureFacts(wifiEncrypted: nil).lastScan, "un relevé vide ne prouve rien")
+        XCTAssertEqual(try state("devices"), .unknown)
+        // Port 80 seul : présence connue, ports en clair non.
+        _ = try r.store(report(["10.0.0.1"]), scope: scope)
+        XCTAssertNotNil(try r.postureFacts(wifiEncrypted: nil).lastScan)
+        XCTAssertEqual(try state("cleartext"), .unknown)
+        let d = try XCTUnwrap(r.fetch(nil as Predicate<DeviceRecord>?).first)
+        try r.update(d, with: .init(ip: IPv4("10.0.0.1")!, openPorts: [.init(port: 23, latencyMS: 1)], lastSeen: .now), tested: PortProfile.extended.ports)
+        XCTAssertEqual(try state("cleartext"), .bad)
+        // Une analyse qui ne teste pas ces ports ne fait pas disparaître Telnet.
+        _ = try r.store(report(["10.0.0.1"]), scope: scope)
+        XCTAssertEqual(try state("cleartext"), .bad)
+        XCTAssertEqual(d.lastObservation?.openPorts.map(\.port), [23, 80])
+        XCTAssertNil(try r.postureFacts(wifiEncrypted: nil, now: .now.addingTimeInterval(8 * 86400)).unacknowledgedDevices, "appareils vus il y a plus de 7 jours")
+    }
+    func testUnreachableServerIsNotHealthy() throws {
+        let r = try repo(), s = ServerRecord(name: "srv", host: "srv.exemple.fr", port: 22, user: "u")
+        r.context.insert(s)
+        try r.save()
+        XCTAssertEqual(s.condition(), .never)
+        let healthy = try ServerHealth(parsing: "#mem\nMemTotal: 100 kB\nMemAvailable: 90 kB\n")
+        try r.store(healthy, for: s)
+        XCTAssertEqual(s.condition(), .good)
+        XCTAssertEqual(s.condition(at: .now.addingTimeInterval(8 * 86400)), .stale)
+        XCTAssertTrue(try r.storeFailure("délai dépassé", for: s))
+        XCTAssertFalse(try r.storeFailure("délai dépassé", for: s), "déjà signalé")
+        XCTAssertNotNil(s.condition().issue)
+        let f = try r.postureFacts(wifiEncrypted: nil)
+        XCTAssertEqual([f.serversTotal, f.serversChecked, f.serversWithIssues], [1, 1, 1])
+        try r.store(healthy, for: s)
+        XCTAssertEqual(s.condition(), .good)
+        XCTAssertNil(s.lastFailureAt)
+    }
+    func testExploitationDiscoveredLaterReopensTheEntry() throws {
+        let r = try repo()
+        var v = VulnerabilityRecord(id: "CVE-2024-0001", summary: "", references: [], configurations: [])
+        let first = try r.store(v)
+        XCTAssertTrue(first.isNew); XCTAssertFalse(first.becameExploited)
+        first.entry.isDismissed = true
+        XCTAssertFalse(try r.store(v).becameExploited)
+        XCTAssertTrue(first.entry.isDismissed)
+        v.kevAdded = "2024-07-01"
+        let again = try r.store(v)
+        XCTAssertFalse(again.isNew); XCTAssertTrue(again.becameExploited)
+        XCTAssertFalse(again.entry.isDismissed, "à revoir")
+        XCTAssertFalse(try r.store(v).becameExploited, "signalé une seule fois")
     }
     func testAuditLogDetectsTamperingAndSurvivesPurge() throws {
         let r = try repo()

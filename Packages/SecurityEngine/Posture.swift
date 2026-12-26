@@ -22,11 +22,14 @@ public struct PostureFacts: Sendable, Equatable {
     public var lastScan: Date?
     public var unacknowledgedDevices: Int?
     public var cleartextServices: Int?
+    /// Appareils présents dont les ports en clair n'ont pas été testés récemment.
+    public var cleartextUntested = 0
     public var softwareDeclared = 0
     public var lastVulnerabilityCheck: Date?
     public var exploitedMatches = 0
     public var criticalMatches = 0
     public var serversTotal = 0
+    /// Contrôlés récemment, ou injoignables au dernier essai.
     public var serversChecked = 0
     public var serversWithIssues = 0
     public var openCriticalFindings: Int?
@@ -51,7 +54,8 @@ public struct Posture: Sendable, Equatable {
     public let score: Int?
     public let coveragePercent: Int
     public static let minimumCoverage = 30
-    static let freshness: TimeInterval = 7 * 86400
+    /// Au-delà, une mesure ne dit plus rien de l'état actuel.
+    public static let freshness: TimeInterval = 7 * 86400
 
     public init(_ f: PostureFacts, now: Date = Date()) {
         func fresh(_ d: Date?) -> Bool { d.map { now.timeIntervalSince($0) < Self.freshness } ?? false }
@@ -65,10 +69,14 @@ public struct Posture: Sendable, Equatable {
             f.wifiEncrypted.map { $0 ? "Le réseau actuel est chiffré." : "Réseau ouvert ou WEP : trafic local exposé." } ?? "Type de sécurité non communiqué par iOS.")
         add("devices", "Appareils du réseau reconnus", 15,
             !fresh(f.lastScan) ? .unknown : f.unacknowledgedDevices.map { $0 == 0 ? .good : $0 <= 2 ? .partial : .bad } ?? .unknown,
-            !fresh(f.lastScan) ? "Aucune analyse réseau depuis 7 jours." : "\(f.unacknowledgedDevices ?? 0) appareil(s) non reconnu(s).")
+            !fresh(f.lastScan) ? "Aucune analyse réseau depuis 7 jours." : f.unacknowledgedDevices.map { "\($0) appareil(s) non reconnu(s)." } ?? "Aucun appareil n'a répondu.")
         add("cleartext", "Services non chiffrés", 15,
-            !fresh(f.lastScan) ? .unknown : f.cleartextServices.map { $0 == 0 ? .good : .bad } ?? .unknown,
-            !fresh(f.lastScan) ? "Aucune analyse réseau depuis 7 jours." : "\(f.cleartextServices ?? 0) port(s) FTP, Telnet ou VNC ouvert(s).")
+            // Un port trouvé ouvert suffit à conclure ; son absence ne vaut que si tous les appareils ont été testés.
+            !fresh(f.lastScan) ? .unknown : f.cleartextServices.map { $0 > 0 ? .bad : f.cleartextUntested > 0 ? .unknown : .good } ?? .unknown,
+            !fresh(f.lastScan) ? "Aucune analyse réseau depuis 7 jours."
+                : f.cleartextServices == nil ? "Aucun appareil n'a répondu."
+                : f.cleartextServices == 0 && f.cleartextUntested > 0 ? "FTP, Telnet et VNC non testés sur \(f.cleartextUntested) appareil(s) : lancez une analyse « Courant »."
+                : "\(f.cleartextServices ?? 0) port(s) FTP, Telnet ou VNC ouvert(s).")
         let vulnerabilitiesKnown = f.softwareDeclared > 0 && fresh(f.lastVulnerabilityCheck)
         add("cve", "Vulnérabilités à vérifier", 25,
             !vulnerabilitiesKnown ? .unknown : f.exploitedMatches > 0 ? .bad : f.criticalMatches > 0 ? .partial : .good,
@@ -76,7 +84,9 @@ public struct Posture: Sendable, Equatable {
                 : "\(f.exploitedMatches) exploitée(s) selon CISA, \(f.criticalMatches) critique(s) correspondant à vos versions.")
         add("servers", "Santé des serveurs", 10,
             f.serversChecked == 0 ? .unknown : f.serversWithIssues == 0 ? .good : f.serversWithIssues < f.serversChecked ? .partial : .bad,
-            f.serversTotal == 0 ? "Aucun serveur configuré." : "\(f.serversWithIssues) serveur(s) en anomalie sur \(f.serversChecked) vérifié(s).")
+            f.serversTotal == 0 ? "Aucun serveur configuré." : f.serversChecked == 0 ? "Aucun contrôle depuis 7 jours."
+                : "\(f.serversWithIssues) serveur(s) en anomalie ou injoignable(s) sur \(f.serversChecked) contrôlé(s)."
+                    + (f.serversTotal > f.serversChecked ? " \(f.serversTotal - f.serversChecked) sans contrôle récent." : ""))
         add("findings", "Constats de pentest ouverts", 10,
             f.openCriticalFindings.map { $0 == 0 ? .good : .bad } ?? .unknown,
             f.openCriticalFindings.map { "\($0) constat(s) élevé(s) ou critique(s) non corrigé(s)." } ?? "Aucun projet.")
@@ -88,5 +98,3 @@ public struct Posture: Sendable, Equatable {
         score = coveragePercent < Self.minimumCoverage ? nil : Int((known.reduce(0) { $0 + $1.points } / Double(weight) * 100).rounded())
     }
 }
-
-public enum CleartextPorts { public static let all: Set<UInt16> = [21, 23, 5900] }

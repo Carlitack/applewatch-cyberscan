@@ -137,6 +137,19 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
 
     public var serversWithIssues: Int { servers.count { $0.issue != nil } }
 
+    /// Intègre une alerte reçue à part. Renvoie vrai s'il faut la signaler : une alerte aggravée garde son identifiant,
+    /// et une alerte plus ancienne que l'instantané, mais absente de lui, a déjà été acquittée.
+    public mutating func receive(_ a: WatchAlert) -> Bool {
+        if let i = alerts.firstIndex(where: { $0.id == a.id }) {
+            if a.date >= alerts[i].date { alerts[i] = a }
+            return true
+        }
+        guard a.date > date else { return alertCount > alerts.count }
+        alerts.insert(a, at: 0)
+        alertCount += 1
+        return true
+    }
+
     public func trimmed() -> DashboardSnapshot {
         func cut(_ s: String) -> String { s.count > 120 ? String(s.prefix(119)) + "…" : s }
         func items(_ l: [Item]) -> [Item] { l.prefix(Self.listLimit).map { Item(id: $0.id, title: cut($0.title), detail: cut($0.detail), severity: $0.severity) } }

@@ -28,10 +28,17 @@
 | Verrouillage de l'app | 10 | activé | – | désactivé |
 | Chiffrement du Wi-Fi | 15 | WPA et suivants | – | ouvert ou WEP |
 | Appareils reconnus (analyse < 7 j) | 15 | tous | 1 ou 2 inconnus | 3 et plus |
-| Services en clair : ports 21, 23, 5900 (< 7 j) | 15 | aucun | – | au moins un |
+| Services en clair : ports 21, 23, 5900 (< 7 j) | 15 | aucun, tous les appareils testés | – | au moins un |
 | Vulnérabilités à vérifier (< 7 j) | 25 | aucune critique | critique (≥ 9) | exploitée (KEV) |
-| Santé des serveurs | 10 | sans anomalie | certains | tous |
+| Santé des serveurs (< 7 j) | 10 | sans anomalie | certains en anomalie ou injoignables | tous |
 | Constats de pentest élevés ou critiques | 10 | aucun ouvert | – | au moins un |
+
+Règles :
+
+- Une analyse sans aucune réponse échoue et n'est pas conservée : elle peut venir d'une permission refusée.
+- Seuls comptent les appareils vus depuis moins de 7 jours.
+- Une découverte rapide n'efface pas les ports qu'elle n'a pas testés. Un appareil jamais testé sur 21, 23 et 5900 rend l'indicateur « non mesuré ».
+- Un serveur qui ne répond plus est en anomalie. L'échec n'est pas retenu si l'iPhone est hors ligne, si l'opération est arrêtée ou si l'empreinte attend d'être approuvée.
 
 ## Seuils serveur
 
@@ -42,6 +49,7 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 | Verdict | Signification |
 |---|---|
 | Version dans la plage publiée | NVD liste la version. À vérifier : correctif éventuellement rétroporté |
+| Version probablement concernée | Seul un suffixe (« 7.7p1 », « 1.18.0-6ubuntu14 ») distingue la version de la borne incluse. Souvent la même, parfois un correctif : à vérifier |
 | Plage concernée sous conditions | NVD exige aussi un autre composant |
 | Version hors plage | Non retenue |
 | Non déterminable | Version non comparable ou plage non précisée. Non retenue dans la liste à vérifier |

@@ -35,6 +35,7 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(h.disks, [.init(mount: "/", totalKB: 1000, usedPercent: 96)])
         XCTAssertEqual(h.failedUnits, ["nginx.service"])
         XCTAssertEqual(h.issues.map(\.severity), [.critical, .high, .high])
+        XCTAssertEqual(h.issues.map(\.key), ["disk|/", "memory", "units"], "la clé ne dépend pas de la valeur mesurée")
         XCTAssertThrowsError(try ServerHealth(parsing: "sh: command not found"))
     }
     /// Régression : une valeur absurde envoyée par le serveur arrêtait l'app.
@@ -90,6 +91,20 @@ final class PostureTests: XCTestCase {
         XCTAssertEqual(p.coveragePercent, 55)
         XCTAssertEqual(p.score, 59) // (10 + 15 + 7,5 + 0) / 55
     }
+    /// Régression : une découverte rapide, qui ne teste pas ces ports, donnait « aucun service en clair ».
+    func testUntestedCleartextPortsAreUnknown() {
+        var f = PostureFacts()
+        f.lastScan = .now; f.unacknowledgedDevices = 0; f.cleartextServices = 0; f.cleartextUntested = 1
+        func state() -> PostureIndicator.State? { Posture(f).indicators.first { $0.id == "cleartext" }?.state }
+        XCTAssertEqual(state(), .unknown)
+        f.cleartextServices = 1
+        XCTAssertEqual(state(), .bad, "un port trouvé ouvert suffit à conclure")
+        f.cleartextServices = 0; f.cleartextUntested = 0
+        XCTAssertEqual(state(), .good)
+        f.cleartextServices = nil; f.unacknowledgedDevices = nil
+        XCTAssertEqual(state(), .unknown, "aucun appareil n'a répondu")
+        XCTAssertNil(Posture(f).score)
+    }
     func testStaleScanIsUnknown() {
         var f = PostureFacts()
         f.lastScan = .now.addingTimeInterval(-8 * 86400); f.unacknowledgedDevices = 0; f.cleartextServices = 0
@@ -124,6 +139,21 @@ final class WatchProtocolTests: XCTestCase {
         p.apply(running) // arrivé en retard
         XCTAssertEqual(p.entries[0].operation.status, .completed)
         XCTAssertTrue(p.resendable().isEmpty)
+    }
+    func testAlertsReceivedBySnapshot() {
+        func alert(_ id: UUID, _ s: Severity, _ d: Date) -> WatchAlert { .init(id: id, date: d, module: .servers, severity: s, title: "t", detail: "d") }
+        let now = Date(), id = UUID()
+        var s = DashboardSnapshot(); s.date = now
+        XCTAssertFalse(s.receive(alert(UUID(), .high, now.addingTimeInterval(-60))), "déjà acquittée sur l'iPhone")
+        XCTAssertEqual(s.alertCount, 0)
+        XCTAssertTrue(s.receive(alert(id, .high, now.addingTimeInterval(1))))
+        XCTAssertTrue(s.receive(alert(id, .critical, now.addingTimeInterval(2))), "aggravée")
+        XCTAssertEqual(s.alerts.map(\.severity), [.critical]); XCTAssertEqual(s.alertCount, 1)
+        XCTAssertTrue(s.receive(alert(id, .high, now)), "arrivée en retard : toujours en attente")
+        XCTAssertEqual(s.alerts.map(\.severity), [.critical])
+        s.date = now.addingTimeInterval(10); s.alertCount = 40
+        XCTAssertTrue(s.receive(alert(UUID(), .high, now)), "liste tronquée : peut encore être en attente")
+        XCTAssertEqual(s.alertCount, 40)
     }
     func testPendingExpires() {
         var p = PendingCommands()

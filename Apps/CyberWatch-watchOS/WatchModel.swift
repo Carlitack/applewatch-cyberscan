@@ -76,9 +76,7 @@ final class WatchModel {
             ComplicationStore.save(s)
             WidgetCenter.shared.reloadAllTimelines()
         case .alert(let a):
-            guard !snapshot.alerts.contains(where: { $0.id == a.id }) else { return }
-            snapshot.alerts.insert(a, at: 0)
-            snapshot.alertCount += 1
+            guard snapshot.receive(a) else { return }
             ComplicationStore.save(snapshot)
             if a.severity >= .high { WKInterfaceDevice.current().play(.notification) }
         case .failure(let reason): message = reason

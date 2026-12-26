@@ -8,6 +8,7 @@ import SSHManager
 import SwiftData
 import SwiftUI
 import UIKit
+import WiFiAnalyzer
 
 @Observable
 final class ServersModel {
@@ -84,16 +85,35 @@ final class ServersModel {
         let name = (try? server(id))?.name
         return await services.operations.run(id: operation, module: .servers, action: "État du serveur", scope: name) { [self] _ in
             let s = try server(id)
-            let o = try await execute(ServerHealth.probeCommand, on: s)
-            let health = try ServerHealth(parsing: o.standardOutput)
+            let health: ServerHealth
+            do { health = try ServerHealth(parsing: await execute(ServerHealth.probeCommand, on: s).standardOutput) }
+            catch {
+                await recordFailure(error, of: s)
+                throw error
+            }
+            guard s.modelContext != nil else { throw CyberError.notFound("serveur") } // supprimé pendant le contrôle
             try services.repository.store(health, for: s)
             for i in health.issues where i.severity >= .high {
                 // Clé sans la valeur mesurée, pour ne pas répéter l'alerte à chaque variation.
-                services.raise(SecurityEvent(module: .servers, severity: i.severity, title: s.name, detail: i.message, key: "server|\(s.uuid)|\(i.message.prefix(12))"))
+                services.raise(SecurityEvent(module: .servers, severity: i.severity, title: s.name, detail: i.message, key: "server|\(s.uuid)|\(i.key)"))
             }
             services.onDataChange?()
             func percent(_ v: Double?) -> String { v.map { String(format: "%.0f %%", $0) } ?? "—" }
             return health.issues.first?.message ?? "CPU \(percent(health.cpuPercent)), RAM \(percent(health.memoryPercent))"
+        }
+    }
+    /// Un serveur muet n'est pas un serveur sain. Rien n'est retenu quand l'échec ne vient pas de lui :
+    /// opération arrêtée, iPhone hors ligne ou sur un autre réseau, empreinte qui attend d'être approuvée.
+    private func recordFailure(_ error: any Error, of s: ServerRecord) async {
+        switch error {
+        case is CancellationError, SSHError.unknownHostKey: return
+        case is SSHError, CyberError.malformedResponse: break
+        default: return
+        }
+        guard !Task.isCancelled, await ConnectionMonitor.current()?.interface != ConnectionSnapshot.Interface.none, s.modelContext != nil else { return }
+        let reason = error.localizedDescription
+        if services.attempt({ try services.repository.storeFailure(reason, for: s) }) == true {
+            services.raise(SecurityEvent(module: .servers, severity: .high, title: "\(s.name) ne répond plus", detail: reason, key: "server|\(s.uuid)|unreachable"))
         }
     }
     func checkAll() async {
@@ -134,11 +154,12 @@ struct ServersView: View {
             ForEach(servers) { s in
                 NavigationLink { ServerView(server: s) } label: {
                     HStack {
-                        Image(systemName: s.lastCheckedAt == nil ? "questionmark.circle" : s.lastIssue == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(s.lastCheckedAt == nil ? CW.secondary : s.lastIssue == nil ? CW.green : CW.orange)
+                        let state = s.condition()
+                        Image(systemName: state == .never || state == .stale ? "questionmark.circle" : state == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(state == .never || state == .stale ? CW.secondary : state == .good ? CW.green : CW.orange)
                         VStack(alignment: .leading) {
                             Text(s.name).font(.headline)
-                            Text(s.lastIssue ?? "\(s.user)@\(s.host):\(String(s.port))").font(.caption).foregroundStyle(CW.secondary)
+                            Text(state.issue ?? "\(s.user)@\(s.host):\(String(s.port))").font(.caption).foregroundStyle(CW.secondary)
                         }
                     }
                 }.cyberRow()
@@ -169,6 +190,12 @@ struct ServerView: View {
         let busy = app.services.operations.isRunning(.servers)
         List {
             Section("État") {
+                if let f = server.lastFailure {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Injoignable\(server.lastFailureAt.map { " " + $0.formatted(.relative(presentation: .named)) } ?? "")", systemImage: "exclamationmark.triangle.fill").foregroundStyle(CW.orange)
+                        Text(f + (health == nil ? "" : " Les mesures ci-dessous datent du dernier contrôle réussi.")).font(.caption).foregroundStyle(CW.secondary)
+                    }.cyberRow()
+                }
                 if let h = health {
                     if let c = h.cpuPercent { gauge("Processeur", c) }
                     if let m = h.memoryPercent { gauge("Mémoire", m) }

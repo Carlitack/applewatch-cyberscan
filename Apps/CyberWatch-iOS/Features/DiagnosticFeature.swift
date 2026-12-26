@@ -37,7 +37,7 @@ struct Diagnostic: Encodable {
         counts = ["appareils": devices.count, "appareils_en_ligne": devices.count(where: \.respondedLastScan),
                   "appareils_avec_nom": devices.count { $0.hostname != nil },
                   "serveurs": servers.count, "logiciels": try r.fetch(nil as Predicate<SoftwareRecord>?).count]
-        let seen = devices.compactMap(\.decodedObservation)
+        let seen = devices.compactMap(\.lastObservation)
         openPorts = seen.flatMap(\.openPorts).reduce(into: [:]) { $0[Int($1.port), default: 0] += 1 }
         bonjourTypes = seen.flatMap(\.services).reduce(into: [:]) { $0[$1.type, default: 0] += 1 }
         operations = try r.fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence, order: .reverse)], limit: 40).map {
