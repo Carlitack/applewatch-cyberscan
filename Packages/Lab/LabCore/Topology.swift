@@ -59,8 +59,10 @@ public struct Topology: Sendable, Hashable {
         for (i, hub) in hubs.enumerated() {
             let y = slot * (Double(i) + 0.5), ring = around[hub] ?? []
             put(hub, 0.5, y)
+            // An odd number of places: no two of them face each other, so a line between them never crosses the gateway.
+            let places = ring.count | 1
             for (k, id) in ring.enumerated() {
-                let angle = Double(k) / Double(ring.count) * 2 * .pi - .pi / 2
+                let angle = Double(k) / Double(places) * 2 * .pi - .pi / 2
                 // Two rings when one is too crowded for the names.
                 let far = ring.count > 10 && k % 2 == 1 ? 0.55 : 1
                 put(id, 0.5 + cos(angle) * 0.38 * far, y + sin(angle) * slot * 0.4 * far)

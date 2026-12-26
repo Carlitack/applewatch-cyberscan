@@ -54,7 +54,7 @@ struct OverviewView: View {
             Section { LinkState().font(.footnote) }
             if model.may(.operate) {
                 Section {
-                    Button("Arrêt d’urgence", systemImage: "octagon.fill", role: .destructive) { isStopping = true }.tint(.red)
+                    Button(role: .destructive) { isStopping = true } label: { GraveLabel("Arrêt d’urgence", "octagon.fill") }
                 } footer: { Text("Annule toutes les opérations de l’espace et met ses règles automatiques en pause.") }
             }
         }

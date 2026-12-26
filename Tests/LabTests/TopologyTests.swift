@@ -23,6 +23,19 @@ import Testing
         #expect(Topology(machines: machines.reversed(), links: links.reversed()) == t)
     }
 
+    /// A line that crosses a third machine reads as two links that do not exist.
+    @Test(arguments: 2...12) func noLineCrossesTheGateway(count: Int) throws {
+        let names = (0..<count).map { "m\($0)" }
+        let links = names.map { link($0, "box", gateway: true) } + names.flatMap { a in names.filter { $0 > a }.map { link(a, $0) } }
+        let t = Topology(machines: try (names + ["box"]).map { try machine($0) }, links: links)
+        let box = try #require(t.nodes.first)
+        for e in t.edges where !e.isGateway {
+            let (dx, dy) = (e.to.x - e.from.x, e.to.y - e.from.y)
+            let distance = abs(dx * (e.from.y - box.y) - dy * (e.from.x - box.x)) / (dx * dx + dy * dy).squareRoot()
+            #expect(distance > 0.01, "\(e.from.name) – \(e.to.name)")
+        }
+    }
+
     @Test func worksWithoutAGateway() throws {
         #expect(Topology(machines: [], links: []).nodes.isEmpty)
         let t = Topology(machines: try ["a", "b", "c"].map { try machine($0) }, links: [link("a", "b"), link("b", "c")])

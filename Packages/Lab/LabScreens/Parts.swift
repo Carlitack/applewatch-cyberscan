@@ -47,6 +47,15 @@ struct Loaded<Value: Sendable, Content: View, Always: View>: View {
     }
 }
 
+/// The label of a button that stops or ends something. A list gives its own
+/// colour to the symbol, whatever the role of the button.
+struct GraveLabel: View {
+    let title: String, symbol: String
+    init(_ title: String, _ symbol: String) { self.title = title; self.symbol = symbol }
+
+    var body: some View { Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(.red) } }
+}
+
 struct ProblemRow: View {
     let text: String
     init(_ text: String) { self.text = text }

@@ -81,7 +81,7 @@ struct ScopeView: View {
             if model.may(.own), !s.revoked {
                 Section {
                     Button("Modifier…", systemImage: "pencil") { isChanging = true }
-                    Button("Révoquer…", systemImage: "xmark.octagon", role: .destructive) { isRevoking = true }.tint(.red)
+                    Button(role: .destructive) { isRevoking = true } label: { GraveLabel("Révoquer…", "xmark.octagon") }
                 } footer: { Text("Une modification crée une nouvelle version. Les opérations demandées avec l’ancienne s’arrêtent.") }
             }
         }
