@@ -101,16 +101,13 @@ private struct NewFindings: View {
     let days: [Summary.NewFinding]
 
     private struct Bar: Identifiable {
-        var day: String, severity: Severity, count: Int
-        var id: String { day + severity.rawValue }
+        var day: Date, severity: Severity, count: Int
+        var id: String { "\(day.timeIntervalSinceReferenceDate) \(severity.rawValue)" }
     }
-    /// « 26/12 » for 2026-12-26.
-    private static func label(_ day: String) -> String { day.split(separator: "-").dropFirst().reversed().joined(separator: "/") }
-    /// Today and a few days before: one label for each day would not fit.
-    private var marks: [String] { stride(from: days.count - 1, through: 0, by: -max(1, days.count / 4)).map { Self.label(days[$0].day) } }
     private var bars: [Bar] {
-        days.flatMap { d in
-            [(Severity.critical, d.critical), (.high, d.high), (.medium, d.medium), (.low, d.low), (.info, d.info)].map { Bar(day: Self.label(d.day), severity: $0.0, count: $0.1) }
+        days.flatMap { d -> [Bar] in
+            guard let day = d.date else { return [] }
+            return [(Severity.critical, d.critical), (.high, d.high), (.medium, d.medium), (.low, d.low), (.info, d.info)].map { Bar(day: day, severity: $0.0, count: $0.1) }
         }
     }
 
@@ -119,10 +116,15 @@ private struct NewFindings: View {
             Text("Aucun ces derniers jours.").foregroundStyle(.secondary)
         } else {
             Chart(bars) { b in
-                BarMark(x: .value("Jour", b.day), y: .value("Constats", b.count)).foregroundStyle(by: .value("Gravité", b.severity.word))
+                BarMark(x: .value("Jour", b.day, unit: .day), y: .value("Constats", b.count)).foregroundStyle(by: .value("Gravité", b.severity.word))
             }
             .chartForegroundStyleScale(domain: Severity.shown.map(\.word), range: Severity.shown.map(\.color))
-            .chartXAxis { AxisMarks(values: marks) }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) {
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.day().month(.twoDigits))
+                }
+            }
         }
     }
 }

@@ -91,4 +91,13 @@ private let shared = URL(filePath: #filePath).deletingLastPathComponent()
         #expect(try JSONDecoder().decode(JSONValue.self, from: Wire.encoder.encode(value)) == value)
         #expect(String(decoding: try Wire.encoder.encode(JSONValue.number(3)), as: UTF8.self) == "3")
     }
+
+    /// A chart puts each count on its day, wherever the phone is.
+    @Test func aDayStartsWhereTheReaderIs() throws {
+        let finding = Summary.NewFinding(info: 0, low: 0, medium: 1, high: 0, critical: 0, day: "2026-12-26")
+        let date = try #require(finding.date)
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour], from: date)
+        #expect(parts.year == 2026 && parts.month == 12 && parts.day == 26 && parts.hour == 0)
+        #expect(Summary.NewFinding(info: 0, low: 0, medium: 0, high: 0, critical: 0, day: "hier").date == nil)
+    }
 }

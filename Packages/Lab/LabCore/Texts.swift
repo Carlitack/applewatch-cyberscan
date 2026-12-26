@@ -91,3 +91,8 @@ public enum French {
         return out + from
     }
 }
+
+extension Summary.NewFinding {
+    /// The start of its day, where the reader is: « 2026-12-26 » names no hour.
+    public var date: Date? { try? Date(day, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
+}
