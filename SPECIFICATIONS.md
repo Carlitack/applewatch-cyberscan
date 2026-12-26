@@ -42,7 +42,7 @@ Règles :
 
 ## Seuils serveur
 
-Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥ 95 % moyen ; service systemd en échec élevé.
+Disque ≥ 85 % élevé, ≥ 95 % critique (vrais volumes seulement : ni images `snap`, ni montages virtuels) ; mémoire ≥ 90 % élevé ; CPU ≥ 95 % moyen ; service systemd en échec élevé.
 
 ## Rapprochement CVE
 
@@ -54,42 +54,46 @@ Disque ≥ 85 % élevé, ≥ 95 % critique ; mémoire ≥ 90 % élevé ; CPU ≥
 | Version hors plage | Non retenue |
 | Non déterminable | Version non comparable ou plage non précisée. Non retenue dans la liste à vérifier |
 
-Pour chaque logiciel, les 200 CVE les plus récentes sont examinées au premier contrôle, puis les modifications depuis le dernier.
+Pour chaque logiciel, toutes les pages de NVD sont lues, jusqu'à une limite annoncée à l'écran si elle est atteinte. Les contrôles suivants ne lisent que les modifications, avec une relecture complète tous les 30 jours. Une CVE que NVD ne rattache plus au logiciel est retirée. KEV et EPSS sont conservés quand leur source est indisponible.
 
 ## Boîte à outils capteurs (Apple Watch)
 
 Section « Outils » autonome sur la montre, bâtie sur les capteurs accessibles :
-- Niveau à bulle / inclinomètre (accéléromètre, gravité) avec retour haptique « au niveau ».
-- Magnétomètre / détecteur de métal (µT, référence glissante, intensité, maximum, vibration de plus en plus rapide quand un métal/aimant approche).
-- Baromètre / altimètre relatif + tendance (alerte chute de pression / orage).
-- Fréquence cardiaque en direct (HealthKit). Une séance est ouverte pour activer le capteur, puis supprimée : rien n'est ajouté à Santé. Exige l'IPA « cœur » avec AltStore.
+- Niveau à bulle / inclinomètre (accéléromètre, gravité) avec retour haptique « au niveau ». La bulle monte, comme une vraie.
+- Magnétomètre / détecteur de métal (µT, référence glissante, écart signé, intensité, maximum, vibration de plus en plus rapide quand un métal/aimant approche). Un champ affaibli compte autant qu'un champ renforcé.
+- Baromètre / altimètre relatif + tendance (alerte chute de pression / orage), affichée seulement si le dernier relevé a moins de 10 minutes.
+- Fréquence cardiaque en direct (HealthKit). Une séance est ouverte pour activer le capteur, puis supprimée : rien n'est ajouté à Santé. Elle s'arrête en quittant l'écran ou l'app, et au bout de 30 minutes. Exige l'IPA « cœur » avec AltStore.
 - Sonomètre (micro, dB approximatif non calibré, échelle calme→nocif).
+- Boussole (nord magnétique) et retour au point : la flèche n'apparaît qu'avec un nord géographique fiable ; sinon, le cap est écrit.
+- Chronomètre conservé, écran quitté ou app fermée.
 - Podomètre (CMPedometer : pas, distance, cadence ; indépendant de HealthKit).
 Maths pures isolées dans le paquet SensorKit, testées sous Linux.
 
 ## Audit de risques réseau
 
-Après une analyse réseau, transforme le résultat en constats de sécurité : services dangereux exposés (Telnet, FTP, RDP, VNC, SMB, API Docker, bases de données Redis/MySQL/MongoDB/Elasticsearch…), imprimantes exposées, hôtes cumulant plusieurs services sensibles. Gravité par constat, synthèse IA, export vers un projet pentest.
+Après une analyse réseau, transforme le résultat en constats de sécurité : services dangereux exposés (Telnet, FTP, RDP, VNC, SMB, API Docker, bases de données Redis/MySQL/MongoDB/Elasticsearch…), imprimantes exposées, hôtes cumulant plusieurs services sensibles. Le service est déduit du numéro de port : le constat le dit et renvoie à l'audit de services pour confirmation. Gravité par constat, synthèse IA, export vers un projet pentest.
 
 ## Analyse de captures (Wi-Fi / Sub-GHz / NFC / RFID)
 
 Importe les fichiers écrits par le Flipper / Marauder et les analyse hors ligne, sans rien émettre :
-- Wi-Fi .pcap/.pcapng : inventaire des points d'accès (SSID, canal, chiffrement ouvert/WEP/WPA/WPA2/WPA3), evil-twin (SSID dupliqués), SSID cachés, détection de deauth, présence de handshakes EAPOL.
+- Wi-Fi .pcap/.pcapng : inventaire des points d'accès (SSID, canal, chiffrement ouvert/WEP/WPA/WPA2/WPA3), SSID cachés, détection de deauth, présence de handshakes EAPOL.
+  - Mode mixte acceptant TKIP signalé. Balise coupée : protection « Indéterminée », jamais devinée.
+  - Même nom sur plusieurs points d'accès : information. Alerte seulement si leurs protections diffèrent.
+  - Un handshake compte s'il contient les messages des deux côtés. Une capture qui n'est pas du Wi-Fi le dit.
 - Sub-GHz .sub : fréquence, modulation, protocole, et classement code fixe (rejouable) vs code tournant (anti-rejeu).
-- NFC .nfc : type de carte, UID, détection de clés Mifare par défaut (carte clonable), indices de carte « magic ».
+- NFC .nfc : type de carte, UID, détection de clés Mifare par défaut (carte clonable), indices de carte « magic ». Les clés sont lues dans les blocs de fin de secteur, comme les écrit le Flipper.
 - RFID .rfid : EM4100 / HID Prox statiques et clonables.
 Constats rattachés à une catégorie pentest, synthèse par Apple Intelligence (nourrie uniquement de nos constats), export JSON et vers un projet. L'émission/écriture/clonage reste sur le Flipper : l'app lit et juge seulement.
 
 ## Flipper Zero (Bluetooth)
 
-Se connecte à VOTRE Flipper Zero en BLE (lecture seule). Infos appareil (firmware/Momentum, modèle, batterie, carte SD) via GATT + RPC. **Navigateur de fichiers SD** par RPC StorageList/StorageRead : parcourt /ext, télécharge un dump (.sub/.nfc/.rfid/.pcap) par Bluetooth et le passe à l'analyseur de captures. Le Flipper fait les lectures matérielles ; l'iPhone récupère et analyse, n'émet jamais.
-
+Lecture seule. **Navigateur de fichiers SD** par RPC StorageList/StorageRead : parcourt /ext, télécharge un dump (.sub/.nfc/.rfid/.pcap) par Bluetooth et le passe à l'analyseur de captures. Le Flipper fait les lectures matérielles ; l'iPhone récupère et analyse, n'émet jamais. Un transfert interrompu est refusé : un fichier incomplet n'est jamais analysé comme complet.
 
 Se connecte à VOTRE Flipper Zero en BLE et lit ses informations, sans rien modifier : version du micrologiciel (détecte Momentum, Unleashed, RogueMaster, Xtreme), modèle matériel, batterie, espace de la carte SD. Deux niveaux : GATT standard (fiable) puis RPC protobuf sur le service série (après appairage avec le code à 6 chiffres du Flipper). Numéros de champs et UUID conformes au firmware officiel (flipperzero-protobuf, serial_service). Lecture seule.
 
 ## Analyse statique d'application (.ipa)
 
-Analyse un .ipa choisi dans Fichiers, sans l'exécuter : architectures, protections de compilation (PIE/ASLR, protection de pile, ARC, chiffrement FairPlay, signature), App Transport Security, schémas d'URL, partage de fichiers, permissions déclarées, bibliothèques liées, instrumentation embarquée (Frida/Substrate), et le profil de provisionnement (débogage autorisé, appareils). Constats rattachés à OWASP MASVS / MASTG, export JSON et vers un projet. Équivaut au volet statique de MobSF, en natif.
+Analyse un .ipa choisi dans Fichiers, sans l'exécuter : architectures, protections de compilation (PIE/ASLR, protection de pile, ARC, chiffrement FairPlay, signature), App Transport Security, schémas d'URL, partage de fichiers, permissions déclarées, bibliothèques liées, instrumentation embarquée (Frida/Substrate), et le profil de provisionnement (débogage autorisé, appareils). Les droits (entitlements) sont lus dans la signature. Les exceptions ATS qu'iOS ignore ne sont pas comptées. Constats rattachés à OWASP MASVS / MASTG, export JSON et vers un projet. Équivaut au volet statique de MobSF, en natif.
 
 L'instrumentation dynamique (Frida, Objection) ne peut pas s'exécuter dans une app iOS (bac à sable) : à mener depuis un Mac et à documenter.
 
@@ -98,6 +102,8 @@ L'instrumentation dynamique (Frida, Objection) ne peut pas s'exécuter dans une 
 Identifie chaque service par sa réponse, puis relève : TLS obsolète ou faible, certificats, algorithmes SSH, SMB 1 et signature, RDP sans NLA, VNC ouvert, Telnet, FTP, SMTP, IMAP et POP3 en clair, accès anonymes (FTP, MQTT, Redis, Elasticsearch), HTTP (connexion en clair, cookies, en-têtes, index).
 
 Relève aussi : dépôt Git et page d'état Apache exposés, API Docker, Memcached et CouchDB ouverts, flux RTSP sans mot de passe, version DNS, Terrapin. Compare avec l'audit précédent.
+
+Une machine qui ne répond sur aucun port fait échouer l'audit. Une réponse manquante marque le service « Contrôle incomplet » : ni défaut inventé, ni correction annoncée. TLS 1.3 n'est affiché qu'après négociation. HTTPS est reconnu sur n'importe quel port.
 
 Synthèse et explications par Apple Intelligence (iOS 26, modèle local). Les réponses des machines ne lui sont jamais transmises.
 

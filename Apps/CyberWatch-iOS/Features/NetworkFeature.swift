@@ -122,6 +122,8 @@ final class NetworkModel {
             guard !report.hosts.isEmpty else {
                 throw CyberError.unavailable("Aucun appareil n'a répondu sur \(network). Vérifiez le Wi-Fi et l'accès au réseau local (Réglages iOS › Confidentialité › Réseau local).")
             }
+            // Cible retirée pendant l'analyse : enregistrer recréerait ce que sa suppression vient d'effacer.
+            guard try services.repository.policy().scopes.contains(where: { $0.id == scope.id }) else { throw CyberError.notFound("périmètre réseau") }
             lastReport = report
             let outcome = try services.repository.store(report, scope: scope)
             lastDiff = outcome.diff
@@ -140,6 +142,7 @@ final class NetworkModel {
             try await services.verifyPresence(on: target, scope: device.key.split(separator: "|").first.flatMap { UUID(uuidString: String($0)) })
             let report = try await engine.scan(target, ports: ports, policy: services.repository.policy()) { await progress($0) }
             guard let h = report.hosts.first else { throw CyberError.unavailable("\(device.ip) n'a répondu sur aucun des \(report.ports.count) ports testés.") }
+            guard device.modelContext != nil else { throw CyberError.notFound("appareil") } // effacé pendant le test
             try services.repository.update(device, with: h, tested: report.ports)
             return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
         })

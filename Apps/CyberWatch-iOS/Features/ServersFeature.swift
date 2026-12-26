@@ -61,6 +61,7 @@ final class ServersModel {
         let policy = try services.repository.policy(), target = try AuthorizedScope.Target(parsing: s.host)
         let presence = try await services.presence(for: target)
         if let presence, presence == .elsewhere || presence == .offline { throw services.absent(presence) }
+        guard s.modelContext != nil else { throw CyberError.notFound("serveur") }
         let endpoint = try SSHEndpoint(host: s.host, port: s.port, user: s.user, trustedFingerprint: s.trustedFingerprint)
         do {
             let o = try await client.run(command, on: endpoint, key: key(s), policy: policy, timeout: .seconds(20))

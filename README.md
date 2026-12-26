@@ -152,6 +152,7 @@ Les moteurs sont des modules Swift indépendants de l'interface, testables sous 
 | [SPECIFICATIONS.md](SPECIFICATIONS.md) | Détail des fonctions, calcul du score |
 | [DATABASE.md](DATABASE.md) | Schéma et migrations |
 | [ROADMAP.md](ROADMAP.md) | Ce qui est testé, ce qui reste à valider |
+| [docs/AUDIT.md](docs/AUDIT.md) | Défauts trouvés, preuve et état de correction |
 
 ## Tests
 

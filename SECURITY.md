@@ -26,11 +26,13 @@ L'analyse automatique exige en plus la borne Wi-Fi exacte ou le préfixe IPv6 : 
 | Vol de secrets | Clés SSH, clé NVD et clé des preuves dans le trousseau, `AfterFirstUnlockThisDeviceOnly`, sans iCloud. Jamais dans SwiftData, ni envoyées à la montre |
 | Interception SSH | Empreinte à approuver au premier contact ; tout changement bloque la connexion et lève une alerte critique |
 | Injection shell | Catalogue fermé de commandes ; seul paramètre, un nom de service validé par expression régulière |
-| Action destructrice | Confirmation vérifiée dans le moteur, plus Face ID sur iPhone. Désactivée par défaut depuis la montre |
-| Commande Watch rejouée ou tardive | UUID mémorisé sur disque, durée de vie de 120 s |
+| Action destructrice | Confirmation vérifiée dans le moteur, plus Face ID sur iPhone. Désactivée par défaut depuis la montre ; l'activer demande Face ID |
+| Commande Watch rejouée ou tardive | UUID mémorisé sur disque, durée de vie de 120 s. Un arrêt d'urgence annule aussi ce qui a été demandé avant lui |
+| Périmètre démesuré | Une plage publique plus large que /16, ou privée plus large que /8, est refusée |
+| Fichier ou réponse piégés | Taille limitée pendant la réception, lecture bornée, tests sur des données tronquées et aléatoires |
 | Interception HTTPS | ATS et validation système, TLS 1.2 minimum, redirections HTTP refusées |
 | Preuves altérées | AES-256-GCM lié au nom du fichier, plus SHA-256 du contenu |
-| Journal falsifié | Chaîne SHA-256 vérifiable depuis l'app |
+| Journal falsifié | Chaîne SHA-256 et compteur vérifiables depuis l'app : modification, suppression et effacement des dernières lignes sont signalés |
 | Abus de débit | 96 connexions simultanées au plus ; quotas NVD respectés ; arrêt d'urgence |
 
 Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n'est superposé.
@@ -42,6 +44,7 @@ Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n
 - La mesure de latence et le test de connexion ouvrent quelques connexions TCP ordinaires vers Internet sans entrée dans la liste blanche. Sur le réseau local, seules la passerelle et les cibles déclarées sont acceptées.
 - Les domaines recherchés sont visibles du résolveur DNS choisi et des registres ; les produits déclarés sont visibles du NVD.
 - La découverte Bonjour ouvre une brève connexion vers chaque service annoncé sur le réseau local pour en connaître l'adresse ; les réponses hors périmètre sont ensuite ignorées.
+- La CI utilise les actions GitHub officielles par version (`@v4`), pas par empreinte de commit.
 - Le verrouillage de l'app protège l'affichage, il ne chiffre pas la base au-delà de la protection des fichiers d'iOS.
 
 ## Compte de serveur conseillé
