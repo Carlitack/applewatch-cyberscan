@@ -278,6 +278,16 @@ public final class Repository {
         try save()
     }
 
+    /// État final déjà inscrit au journal, y compris avant un redémarrage de l'app.
+    public func loggedOperation(_ id: UUID) throws -> CyberOperation? {
+        guard let e = try fetch(#Predicate<CommandHistoryRecord> { $0.uuid == id }, limit: 1).first,
+              let module = ModuleID(rawValue: e.module), let status = OperationStatus(rawValue: e.status) else { return nil }
+        var o = CyberOperation(id: id, createdAt: e.date, module: module, action: e.action, scope: e.scope)
+        if status == .completed { try o.transition(to: .running, at: e.date) }
+        try o.transition(to: status, result: e.result, at: e.finishedAt)
+        return o
+    }
+
     /// Numéro de séquence de la première entrée altérée ou manquante, ou nil si le journal est intact.
     public func firstTamperedSequence() throws -> Int? {
         let entries = try fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence)])

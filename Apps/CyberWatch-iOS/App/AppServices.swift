@@ -16,6 +16,8 @@ final class AppServices {
     let secrets: any SecretStore
     let vault: EvidenceVault
     let gate = BiometricGate()
+    /// Unique : le quota de NVD se compte sur l'ensemble des écrans qui l'interrogent.
+    let vulnerabilitySource: VulnerabilityService
     /// Réseaux déclarés pour chaque périmètre, propres à cet iPhone.
     var bindings: NetworkBindings {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(bindings), forKey: "network.bindings") }
@@ -28,6 +30,7 @@ final class AppServices {
     init(repository: Repository, http: any HTTPClient, secrets: any SecretStore) {
         bindings = UserDefaults.standard.data(forKey: "network.bindings").flatMap { try? JSONDecoder().decode(NetworkBindings.self, from: $0) } ?? NetworkBindings()
         self.repository = repository; self.http = http; self.secrets = secrets
+        vulnerabilitySource = VulnerabilityService(http: http) { (try? secrets.load(SecretKey.nvdAPIKey)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } }
         vault = EvidenceVault(store: secrets, directory: URL.applicationSupportDirectory.appending(path: "Evidence"))
     }
 
@@ -39,6 +42,13 @@ final class AppServices {
             onDataChange?()
             return v
         } catch { message = error.localizedDescription; return nil }
+    }
+
+    /// Présente la raison d'un échec. Une annulation, voulue par l'utilisateur, n'est pas signalée.
+    @discardableResult
+    func report(_ o: CyberOperation) -> CyberOperation {
+        if o.status == .failed { message = o.result }
+        return o
     }
 
     /// L'iPhone est-il là où cette cible a été déclarée ? nil si la question ne se pose pas : cible publique ou hors périmètre.

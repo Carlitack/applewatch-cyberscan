@@ -136,13 +136,13 @@ final class NetworkModel {
     /// Test de ports ciblé sur un appareil du périmètre.
     func testPorts(of device: DeviceRecord, ports: [UInt16] = PortProfile.extended.ports) async {
         guard let ip = IPv4(device.ip), let target = IPv4Network(address: ip, prefix: 32) else { return }
-        await services.operations.run(module: .network, action: "Test de ports", scope: device.ip) { [self] progress in
+        services.report(await services.operations.run(module: .network, action: "Test de ports", scope: device.ip) { [self] progress in
             try await services.verifyPresence(on: target, scope: device.key.split(separator: "|").first.flatMap { UUID(uuidString: String($0)) })
             let report = try await engine.scan(target, ports: ports, policy: services.repository.policy()) { await progress($0) }
-            guard let h = report.hosts.first else { return "Aucune réponse de \(device.ip)" }
+            guard let h = report.hosts.first else { throw CyberError.unavailable("\(device.ip) n'a répondu sur aucun des \(report.ports.count) ports testés.") }
             try services.repository.update(device, with: h, tested: report.ports)
             return "\(h.openPorts.count) port(s) ouvert(s) sur \(report.ports.count) testés"
-        }
+        })
     }
 
     /// Transforme le dernier scan en constats de risque (services dangereux exposés).
@@ -186,8 +186,7 @@ struct QuickScanButton: View {
 extension NetworkModel {
     func start(_ id: UUID) {
         Task {
-            let o = await scan(scopeID: id, profile: .common)
-            if o.status == .failed { services.message = o.result }
+            services.report(await scan(scopeID: id, profile: .common))
         }
     }
 }
@@ -274,7 +273,7 @@ struct NetworkView: View {
                     else {
                         Button("Lancer l'analyse", systemImage: "play.fill") {
                             guard let s = selected else { return }
-                            if app.network.needsConfirmation(s.id) { confirming = app.network.currentSubnet } else { Task { await app.network.scan(scopeID: s.id, profile: profile) } }
+                            if app.network.needsConfirmation(s.id) { confirming = app.network.currentSubnet } else { Task { app.services.report(await app.network.scan(scopeID: s.id, profile: profile)) } }
                         }.fontWeight(.semibold).cyberRow()
                     }
                 }

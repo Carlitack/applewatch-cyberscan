@@ -101,11 +101,15 @@ final class AppModel {
         }
     }
 
+    /// Affiché sur l'écran de verrouillage, contrairement aux autres messages qui pourraient révéler une cible.
+    private(set) var unlockError: String?
+
     func unlock() async {
         do {
             try await services.gate.authenticate(reason: "Déverrouiller CYBER WATCH")
             isLocked = false
-        } catch { services.message = error.localizedDescription }
+            unlockError = nil
+        } catch { unlockError = error.localizedDescription }
     }
 
     static func scheduleBackgroundRefresh() {

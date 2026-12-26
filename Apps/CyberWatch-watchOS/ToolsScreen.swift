@@ -76,6 +76,7 @@ struct MagnetScreen: View {
                 }
             }.frame(height: 10).listRowBackground(Color.clear)
             LabeledContent("Référence", value: String(format: "%.0f µT", tool.baseline)).font(.caption)
+            LabeledContent("Écart", value: String(format: "%+.0f µT", tool.field - tool.baseline)).font(.caption)
             LabeledContent("Maximum", value: String(format: "%.0f µT", tool.maxField)).font(.caption)
             Button("Réinitialiser", systemImage: "arrow.counterclockwise") { tool.resetBaseline() }
             StatusLine(text: tool.status).listRowBackground(Color.clear)
@@ -90,11 +91,11 @@ struct CompassScreen: View {
         VStack(spacing: 8) {
             ZStack {
                 Circle().stroke(CW.secondary.opacity(0.3), lineWidth: 2).frame(width: 110, height: 110)
-                Image(systemName: "location.north.fill").font(.largeTitle).foregroundStyle(CW.red)
-                    .rotationEffect(.degrees(-tool.heading)).animation(.easeOut(duration: 0.15), value: tool.heading)
+                Image(systemName: "location.north.fill").font(.largeTitle).foregroundStyle(tool.heading == nil ? CW.secondary : CW.red)
+                    .rotationEffect(.degrees(-(tool.heading ?? 0))).animation(.easeOut(duration: 0.15), value: tool.heading)
             }
-            Text(String(format: "%.0f°", tool.heading)).font(.title3.monospaced().bold())
-            StatusLine(text: tool.accuracy < 0 ? tool.status : "Actif · précision ±\(Int(tool.accuracy))°")
+            Text(tool.heading.map { String(format: "%.0f° %@", $0, GeoPoint.cardinal($0)) } ?? "—").font(.title3.monospaced().bold())
+            StatusLine(text: tool.accuracy < 0 ? tool.status : "Actif · nord magnétique ±\(Int(tool.accuracy))°")
         }
         .navigationTitle("Boussole").onAppear { tool.start() }.onDisappear { tool.stop() }
     }
@@ -160,7 +161,9 @@ struct HeartScreen: View {
 }
 
 struct SoundScreen: View {
+    @Environment(\.scenePhase) private var phase
     @State private var tool = SoundTool()
+    @State private var paused = false
     private func text(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "—" }
     var body: some View {
         List {
@@ -177,6 +180,11 @@ struct SoundScreen: View {
             Text("Aucun son n'est enregistré.").font(.caption2).foregroundStyle(CW.secondary)
         }
         .navigationTitle("Sonomètre").onAppear { tool.start() }.onDisappear { tool.stop() }
+        // Le système coupe le micro en arrière-plan : on le rend, puis on le rouvre.
+        .onChange(of: phase) { _, p in
+            if p == .background { tool.stop(); paused = true }
+            else if p == .active, paused { paused = false; tool.start() }
+        }
     }
 }
 
@@ -187,10 +195,16 @@ struct WaypointScreen: View {
         List {
             if let m = tool.mark {
                 if let here = tool.here {
-                    let d = here.distance(to: m.point)
+                    let d = here.distance(to: m.point), bearing = here.bearing(to: m.point)
                     VStack(spacing: 4) {
-                        Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(CW.green)
-                            .rotationEffect(.degrees(here.bearing(to: m.point) - compass.heading))
+                        if let north = compass.trueHeading {
+                            Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(CW.green)
+                                .rotationEffect(.degrees(bearing - north))
+                        } else {
+                            // Sans cap fiable, une flèche enverrait dans une mauvaise direction.
+                            Text("Vers \(GeoPoint.cardinal(bearing)) (\(Int(bearing))°)").font(.headline)
+                            Text(compass.accuracy < 0 ? compass.status : "Nord géographique pas encore connu").font(.caption2).foregroundStyle(CW.orange).multilineTextAlignment(.center)
+                        }
                         Text(d < 1000 ? String(format: "%.0f m", d) : String(format: "%.2f km", d / 1000)).font(.title3.bold())
                         if d <= max(tool.accuracy, 5) { Text("Vous y êtes, à la précision du GPS").font(.caption2).foregroundStyle(CW.secondary) }
                     }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
@@ -203,7 +217,7 @@ struct WaypointScreen: View {
             }
             StatusLine(text: tool.status).listRowBackground(Color.clear)
         }
-        .navigationTitle("Retour").onAppear { tool.start(); compass.start() }.onDisappear { tool.stop(); compass.stop() }
+        .navigationTitle("Retour").onAppear { tool.start(); compass.start(geographic: true) }.onDisappear { tool.stop(); compass.stop() }
     }
 }
 
@@ -247,12 +261,15 @@ struct SweepScreen: View {
                     }
                 }
                 Section("Réseau (dernière analyse iPhone)") {
-                    let unknown = model.snapshot.devices.filter { $0.severity != nil }
-                    if model.snapshot.lastAnalysis == nil { Text("Lancez une analyse réseau sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
-                    else if unknown.isEmpty { Text("Aucun appareil inconnu.").font(.caption2) }
-                    ForEach(unknown) { d in
-                        VStack(alignment: .leading) { Text(d.title).font(.caption.bold()); Text(d.detail).font(.caption2).foregroundStyle(CW.secondary) }
-                    }
+                    let s = model.snapshot, unknown = s.devices.filter { $0.severity != nil }
+                    if let date = s.networkDate {
+                        NetworkOrigin(name: s.networkName, date: date)
+                        if let n = s.unknownDevices, n == 0 { Text("Aucun inconnu parmi \(s.deviceCount) appareil(s).").font(.caption2) }
+                        ForEach(unknown) { d in
+                            VStack(alignment: .leading) { Text(d.title).font(.caption.bold()); Text(d.detail).font(.caption2).foregroundStyle(CW.secondary) }
+                        }
+                        if let n = s.unknownDevices, n > unknown.count { Text("Et \(n - unknown.count) autre(s), à voir sur l'iPhone.").font(.caption2).foregroundStyle(CW.orange) }
+                    } else { Text("Lancez une analyse réseau sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
                 }
                 Section("À la main") { NavigationLink { MagnetScreen() } label: { Label("Chercher un aimant", systemImage: "wave.3.right") } }
             }
@@ -312,14 +329,16 @@ struct ShakeScreen: View {
     }
 }
 
+/// Seules les dates sont gardées : le chronomètre continue écran quitté, app fermée ou montre redémarrée.
 struct ChronoScreen: View {
-    @State private var running = false
-    @State private var base: TimeInterval = 0
-    @State private var startDate = Date()
-    private func elapsed(_ now: Date) -> TimeInterval { running ? base + now.timeIntervalSince(startDate) : base }
+    @AppStorage("chrono.base") private var base = 0.0
+    /// Instant du départ, ou 0 à l'arrêt.
+    @AppStorage("chrono.start") private var startedAt = 0.0
+    private var running: Bool { startedAt > 0 }
+    private func elapsed(_ now: Date) -> TimeInterval { running ? max(0, base + now.timeIntervalSince1970 - startedAt) : base }
     private func text(_ t: TimeInterval) -> String {
         let m = Int(t) / 60, s = Int(t) % 60, c = Int((t - floor(t)) * 100)
-        return String(format: "%02d:%02d.%02d", m, s, c)
+        return m < 60 ? String(format: "%02d:%02d.%02d", m, s, c) : String(format: "%d:%02d:%02d", m / 60, m % 60, s)
     }
     var body: some View {
         VStack(spacing: 10) {
@@ -328,10 +347,10 @@ struct ChronoScreen: View {
             }
             HStack {
                 Button(running ? "Pause" : "Départ", systemImage: running ? "pause.fill" : "play.fill") {
-                    if running { base = elapsed(Date()); running = false }
-                    else { startDate = Date(); running = true }
+                    if running { base = elapsed(Date()); startedAt = 0 }
+                    else { startedAt = Date().timeIntervalSince1970 }
                 }.tint(running ? CW.orange : CW.green)
-                Button("Zéro", systemImage: "arrow.counterclockwise") { running = false; base = 0 }.tint(CW.secondary)
+                Button("Zéro", systemImage: "arrow.counterclockwise") { startedAt = 0; base = 0 }.tint(CW.secondary)
             }.buttonStyle(.bordered)
         }
         .navigationTitle("Chrono")

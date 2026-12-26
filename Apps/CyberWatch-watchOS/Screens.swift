@@ -144,13 +144,31 @@ struct NetworkScreen: View {
             }
             if model.snapshot.scopes.isEmpty { Text("Autorisez d'abord un réseau sur l'iPhone.").font(.caption).foregroundStyle(CW.secondary) }
             if let e = model.entry(command) { CommandRow(entry: e) }
-            Section("Présents") { ItemList(items: model.snapshot.devices, empty: "Aucun appareil") }
+            Section("Présents") {
+                if let d = model.snapshot.networkDate { NetworkOrigin(name: model.snapshot.networkName, date: d) }
+                ItemList(items: model.snapshot.devices, empty: "Aucun appareil")
+                let hidden = model.snapshot.deviceCount - model.snapshot.devices.count
+                if hidden > 0 { Text("Et \(hidden) autre(s), à voir sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
+            }
         }.navigationTitle("Réseau")
     }
 }
 
+/// De quel réseau parle-t-on, et de quand ? Un relevé ancien ne décrit plus l'endroit où l'on se trouve.
+struct NetworkOrigin: View {
+    let name: String?
+    let date: Date
+    var body: some View {
+        let isOld = Date().timeIntervalSince(date) > 86400
+        Text("« \(name ?? "Réseau") », \(date.formatted(.relative(presentation: .named)))\(isOld ? ". Relancez l'analyse." : "")")
+            .font(.caption2).foregroundStyle(isOld ? CW.orange : CW.secondary)
+    }
+}
+
 struct RadarScreen: View {
+    @Environment(\.scenePhase) private var phase
     @Environment(RadarModel.self) private var radar
+    @State private var wasInBackground = false
     var body: some View {
         List {
             RadarView(blips: radar.devices.filter { $0.isRecent(at: .now) }.prefix(30).map { .init(id: $0.id, strength: $0.strength, highlighted: false, color: $0.attention.color) }, isActive: radar.isScanning)
@@ -173,11 +191,13 @@ struct RadarScreen: View {
                 }
             }
         }.navigationTitle("Radar").task { radar.start() }
+        .onChange(of: phase) { old, p in if p == .active, wasInBackground { wasInBackground = false; radar.resume() } else if p == .background { wasInBackground = radar.isScanning } }
     }
 }
 
 /// Guide « chaud / froid » au poignet, sans l'iPhone.
 struct FinderScreen: View {
+    @Environment(\.scenePhase) private var phase
     @Environment(RadarModel.self) private var radar
     let id: UUID
     var body: some View {
@@ -191,7 +211,10 @@ struct FinderScreen: View {
             }.frame(maxWidth: .infinity)
         }
         .navigationTitle(radar.device(id)?.displayName ?? "Localiser")
+        // Le radar s'arrête en arrière-plan : sans reprise, le guide resterait muet.
+        .onChange(of: phase) { _, p in if p == .active { radar.resume() } }
         .task {
+            radar.resume()
             while !Task.isCancelled {
                 let p = radar.device(id), heard = p?.isRecent(at: .now) == true
                 if heard { WKInterfaceDevice.current().play(.click) }

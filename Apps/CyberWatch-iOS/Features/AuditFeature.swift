@@ -29,8 +29,7 @@ final class AuditModel {
     init(_ s: AppServices, transport: any AuditTransport = NetworkTransport()) {
         services = s
         auditor = ServiceAuditor(transport: transport)
-        let secrets = s.secrets
-        source = VulnerabilityService(http: s.http) { (try? secrets.load(SecretKey.nvdAPIKey)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } }
+        source = s.vulnerabilitySource
     }
 
     @discardableResult
@@ -63,6 +62,23 @@ final class AuditModel {
         d.dateDecodingStrategy = .iso8601
         return (try? file(host)).flatMap { try? Data(contentsOf: $0) }.flatMap { try? d.decode(AuditReport.self, from: $0) }
     }
+    /// Une cible supprimée emporte ses audits : ils décrivent ses faiblesses.
+    func forgetUncovered() throws {
+        let policy = try services.repository.policy(), folder = try file("x").deletingLastPathComponent()
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        for url in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            let host = (try? Data(contentsOf: url)).flatMap { try? d.decode(AuditReport.self, from: $0) }?.host
+            if let host, Self.isCovered(host, by: policy) { continue }
+            try FileManager.default.removeItem(at: url)
+        }
+        for host in reports.keys where !Self.isCovered(host, by: policy) { reports[host] = nil; matches[host] = nil; diffs[host] = nil }
+    }
+    /// Expirée, une cible reste déclarée : seule sa suppression efface.
+    private static func isCovered(_ host: String, by policy: ScopePolicy) -> Bool {
+        guard let target = try? AuthorizedScope.Target(parsing: host) else { return false }
+        return !policy.covering(target, at: .distantPast).isEmpty
+    }
     /// Recharge le dernier audit à l'ouverture de l'écran.
     func load(_ host: String) { if reports[host] == nil { reports[host] = previousReport(host) } }
 
@@ -79,7 +95,7 @@ final class AuditModel {
 
     func findCVEs(_ host: String) async {
         guard let list = reports[host]?.software, !list.isEmpty else { return }
-        await services.operations.run(module: .vulnerabilities, action: "CVE des services audités", scope: host) { [self] progress in
+        services.report(await services.operations.run(module: .vulnerabilities, action: "CVE des services audités", scope: host) { [self] progress in
             var out: [Match] = []
             for (i, d) in list.enumerated() {
                 try Task.checkCancellation()
@@ -94,7 +110,7 @@ final class AuditModel {
                 progress(Double(i + 1) / Double(list.count))
             }
             return "\(out.reduce(0) { $0 + $1.records.count }) CVE à vérifier"
-        }
+        })
     }
 
     /// Ajoute les constats au projet, sans doublon. Refusé si la cible n'est pas dans le périmètre de CE projet.
@@ -180,8 +196,7 @@ struct AuditView: View {
         .confirmationDialog("Auditer \(host) ? Quelques connexions par port, visibles dans les journaux de la machine.", isPresented: $confirming, titleVisibility: .visible) {
             Button("Lancer l'audit") {
                 Task {
-                    let o = await app.audit.audit(host, ports: ports, accessChecks: accessChecks)
-                    if o.status == .failed { app.services.message = o.result }
+                    app.services.report(await app.audit.audit(host, ports: ports, accessChecks: accessChecks))
                 }
             }
         }

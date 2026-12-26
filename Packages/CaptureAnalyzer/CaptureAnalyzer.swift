@@ -162,13 +162,18 @@ public enum CaptureAnalyzer {
         if !mixed.isEmpty { f.append(.init("wifi-tkip", "WPA ou TKIP encore accepté", .medium, "Ces points d'accès proposent WPA2 mais acceptent aussi l'ancien WPA ou son chiffrement TKIP : \(names(mixed)).", "Dans la box, choisissez « WPA2 (AES) » ou « WPA2/WPA3 » plutôt que le mode mixte WPA/WPA2.")) }
         if !unknown.isEmpty { f.append(.init("wifi-unknown", "Sécurité non déterminée", .low, "Balises incomplètes : \(names(unknown)). Leur protection n'est pas connue.", "Refaites la capture plus près de ces points d'accès, sans limiter la taille des trames.")) }
 
-        // Evil-twin : un même SSID annoncé par plusieurs BSSID.
+        // Un même nom sur plusieurs bornes est banal (2,4 et 5 GHz, répéteurs). C'est une protection différente qui doit alerter.
         let bySSID = Dictionary(grouping: r.accessPoints.filter { !$0.ssid.isEmpty }, by: \.ssid)
-        let twins = bySSID.filter { $0.value.count > 1 }
-        for (ssid, group) in twins where Set(group.map(\.security)).count > 1 || group.count >= 2 {
-            f.append(.init("wifi-twin-\(ssid)", "SSID dupliqué « \(ssid) »", group.count >= 3 ? .high : .medium,
-                "\(group.count) points d'accès annoncent « \(ssid) » (\(group.map(\.bssid).joined(separator: ", "))). Possible point d'accès pirate (evil-twin), ou simple réseau maillé.",
-                "Vérifiez que tous ces BSSID vous appartiennent. Un intrus peut imiter votre SSID pour capter des connexions."))
+        for (ssid, group) in bySSID.sorted(by: { $0.key < $1.key }) where group.count > 1 {
+            let kinds = Set(group.map(\.security)).subtracting([AccessPoint.undetermined]), list = group.map { "\($0.bssid) (\($0.security))" }.joined(separator: ", ")
+            if kinds.count > 1 {
+                f.append(.init("wifi-twin-\(ssid)", "« \(ssid) » annoncé avec des protections différentes", kinds.contains("Ouvert") ? .high : .medium,
+                    "\(group.count) points d'accès portent ce nom : \(list). C'est le signe d'un possible point d'accès pirate, ou d'une borne mal réglée.",
+                    "Vérifiez que tous ces BSSID vous appartiennent et qu'ils ont le même réglage de sécurité."))
+            } else {
+                f.append(.init("wifi-multi-\(ssid)", "« \(ssid) » sur \(group.count) points d'accès", .info,
+                    "\(list). Normal pour une box double bande ou un réseau maillé ; une imitation parfaite aurait le même aspect.", "Vérifiez que tous ces BSSID vous appartiennent."))
+            }
         }
         if r.deauthFrames > 5 { f.append(.init("wifi-deauth", "Trames de désauthentification en rafale", .high, "\(r.deauthFrames) trames de deauth dans la capture : signature classique d'une attaque de déconnexion (brouillage / forçage de handshake).", "Activez la protection des trames de gestion (802.11w / PMF) sur vos points d'accès.")) }
         if let n = r.handshakes { f.append(.init("wifi-handshake", "Échange de clés WPA capturé", .medium, "\(n) échange(s) entre un client et sa borne, suffisant(s) pour essayer des mots de passe hors ligne.", "Sur vos réseaux : phrase de passe longue et aléatoire (≥ 20 caractères), ou WPA3-SAE qui résiste à l'attaque hors ligne.")) }

@@ -121,7 +121,7 @@ struct CaptureView: View {
 
     /// Prompt IA construit uniquement depuis nos constats. Un nom de réseau est choisi par un tiers : il n'est jamais donné au modèle.
     static func prompt(_ r: CaptureReport) -> String {
-        let lines = r.findings.prefix(12).map { "- [\($0.severity.title)] \($0.check.hasPrefix("wifi-twin") ? "SSID dupliqué" : $0.title). \($0.recommendation)" }.joined(separator: "\n")
+        let lines = r.findings.prefix(12).map { "- [\($0.severity.title)] \($0.check.hasPrefix("wifi-twin") ? "Même nom de réseau, protections différentes" : $0.check.hasPrefix("wifi-multi") ? "Même nom sur plusieurs points d'accès" : $0.title). \($0.recommendation)" }.joined(separator: "\n")
         return "Rédige en français une courte synthèse (2 paragraphes) pour un rapport de pentest, à partir de cette analyse de capture \(r.kind.rawValue). Explique le risque principal et les priorités.\n\(lines)"
     }
 }

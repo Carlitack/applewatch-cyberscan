@@ -13,9 +13,10 @@ public enum LevelMath {
         let tilt = acos(min(1, max(-1, -gz))) * 180 / .pi
         return (pitch, roll, tilt)
     }
-    /// Décalage de bulle pour l'affichage, borné au rayon donné.
+    /// Décalage de bulle pour l'affichage (x vers la droite, y vers le bas), borné au rayon donné.
+    /// La bulle monte : elle va à l'opposé de la gravité. L'axe y de la montre pointe vers le haut de l'écran, d'où un seul signe inversé.
     public static func bubble(gx: Double, gy: Double, radius: Double) -> (x: Double, y: Double) {
-        let x = max(-1, min(1, gx)) * radius
+        let x = -max(-1, min(1, gx)) * radius
         let y = max(-1, min(1, gy)) * radius
         return (x, y)
     }
@@ -34,8 +35,9 @@ public enum MagnetMath {
         public var title: String { switch self { case .calm: "Champ normal"; case .near: "Métal/aimant proche"; case .strong: "Champ fort"; case .veryStrong: "Champ très fort" } }
     }
     /// Classe l'écart au champ ambiant de référence (terrestre ~25–65 µT selon le lieu).
+    /// Un aimant opposé au champ terrestre, ou du fer qui le détourne, le réduit : l'écart compte dans les deux sens.
     public static func level(magnitude: Double, baseline: Double) -> Level {
-        let d = magnitude - baseline
+        let d = abs(magnitude - baseline)
         switch d {
         case ..<15: return .calm
         case ..<60: return .near
@@ -45,7 +47,7 @@ public enum MagnetMath {
     }
     /// Intensité 0…1 pour piloter la fréquence des vibrations (détecteur de métal).
     public static func intensity(magnitude: Double, baseline: Double) -> Double {
-        max(0, min(1, (magnitude - baseline) / 300))
+        min(1, abs(magnitude - baseline) / 300)
     }
 }
 
@@ -84,6 +86,11 @@ public enum Barometer {
         let kept = s.filter { x.date.timeIntervalSince($0.date) <= 3 * 3600 && $0.date <= x.date }
         guard kept.last.map({ x.date.timeIntervalSince($0.date) >= 60 }) ?? true else { return kept }
         return kept + [x]
+    }
+    /// Nil si le dernier relevé date : la tendance d'hier n'annonce pas le temps d'aujourd'hui.
+    public static func trend(_ s: [Sample], at now: Date) -> Trend? {
+        guard let last = s.last?.date, now.timeIntervalSince(last) < 600 else { return nil }
+        return trend(s)
     }
     public static func trend(_ s: [Sample]) -> Trend? {
         // Sur quelques secondes, le bruit du capteur ressemblerait à un orage.
@@ -155,6 +162,12 @@ public struct GeoPoint: Codable, Sendable, Equatable {
         let r = Double.pi / 180, dLat = (b.latitude - latitude) * r, dLon = (b.longitude - longitude) * r
         let h = pow(sin(dLat / 2), 2) + cos(latitude * r) * cos(b.latitude * r) * pow(sin(dLon / 2), 2)
         return 2 * 6_371_000 * asin(min(1, sqrt(h)))
+    }
+    /// Point cardinal le plus proche d'un cap.
+    public static func cardinal(_ degrees: Double) -> String {
+        guard degrees.isFinite else { return "—" }
+        let i = Int((degrees / 45).rounded()) % 8
+        return ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][(i + 8) % 8]
     }
     /// Cap à suivre, en degrés depuis le nord géographique (0 à 360).
     public func bearing(to b: GeoPoint) -> Double {

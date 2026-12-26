@@ -1,0 +1,23 @@
+name: Compilation des apps
+# Les moteurs sont testés sous Linux ; SwiftUI, SwiftData et la montre ne se compilent que sur un Mac.
+on:
+  push:
+    branches: [main]
+    paths: ["Apps/**", "Packages/**", Package.swift]
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compiler:
+    name: Compiler iPhone et Watch
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee build.log | grep -E '(error|warning): |BUILD' | grep -v SourcePackages | sort -u || { tail -40 build.log; exit 1; }

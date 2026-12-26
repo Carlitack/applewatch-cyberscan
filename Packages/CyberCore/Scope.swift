@@ -9,7 +9,11 @@ public struct AuthorizedScope: Identifiable, Hashable, Codable, Sendable {
 
         public init(parsing text: String) throws {
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if let n = IPv4Network(t) { self = .network(n); return }
+            if let n = IPv4Network(t) {
+                // « 0.0.0.0/0 » autoriserait Internet entier : personne ne peut en répondre.
+                guard n.prefix >= (n.base.isPrivate ? 8 : 16) else { throw CyberError.invalidInput("Plage trop large : « \(text) ». Déclarez seulement les réseaux dont vous êtes responsable.") }
+                self = .network(n); return
+            }
             let name = t.hasPrefix("*.") ? String(t.dropFirst(2)) : t
             // Un joker sur un TLD entier (« *.fr ») n'est pas une autorisation crédible.
             guard let clean = Hostname.normalize(name), !t.hasPrefix("*.") || clean.contains(".") else {

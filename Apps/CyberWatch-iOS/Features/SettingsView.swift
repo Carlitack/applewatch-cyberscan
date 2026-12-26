@@ -32,7 +32,14 @@ struct SettingsForm: View {
                         catch { app.services.message = error.localizedDescription }
                     }
                 })).cyberRow()
-                Toggle("Actions sensibles depuis la montre", isOn: $settings.allowSensitiveFromWatch).cyberRow()
+                Toggle("Actions sensibles depuis la montre", isOn: Binding(get: { settings.allowSensitiveFromWatch }, set: { on in
+                    guard on else { settings.allowSensitiveFromWatch = false; save(); return }
+                    // Elles s'exécuteront ensuite sans Face ID : l'autoriser en demande un.
+                    Task {
+                        do { try await app.services.gate.authenticate(reason: "Autoriser les actions sensibles depuis la montre"); settings.allowSensitiveFromWatch = true; save() }
+                        catch { app.services.message = error.localizedDescription }
+                    }
+                })).cyberRow()
                 Toggle("Analyser automatiquement mes réseaux connus", isOn: $settings.autoScanKnownNetworks).cyberRow()
             } header: { Text("Sécurité") } footer: { Text("Les actions sensibles sont désactivées par défaut : redémarrer un serveur depuis la montre ne peut pas être protégé par Face ID.") }
 
@@ -43,9 +50,9 @@ struct SettingsForm: View {
                         Text(s.target).font(.caption.monospaced())
                         Text(s.justification + (s.expiresAt.map { " · jusqu'au \($0.formatted(date: .numeric, time: .omitted))" } ?? "")).font(.caption).foregroundStyle(CW.secondary)
                     }.cyberRow()
-                }.onDelete { set in app.services.attempt { try set.map { scopes[$0] }.forEach(app.services.repository.delete) } }
+                }.onDelete { set in app.services.attempt { try set.map { scopes[$0] }.forEach(app.services.repository.delete); try app.audit.forgetUncovered() } }
                 Button("Autoriser une cible", systemImage: "plus") { addingScope = true }.cyberRow()
-            } header: { Text("Cibles autorisées") } footer: { Text("Aucune analyse, aucun audit ni aucune connexion à un serveur n'est possible en dehors de cette liste. Supprimer une cible efface ses appareils et analyses.") }
+            } header: { Text("Cibles autorisées") } footer: { Text("Aucune analyse, aucun audit ni aucune connexion à un serveur n'est possible en dehors de cette liste. Supprimer une cible efface ses appareils, analyses et audits.") }
 
             Section("Notifications") {
                 Toggle("Activer", isOn: Binding(get: { settings.notificationsEnabled }, set: { on in

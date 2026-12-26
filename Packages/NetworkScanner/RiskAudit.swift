@@ -47,7 +47,7 @@ public enum NetworkRisk {
             let open = Set(host.openPorts.map(\.port))
             for p in host.openPorts.map(\.port) {
                 if let r = rules[p] {
-                    out.append(.init("svc-\(p)", r.title, host: name, r.severity, "\(r.why) (\(host.ip):\(p))", r.fix))
+                    out.append(.init("svc-\(p)", r.title, host: name, r.severity, "\(r.why) (\(host.ip):\(p)) Déduit du numéro de port ouvert : le service n'a pas été interrogé. Lancez l'audit de cette machine pour le confirmer.", r.fix))
                 }
             }
             if !open.isDisjoint(with: printers) {

@@ -17,6 +17,8 @@ nonisolated private final class MicrophoneMeter: @unchecked Sendable {
     private var shared = State.opening
     private var wanted = false
     private var recorder: AVAudioRecorder?
+    /// Une mesure est programmée. Lu et écrit sur `queue`.
+    private var isMeasuring = false
 
     var state: State { lock.withLock { shared } }
     private var isWanted: Bool { lock.withLock { wanted } }
@@ -25,7 +27,8 @@ nonisolated private final class MicrophoneMeter: @unchecked Sendable {
     func open() {
         lock.withLock { wanted = true; shared = .opening }
         queue.async { [self] in
-            guard isWanted, recorder == nil else { return }
+            guard isWanted else { return }
+            guard recorder == nil else { if !isMeasuring { measure() }; return }
             do {
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.record)
@@ -41,8 +44,12 @@ nonisolated private final class MicrophoneMeter: @unchecked Sendable {
         }
     }
     private func measure() {
+        isMeasuring = false
         guard isWanted, let r = recorder else { return }
+        // Interrompu par le système (appel, passage au cadran) : le dernier niveau serait répété indéfiniment.
+        guard r.isRecording || r.record() else { recorder = nil; set(.failed("mesure interrompue, rouvrez cet écran")); return }
         r.updateMeters()
+        isMeasuring = true
         set(.level(Double(r.averagePower(forChannel: 0))))
         queue.asyncAfter(deadline: .now() + 0.2) { [self] in measure() }
     }
@@ -171,7 +178,7 @@ final class BaroTool {
     private(set) var samples: [Barometer.Sample] = UserDefaults.standard.data(forKey: "baro.samples").flatMap { try? JSONDecoder().decode([Barometer.Sample].self, from: $0) } ?? []
     private(set) var status = "Démarrage…"
     @ObservationIgnored private var altimeter: CMAltimeter?
-    var trend: Barometer.Trend? { Barometer.trend(samples) }
+    var trend: Barometer.Trend? { Barometer.trend(samples, at: Date()) }
 
     /// `@Sendable` : le rappel n'est lié à aucun thread. Sans cela, Swift arrête l'app si le système l'appelle hors du thread principal.
     private func handler() -> @Sendable (CMAltitudeData?, (any Error)?) -> Void {
@@ -246,7 +253,7 @@ final class SoundTool {
         while !Task.isCancelled {
             switch meter.state {
             case .opening: if ContinuousClock.now > deadline { status = "Le micro ne répond pas. Fermez l'app et réessayez." }
-            case .failed(let reason): status = "Micro : \(reason)"; ToolTrace.clear(); return
+            case .failed(let reason): status = "Micro : \(reason)"; spl = nil; ToolTrace.clear(); return
             case .level(let dBFS):
                 if status != "Actif" { status = "Actif"; ToolTrace.mark("Sonomètre : mesure") }
                 let v = SoundMeter.estimatedSPL(dBFS: dBFS, calibration: calibration)
@@ -258,7 +265,7 @@ final class SoundTool {
     }
     func resetStats() { stats = SoundStats() }
     func stop() {
-        task?.cancel(); task = nil
+        task?.cancel(); task = nil; spl = nil
         meter.close()
         ToolTrace.clear()
     }
@@ -328,31 +335,47 @@ final class StepTool {
 // MARK: Boussole (cap magnétique)
 
 private final class HeadingForwarder: NSObject, CLLocationManagerDelegate {
-    var onHeading: ((Double, Double) -> Void)?
+    var onHeading: ((Double, Double, Double) -> Void)?
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        onHeading?(newHeading.magneticHeading, newHeading.headingAccuracy)
+        onHeading?(newHeading.magneticHeading, newHeading.trueHeading, newHeading.headingAccuracy)
     }
+    // La position ne sert qu'à iOS, pour calculer le nord géographique : elle n'est pas lue ici.
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {}
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {}
 }
 
 @MainActor @Observable
 final class CompassTool {
-    var heading = 0.0
+    /// Cap magnétique ; nil tant qu'aucune mesure fiable n'est reçue.
+    var heading: Double?
+    /// Cap par rapport au nord géographique, celui des cartes et du GPS. Exige la position.
+    var trueHeading: Double?
     var accuracy = -1.0
     var status = "Démarrage…"
     @ObservationIgnored private let mgr = CLLocationManager()
     @ObservationIgnored private let fwd = HeadingForwarder()
 
-    func start() {
+    /// `geographic` : active aussi la position, sans laquelle le nord géographique n'est pas calculé.
+    func start(geographic: Bool = false) {
         guard CLLocationManager.headingAvailable() else { status = "Boussole indisponible"; return }
-        fwd.onHeading = { [weak self] h, a in
-            DispatchQueue.main.async { self?.heading = h; self?.accuracy = a; self?.status = "Actif" }
+        fwd.onHeading = { [weak self] magnetic, geographic, accuracy in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Précision négative : champ perturbé, le cap n'a pas de sens.
+                let isValid = accuracy >= 0
+                self.heading = isValid ? magnetic : nil
+                self.trueHeading = isValid && geographic >= 0 ? geographic : nil
+                self.accuracy = accuracy
+                self.status = isValid ? "Actif" : "Champ perturbé : éloignez les aimants et tracez un 8"
+            }
         }
         mgr.delegate = fwd
         mgr.requestWhenInUseAuthorization()
         mgr.headingFilter = 1
         mgr.startUpdatingHeading()
+        if geographic { mgr.desiredAccuracy = kCLLocationAccuracyKilometer; mgr.startUpdatingLocation() }
     }
-    func stop() { mgr.stopUpdatingHeading() }
+    func stop() { mgr.stopUpdatingHeading(); mgr.stopUpdatingLocation() }
 }
 
 // MARK: Détecteur de secousse / toc

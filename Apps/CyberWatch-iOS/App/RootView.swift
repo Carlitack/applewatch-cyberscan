@@ -10,7 +10,7 @@ struct RootView: View {
             // Remplace l'interface au lieu de la recouvrir : une feuille ouverte resterait visible au-dessus d'un calque.
             if app.isLocked { LockView() } else { tabs }
         }
-        .alert("CYBER WATCH", isPresented: Binding(get: { services.message != nil }, set: { if !$0 { services.message = nil } })) {
+        .alert("CYBER WATCH", isPresented: Binding(get: { services.message != nil && !app.isLocked }, set: { if !$0 { services.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(services.message ?? "") }
     }
@@ -35,6 +35,7 @@ struct LockView: View {
             Image(systemName: "lock.shield").font(.system(size: 64)).foregroundStyle(CW.green)
             Text("CYBER WATCH").font(.system(.title, design: .monospaced).bold())
             Button("Déverrouiller") { Task { await app.unlock() } }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            if let e = app.unlockError { Text(e).font(.caption).foregroundStyle(CW.orange).multilineTextAlignment(.center).padding(.horizontal) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(CW.background)
         // Une seule demande automatique par retour au premier plan : la feuille Face ID rend elle-même l'app inactive.

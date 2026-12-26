@@ -142,6 +142,11 @@ final class CaptureTests: XCTestCase {
             XCTAssertEqual(try CaptureAnalyzer.analyze(data).findings.map(\.check), [check])
         }
     }
+    /// Une box double bande n'est pas un pirate.
+    func testSameNameAndProtectionIsOrdinary() throws {
+        let r = try CaptureAnalyzer.analyze(pcap([beacon(ssid: "Box", channel: 1, bssid: [0, 0, 0, 0, 0, 1], privacy: true, rsn: true), beacon(ssid: "Box", channel: 36, bssid: [0, 0, 0, 0, 0, 2], privacy: true, rsn: true)]))
+        XCTAssertEqual(r.findings.map(\.check), ["wifi-multi-Box"]); XCTAssertEqual(r.findings.first?.severity, .info)
+    }
     func testHandshakeNeedsBothSides() throws {
         let ap: [UInt8] = [2, 0, 0, 0, 0, 1], client: [UInt8] = [2, 0, 0, 0, 0, 2]
         func key(_ info: UInt16, from: [UInt8], to: [UInt8]) -> [UInt8] {

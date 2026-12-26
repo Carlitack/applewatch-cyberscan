@@ -39,7 +39,12 @@ final class WatchCoordinator {
         case .reject(let reason):
             return reply(message, .failed, reason)
         case .duplicate:
-            if let o = services.operations.operation(message.id) { return WatchMessage(module: o.module, payload: .operation(o)) }
+            if case .action(.refresh) = message.payload, let s = snapshot() { return WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed())) }
+            // Le journal garde aussi les réponses immédiates (arrêt d'urgence, acquittement) et survit à un redémarrage.
+            if let o = services.operations.operation(message.id) ?? services.attempt({ try services.repository.loggedOperation(message.id) }) ?? nil {
+                return WatchMessage(module: o.module, payload: .operation(o))
+            }
+            guard fromWatch.contains(message.id) else { return reply(message, .failed, "Interrompue : l'app iPhone a été fermée. Résultat inconnu.") }
             return reply(message, .pending, nil)
         case .execute(.refresh):
             guard let s = snapshot() else { return reply(message, .failed, "Données indisponibles") }
@@ -122,15 +127,22 @@ final class WatchCoordinator {
             s.date = Date()
             s.score = lastPosture?.score
             s.coverage = lastPosture?.coveragePercent ?? 0
-            s.deviceCount = try r.count(#Predicate<DeviceRecord> { $0.respondedLastScan })
+            // Un seul réseau, nommé et daté : mélanger les réseaux rendrait « aucun inconnu » invérifiable.
+            let network = try r.fetch(nil as Predicate<NetworkRecord>?, sort: [SortDescriptor(\.updatedAt, order: .reverse)], limit: 1).first
+            let present = (network?.devices ?? []).filter(\.respondedLastScan).sorted { ($0.isAcknowledged ? 1 : 0, $0.sortKey) < ($1.isAcknowledged ? 1 : 0, $1.sortKey) }
+            s.networkName = network?.label
+            s.networkDate = network?.updatedAt
+            s.unknownDevices = network == nil ? nil : present.count { !$0.isAcknowledged }
+            s.deviceCount = present.count
             s.alertCount = try r.count(#Predicate<SecurityAlertRecord> { !$0.isAcknowledged })
             s.vulnerabilityCount = try r.count(#Predicate<VulnerabilityEntry> { !$0.isDismissed && ($0.verdict != nil || $0.isFavorite) })
-            s.lastAnalysis = try r.fetch(nil as Predicate<ScanSessionRecord>?, sort: [SortDescriptor(\.finishedAt, order: .reverse)], limit: 1).first?.finishedAt
+            s.lastAnalysis = network?.updatedAt
             s.scopes = try r.policy().scopes.compactMap { x in
                 guard case .network(let net) = x.target, !x.isExpired(at: Date()) else { return nil }
                 return .init(id: x.id, label: x.label, network: net.description)
             }
-            s.devices = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan }, sort: [SortDescriptor(\.lastSeen, order: .reverse)], limit: n).map {
+            // Les inconnus d'abord : ce sont eux que la liste tronquée ne doit pas perdre.
+            s.devices = present.prefix(n).map {
                 .init(id: $0.key, title: $0.displayName, detail: $0.ip, severity: $0.isAcknowledged ? nil : .medium)
             }
             s.vulnerabilities = try r.fetch(#Predicate<VulnerabilityEntry> { !$0.isDismissed && ($0.verdict != nil || $0.isFavorite) },
@@ -150,7 +162,6 @@ final class WatchCoordinator {
                 return .init(id: x.uuid, name: x.name, checkedAt: x.lastCheckedAt, cpu: m?.cpu, memory: m?.memory, disk: m?.disk, issue: x.condition().issue)
             }
             // Risque réseau : reconstruit depuis les appareils présents (ports ouverts stockés).
-            let present = try r.fetch(#Predicate<DeviceRecord> { $0.respondedLastScan }, sort: [SortDescriptor(\.lastSeen, order: .reverse)], limit: 64)
             let risk = NetworkRisk.assess(hosts: present.compactMap(\.lastObservation))
             s.networkRiskCount = risk.count
             s.networkRisk = risk.isEmpty ? nil : NetworkRisk.level(risk)

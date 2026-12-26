@@ -20,6 +20,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(IPv4Network("255.255.255.255/32")!.hosts, [IPv4("255.255.255.255")!])
         XCTAssertTrue(IPv4Network("0.0.0.0/0")!.contains(IPv4("8.8.8.8")!))
         XCTAssertNil(IPv4Network("10.0.0.0/33"))
+        for wide in ["0.0.0.0/0", "10.0.0.0/7", "8.0.0.0/8"] { XCTAssertThrowsError(try AuthorizedScope.Target(parsing: wide), "trop large pour être une autorisation") }
+        for fine in ["10.0.0.0/8", "192.168.1.0/24", "203.0.113.0/24"] { XCTAssertNoThrow(try AuthorizedScope.Target(parsing: fine)) }
         XCTAssertNil(IPv4Network(address: IPv4("10.0.0.1")!, netmask: IPv4("255.0.255.0")!))
         XCTAssertEqual(IPv4Network(address: IPv4("10.1.2.3")!, netmask: IPv4("255.255.252.0")!)?.description, "10.1.0.0/22")
     }

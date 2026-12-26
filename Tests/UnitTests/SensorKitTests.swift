@@ -15,7 +15,7 @@ final class SensorKitTests: XCTestCase {
         XCTAssertEqual(tilted.roll, 45, accuracy: 1)
         XCTAssertFalse(LevelMath.isLevel(pitch: tilted.pitch, roll: tilted.roll))
         let b = LevelMath.bubble(gx: 2, gy: -0.5, radius: 10)
-        XCTAssertEqual(b.x, 10, accuracy: 0.001)   // borné
+        XCTAssertEqual(b.x, -10, accuracy: 0.001, "bord droit baissé : la bulle part à gauche, bornée")
         XCTAssertEqual(b.y, -5, accuracy: 0.001)
     }
     func testMagnetLevels() {
@@ -26,6 +26,9 @@ final class SensorKitTests: XCTestCase {
         XCTAssertEqual(MagnetMath.level(magnitude: 400, baseline: 48), .veryStrong)
         XCTAssertGreaterThan(MagnetMath.intensity(magnitude: 200, baseline: 48), MagnetMath.intensity(magnitude: 60, baseline: 48))
         XCTAssertEqual(MagnetMath.intensity(magnitude: 1000, baseline: 48), 1, accuracy: 0.001) // borné à 1
+        // Régression : un aimant qui réduit le champ passait pour « normal ».
+        XCTAssertEqual(MagnetMath.level(magnitude: 10, baseline: 48), .near)
+        XCTAssertGreaterThan(MagnetMath.intensity(magnitude: 10, baseline: 48), 0.1)
     }
     func testEMATracksValue() {
         var e = EMA(factor: 0.5)
@@ -58,6 +61,11 @@ final class SensorKitTests: XCTestCase {
         // Deux secondes de bruit ne doivent jamais annoncer un orage.
         XCTAssertNil(Barometer.trend([.init(date: t, hPa: 1013), .init(date: t.addingTimeInterval(2), hPa: 1012.9)]))
     }
+    func testYesterdaysTrendIsNotShown() {
+        let t = Date(), s: [Barometer.Sample] = [.init(date: t, hPa: 1013), .init(date: t.addingTimeInterval(3600), hPa: 1009)]
+        XCTAssertEqual(Barometer.trend(s, at: t.addingTimeInterval(3700)), .storm)
+        XCTAssertNil(Barometer.trend(s, at: t.addingTimeInterval(86400)))
+    }
     func testBarometerHistory() {
         let t = Date()
         var s = Barometer.record(.init(date: t, hPa: 1000), in: [])
@@ -80,6 +88,7 @@ final class SensorKitTests: XCTestCase {
         XCTAssertEqual(paris.bearing(to: lyon), 150, accuracy: 2)
         XCTAssertEqual(paris.bearing(to: GeoPoint(latitude: 48.8566, longitude: 2.34)), 270, accuracy: 0.1)
         XCTAssertEqual(paris.distance(to: paris), 0)
+        XCTAssertEqual([0, 44, 135, 200, 359, -45].map(GeoPoint.cardinal), ["N", "NE", "SE", "S", "N", "NO"])
     }
     func testHeartStatsIgnoreImpossibleAndRepeatedValues() {
         var h = HeartStats()

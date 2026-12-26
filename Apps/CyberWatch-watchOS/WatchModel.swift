@@ -123,4 +123,9 @@ final class RadarModel {
         }
     }
     func stop() { task?.cancel() }
+    /// Reprend l'écoute, même si un arrêt vient d'être demandé et n'est pas encore terminé.
+    func resume() {
+        guard let previous = task, previous.isCancelled, isScanning else { return start() }
+        Task { await previous.value; start() }
+    }
 }

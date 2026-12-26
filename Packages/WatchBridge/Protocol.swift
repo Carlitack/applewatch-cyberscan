@@ -133,6 +133,11 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
     public var networkRisk: Severity?
     public var networkRiskCount = 0
     public var flipper: Item?
+    /// Réseau dont viennent `devices` et `deviceCount`. Optionnels : absents des instantanés des versions précédentes.
+    public var networkName: String?
+    public var networkDate: Date?
+    /// Nombre total d'inconnus, alors que `devices` est tronquée.
+    public var unknownDevices: Int?
     public init() {}
 
     public var serversWithIssues: Int { servers.count { $0.issue != nil } }
@@ -199,6 +204,8 @@ public struct PendingCommands: Sendable, Equatable {
         public let message: WatchMessage
         public var operation: CyberOperation
         public var acknowledged = false
+        /// État final déduit par la montre seule, faute de nouvelles. Ce que dit l'iPhone, même tard, prévaut.
+        public internal(set) var isPresumed = false
         public var id: UUID { message.id }
     }
     public static let silence: TimeInterval = 300
@@ -211,6 +218,7 @@ public struct PendingCommands: Sendable, Equatable {
         if a == .stopAll {
             for i in entries.indices where !entries[i].acknowledged && !entries[i].operation.status.isFinal {
                 try? entries[i].operation.transition(to: .cancelled, result: "Annulée par l'arrêt d'urgence")
+                entries[i].isPresumed = true
             }
         }
         entries.insert(Entry(message: message, operation: CyberOperation(id: message.id, createdAt: message.date, module: a.module, action: a.title)), at: 0)
@@ -220,15 +228,17 @@ public struct PendingCommands: Sendable, Equatable {
     /// Applique un état reçu de l'iPhone, sans jamais revenir en arrière (messages reçus dans le désordre).
     public mutating func apply(_ o: CyberOperation) {
         guard let i = entries.firstIndex(where: { $0.id == o.id }) else { return }
-        guard entries[i].operation.status == o.status || entries[i].operation.status.canTransition(to: o.status)
+        guard entries[i].isPresumed || entries[i].operation.status == o.status || entries[i].operation.status.canTransition(to: o.status)
             || (entries[i].operation.status == .pending && o.status.isFinal) else { return }
         entries[i].operation = o
         entries[i].acknowledged = true
+        entries[i].isPresumed = false
     }
 
     public mutating func fail(_ id: UUID, reason: String, at date: Date = Date()) {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-        try? entries[i].operation.transition(to: .failed, result: reason, at: date)
+        guard (try? entries[i].operation.transition(to: .failed, result: reason, at: date)) != nil else { return }
+        entries[i].isPresumed = true
     }
 
     /// Commandes sans confirmation, encore valides : à renvoyer à la reconnexion avec le même identifiant, dans l'ordre où elles ont été données.

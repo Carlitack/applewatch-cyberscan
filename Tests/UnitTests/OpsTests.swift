@@ -198,4 +198,27 @@ final class WatchProtocolTests: XCTestCase {
         p.expire()
         XCTAssertEqual(p.entries[0].operation.status, .failed)
     }
+    /// Régression : un résultat arrivé après cinq minutes de silence était jeté.
+    func testLateResultReplacesThePresumedFailure() throws {
+        var p = PendingCommands()
+        let t = Date(), m = WatchMessage.command(.refreshVulnerabilities, date: t)
+        p.add(m)
+        var o = CyberOperation(id: m.id, createdAt: t, module: .vulnerabilities, action: "x")
+        try o.transition(to: .running, at: t)
+        p.apply(o)
+        p.expire(at: t.addingTimeInterval(400))
+        XCTAssertEqual(p.entries[0].operation.status, .failed)
+        try o.transition(to: .completed, result: "3 CVE", at: t.addingTimeInterval(500))
+        p.apply(o)
+        XCTAssertEqual(p.entries[0].operation.status, .completed); XCTAssertEqual(p.entries[0].operation.result, "3 CVE")
+        p.expire(at: t.addingTimeInterval(5000))
+        XCTAssertEqual(p.entries[0].operation.status, .completed)
+    }
+    /// Un instantané écrit par une version précédente reste lisible.
+    func testOlderSnapshotIsStillReadable() throws {
+        var s = DashboardSnapshot(); s.networkName = "Maison"; s.unknownDevices = 2; s.networkDate = .now
+        var j = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
+        for k in ["networkName", "unknownDevices", "networkDate"] { XCTAssertNotNil(j.removeValue(forKey: k)) }
+        XCTAssertNil(try JSONDecoder().decode(DashboardSnapshot.self, from: JSONSerialization.data(withJSONObject: j)).networkName)
+    }
 }

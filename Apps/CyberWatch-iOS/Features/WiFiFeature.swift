@@ -48,14 +48,14 @@ final class WiFiModel {
     func requestSSIDAccess() { location.requestWhenInUseAuthorization() }
 
     func measureLatency(_ host: String) async {
-        await services.operations.run(module: .wifi, action: "Mesure de latence", scope: host) { [self] _ in
+        services.report(await services.operations.run(module: .wifi, action: "Mesure de latence", scope: host) { [self] _ in
             let policy = try services.repository.policy(), gateway = current?.gateway
             if host != gateway, let ip = IPv4(host), let n = IPv4Network(address: ip, prefix: 32) { try await services.verifyPresence(on: n) }
             guard let s = try await LatencyMeter(prober: TCPProbe()).measure(host: host, gateway: gateway, policy: policy) else { throw CyberError.unavailable("\(host) ne répond sur aucun port testé (443, 80, 53).") }
             services.repository.context.insert(LatencySampleRecord(target: host, ssid: current?.ssid, averageMS: s.averageMS, jitterMS: s.jitterMS, lossPercent: s.lossPercent))
             try services.repository.save()
             return String(format: "%.1f ms en moyenne, gigue %.1f ms, pertes %.0f %%", s.averageMS, s.jitterMS, s.lossPercent)
-        }
+        })
     }
     func testConnectivity() async {
         await services.operations.run(module: .wifi, action: "Test de connectivité") { [self] _ in

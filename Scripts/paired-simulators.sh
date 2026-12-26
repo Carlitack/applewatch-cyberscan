@@ -50,5 +50,6 @@ else
   for d in "$phone" "$watch"; do
     xcrun simctl spawn "$d" log show --last 4m --style compact --predicate 'subsystem == "com.apple.wcd" OR subsystem == "com.apple.WatchConnectivity"' 2>/dev/null | cut -c1-260 | tail -40 || true
   done
-  echo "::warning::WATCHCONNECTIVITY: aucun instantané reçu sur la paire de simulateurs"
+  echo "error: WATCHCONNECTIVITY: aucun instantané reçu sur la paire de simulateurs"
+  exit 1
 fi
