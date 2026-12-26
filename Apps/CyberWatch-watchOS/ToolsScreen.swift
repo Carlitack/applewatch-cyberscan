@@ -125,6 +125,7 @@ struct BaroScreen: View {
 struct HeartScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var tool = HeartTool()
+    @State private var paused = false
     private func text(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "—" }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { t in
@@ -151,7 +152,10 @@ struct HeartScreen: View {
         }
         .navigationTitle("Cœur").onAppear { tool.start() }.onDisappear { tool.stop() }
         // Une séance garde l'app et le capteur actifs même sur le cadran : sans arrêt explicite, la batterie se viderait.
-        .onChange(of: phase) { _, p in if p == .background { tool.stop() } else if p == .active { tool.start() } }
+        .onChange(of: phase) { _, p in
+            if p == .background, tool.isOn { tool.stop(); paused = true }
+            else if p == .active, paused { paused = false; tool.start() }
+        }
     }
 }
 

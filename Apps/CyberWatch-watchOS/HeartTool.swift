@@ -13,6 +13,7 @@ final class HeartTool {
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
     @ObservationIgnored private var relay: HeartRelay?
     @ObservationIgnored private var wanted = false
+    var isOn: Bool { wanted }
     @ObservationIgnored private var limit: Task<Void, Never>?
     private static let maximumMinutes = 30
 
