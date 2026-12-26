@@ -41,6 +41,11 @@ public struct ServiceAuditor: Sendable {
                 enqueue()
             }
         }
+        // Ne rien trouver sur une machine éteinte n'est pas un bon résultat.
+        let contacted = results.compactMap(\.0.reached)
+        guard contacted.isEmpty || contacted.contains(true) else {
+            throw CyberError.unavailable("\(host) ne répond plus sur aucun des \(contacted.count) port(s) à auditer. Machine éteinte ou hors de portée : aucun résultat n'est conservé.")
+        }
         return AuditReport(host: host, startedAt: start, finishedAt: Date(), accessChecks: accessChecks,
                            services: results.map(\.0).sorted { $0.port < $1.port },
                            findings: results.flatMap(\.1).sorted { ($1.severity, $0.port, $0.check) < ($0.severity, $1.port, $1.check) })
@@ -113,10 +118,16 @@ private struct Session {
 
     // MARK: Outils
 
-    private func talk(_ steps: [Step], tls: Bool = false) async -> [Data] {
-        (try? await auditor.transport.exchange(host: host, port: port, tls: tls, steps: steps, timeout: auditor.timeout)) ?? []
+    private mutating func talk(_ steps: [Step], tls: Bool = false) async -> [Data] {
+        guard !Task.isCancelled else { return [] }
+        guard let r = try? await auditor.transport.exchange(host: host, port: port, tls: tls, steps: steps, timeout: auditor.timeout) else {
+            service.reached = service.reached ?? false
+            return []
+        }
+        service.reached = true
+        return r
     }
-    private func fetch(_ path: String, _ tls: Bool) async -> HTTPReply? {
+    private mutating func fetch(_ path: String, _ tls: Bool) async -> HTTPReply? {
         await talk([HTTPReply.request(host, port, path: path)], tls: tls).first.flatMap(HTTPReply.init)
     }
     private mutating func describe(_ d: Data) {

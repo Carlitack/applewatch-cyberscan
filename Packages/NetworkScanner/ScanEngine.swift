@@ -109,7 +109,7 @@ public struct ScanEngine: Sendable {
         await withTaskGroup(of: (IPv4, String?).self) { group in
             var it = ips.makeIterator()
             var out: [(IPv4, String)] = []
-            func enqueue() { if let ip = it.next() { group.addTask { [resolver] in (ip, await resolver.reverseName(of: ip)) } } }
+            func enqueue() { if let ip = it.next() { group.addTaskUnlessCancelled { [resolver] in (ip, await resolver.reverseName(of: ip)) } } }
             for _ in 0..<8 { enqueue() }
             while let (ip, name) = await group.next() {
                 if let name { out.append((ip, name)) }

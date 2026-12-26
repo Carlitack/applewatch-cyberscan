@@ -86,6 +86,38 @@ final class FlipperTests: XCTestCase {
         }
         XCTAssertEqual(FlipperRPC.file(FlipperRPC.string(2, "x") + FlipperRPC.tag(3, 0) + huge)?.size, .max)
     }
+    private func read(_ data: [UInt8], hasNext: Bool = false, status: Int = 0) -> FlipperRPC.Message {
+        var m = FlipperRPC.Message()
+        m.status = status; m.hasNext = hasNext; m.contentField = 10
+        m.contentBytes = FlipperRPC.lengthDelimited(1, FlipperRPC.lengthDelimited(4, data))
+        return m
+    }
+    /// Régression : un transfert coupé livrait un fichier tronqué comme s'il était complet.
+    func testIncompleteFileIsRefused() {
+        var t = FlipperTransfer(.read(expected: 6))
+        XCTAssertEqual(t.receive(read([1, 2, 3], hasNext: true)), .more)
+        XCTAssertEqual(t.progress, 0.5)
+        guard case .failed(let why) = t.receive(read([4])) else { return XCTFail("tronqué") }
+        XCTAssertTrue(why.contains("4 octet(s) reçu(s) sur 6"), why)
+        var ok = FlipperTransfer(.read(expected: 4))
+        XCTAssertEqual(ok.receive(read([1, 2], hasNext: true)), .more)
+        XCTAssertEqual(ok.receive(read([3, 4])), .done); XCTAssertEqual(ok.bytes, [1, 2, 3, 4])
+        var empty = FlipperTransfer(.read(expected: 0))
+        XCTAssertEqual(empty.receive(read([])), .done); XCTAssertNil(empty.progress)
+        var unknown = FlipperTransfer(.read(expected: nil))
+        XCTAssertEqual(unknown.receive(read([1])), .done)
+    }
+    /// Régression : une erreur du Flipper donnait un dossier vide.
+    func testDeviceErrorIsReported() {
+        var l = FlipperTransfer(.list), m = FlipperRPC.Message()
+        m.status = 5
+        XCTAssertEqual(l.receive(m), .failed("Carte SD absente ou non prête."))
+        var f = FlipperTransfer(.read(expected: 3))
+        guard case .failed = f.receive(read([1, 2, 3], status: 7)) else { return XCTFail() }
+        XCTAssertTrue(FlipperTransfer.describe(99).contains("99"))
+        XCTAssertNil(FlipperTransfer.refusal(expected: 1000)); XCTAssertNil(FlipperTransfer.refusal(expected: nil))
+        XCTAssertNotNil(FlipperTransfer.refusal(expected: .max))
+    }
     func testGarbageDoesNotCrashDecoder() {
         var dec = FlipperFrameDecoder()
         var g = SystemRandomNumberGenerator()

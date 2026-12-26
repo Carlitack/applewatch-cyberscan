@@ -56,6 +56,37 @@ final class NetworkTests: XCTestCase {
         do { _ = try await e.scan(net, ports: [80], policy: try policy()); XCTFail() }
         catch CyberError.permissionDenied {}
     }
+    /// Régression : l'arrêt attendait la fin des résolutions de noms, jusqu'à 7,7 s.
+    func testStopDoesNotWaitForNames() async throws {
+        struct Slow: NameResolving {
+            func reverseName(of ip: IPv4) async -> String? { try? await Task.sleep(for: .seconds(20)); return nil }
+        }
+        let hosts = Dictionary(uniqueKeysWithValues: net.hosts.map { ("\($0):80", ProbeOutcome.open(latencyMS: 1)) })
+        let e = ScanEngine(prober: FakeProber(hosts), resolver: Slow(), browser: nil), p = try policy(), net = net
+        let t = Task { try await e.scan(net, ports: [80], policy: p) }
+        try await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        t.cancel()
+        do { _ = try await t.value; XCTFail() } catch is CancellationError {}
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+    func testNameResolutionStopsWaitingWhenCancelled() async {
+        // 192.0.2.0/24 est réservé à la documentation : aucune réponse à attendre.
+        let t = Task { await SystemNameResolver(timeout: 30).reverseName(of: IPv4("192.0.2.1")!) }
+        t.cancel()
+        let start = ContinuousClock.now
+        _ = await t.value
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+    func testOnceKeepsTheFirstValue() async {
+        let early = Once<Int>()
+        XCTAssertTrue(early.resume(1)); XCTAssertFalse(early.resume(2))
+        let v = await withCheckedContinuation { XCTAssertFalse(early.attach($0)) }
+        XCTAssertEqual(v, 1)
+        let late = Once<Int>()
+        let w = await withCheckedContinuation { XCTAssertTrue(late.attach($0)); late.resume(3); late.resume(4) }
+        XCTAssertEqual(w, 3)
+    }
     /// Première analyse : iOS refuse tout tant que l'utilisateur n'a pas répondu à la demande « Réseau local ».
     func testScanWaitsForTheLocalNetworkPrompt() async throws {
         final class Prompt: PortProbing, @unchecked Sendable {

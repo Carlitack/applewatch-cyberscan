@@ -85,6 +85,24 @@ final class AuditTests: XCTestCase {
         XCTAssertEqual(DNSProbe.version(Data(answer)), "9.18")
         XCTAssertNil(DNSProbe.version(Data(q)), "une question n'est pas une réponse")
     }
+    /// Régression : une machine éteinte obtenait « 0 constat », comme une machine saine.
+    func testSilentHostIsAFailureNotACleanReport() async throws {
+        struct Partial: AuditTransport {
+            let alive: Set<UInt16>
+            func exchange(host: String, port: UInt16, tls: Bool, steps: [Step], timeout: Duration) async throws -> [Data] {
+                guard alive.contains(port) else { throw CyberError.unavailable("ne répond pas") }
+                return steps.map { _ in Data("SSH-2.0-Test_1.0\r\n".utf8) }
+            }
+        }
+        let p = try policy()
+        do { _ = try await ServiceAuditor(transport: Partial(alive: [])).audit(host: "10.0.0.5", ports: [22, 80, 445], accessChecks: true, policy: p); XCTFail() }
+        catch CyberError.unavailable(let why) { XCTAssertTrue(why.contains("ne répond plus"), why) }
+        let r = try await ServiceAuditor(transport: Partial(alive: [22])).audit(host: "10.0.0.5", ports: [22, 445, 9100], accessChecks: true, policy: p)
+        XCTAssertEqual(r.services.map(\.reached), [true, false, nil], "9100 imprime tout octet reçu : jamais sollicité")
+        // Uniquement des ports volontairement non sollicités : rien à reprocher à la machine.
+        let quiet = try await ServiceAuditor(transport: Partial(alive: [])).audit(host: "10.0.0.5", ports: [9100], accessChecks: false, policy: p)
+        XCTAssertEqual(quiet.services.count, 1)
+    }
     func testTerrapin() {
         var a = SSHProbe.Algorithms(kex: ["curve25519-sha256"], hostKeys: [], ciphers: ["chacha20-poly1305@openssh.com"], macs: [])
         XCTAssertTrue(SSHProbe.terrapin(a))

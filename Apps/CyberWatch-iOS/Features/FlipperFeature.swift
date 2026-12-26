@@ -24,24 +24,24 @@ final class FlipperModel {
         if o.status == .failed { message = o.result }
     }
 
-    func listFiles(_ id: UUID, path: String) async -> [FlipperRPC.FileEntry] {
+    func listFiles(_ id: UUID, path: String) async throws -> [FlipperRPC.FileEntry] {
         var out: [FlipperRPC.FileEntry] = []
         let o = await services.operations.run(module: .bluetooth, action: "Fichiers Flipper", scope: path) { _ in
             let f = try await FlipperLink.list(id, path: path)
             out = f.sorted { a, b in a.isDir != b.isDir ? a.isDir : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
             return "\(f.count) élément(s)"
         }
-        if o.status == .failed { message = o.result }
+        guard o.status == .completed else { throw CyberError.unavailable(o.result ?? "Lecture interrompue.") }
         return out
     }
-    func download(_ id: UUID, path: String) async -> [UInt8]? {
-        var bytes: [UInt8]?
-        let o = await services.operations.run(module: .bluetooth, action: "Téléchargement Flipper", scope: path) { _ in
-            let d = try await FlipperLink.download(id, path: path)
+    func download(_ id: UUID, path: String, size: Int) async throws -> [UInt8] {
+        var bytes: [UInt8] = []
+        let o = await services.operations.run(module: .bluetooth, action: "Téléchargement Flipper", scope: path) { progress in
+            let d = try await FlipperLink.download(id, path: path, size: size) { v in Task { @MainActor in progress(v) } }
             bytes = d
             return "\(d.count) octet(s)"
         }
-        if o.status == .failed { message = o.result }
+        guard o.status == .completed else { throw CyberError.unavailable(o.result ?? "Téléchargement interrompu.") }
         return bytes
     }
 }
@@ -100,7 +100,7 @@ struct FlipperView: View {
             if let hw = r.hardwareModel { LabeledContent("Modèle", value: hw).cyberRow() }
             LabeledContent("Lien", value: r.reachedRPC ? "RPC (complet)" : "GATT standard").font(.caption).cyberRow()
         }
-        if let total = r.storageTotal, let free = r.storageFree, total > 0 {
+        if let total = r.storageTotal, let free = r.storageFree, total > 0, free <= total {
             Section("Carte SD") {
                 LabeledContent("Espace libre", value: "\(bytes(free)) / \(bytes(total))").cyberRow()
                 ProgressView(value: Double(total - free), total: Double(total)).tint(CW.green).cyberRow()
@@ -117,7 +117,7 @@ struct FlipperView: View {
             }
         }
     }
-    private func bytes(_ v: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(v), countStyle: .file) }
+    private func bytes(_ v: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(clamping: v), countStyle: .file) }
 }
 
 /// Forme exportable (JSON) : les tuples ne s'encodent pas directement.

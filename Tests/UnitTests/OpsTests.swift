@@ -140,6 +140,22 @@ final class WatchProtocolTests: XCTestCase {
         XCTAssertEqual(p.entries[0].operation.status, .completed)
         XCTAssertTrue(p.resendable().isEmpty)
     }
+    /// Régression : après une coupure, l'arrêt d'urgence partait avant l'analyse qu'il devait arrêter.
+    func testEmergencyStopAlsoCancelsWhatWasNotSent() {
+        var p = PendingCommands()
+        let t = Date(), scan = WatchMessage.command(.scanNetwork(scopeID: UUID()), date: t), refresh = WatchMessage.command(.refresh, date: t.addingTimeInterval(1))
+        p.add(scan); p.add(refresh)
+        XCTAssertEqual(p.resendable().map(\.id), [scan.id, refresh.id], "dans l'ordre des gestes")
+        let stop = WatchMessage.command(.stopAll, date: t.addingTimeInterval(2)), after = WatchMessage.command(.refresh, date: t.addingTimeInterval(3))
+        p.add(stop); p.add(after)
+        XCTAssertEqual(p.resendable().map(\.id), [stop.id, after.id])
+        XCTAssertEqual(p.entries.last?.operation.status, .cancelled)
+        // Côté iPhone : une commande plus ancienne que l'arrêt, livrée après lui, est refusée.
+        var l = CommandLedger()
+        XCTAssertEqual(l.receive(stop), .execute(.stopAll))
+        guard case .reject = l.receive(scan) else { return XCTFail() }
+        XCTAssertEqual(l.receive(after), .execute(.refresh))
+    }
     func testAlertsReceivedBySnapshot() {
         func alert(_ id: UUID, _ s: Severity, _ d: Date) -> WatchAlert { .init(id: id, date: d, module: .servers, severity: s, title: "t", detail: "d") }
         let now = Date(), id = UUID()

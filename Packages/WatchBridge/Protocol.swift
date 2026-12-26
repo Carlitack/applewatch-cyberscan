@@ -173,6 +173,8 @@ public struct CommandLedger: Codable, Sendable {
     /// Une commande différée trop longtemps ne reflète plus l'intention de l'utilisateur.
     public static let timeToLive: TimeInterval = 120
     private var seen: [UUID: Date] = [:]
+    /// Dernier arrêt d'urgence demandé. Optionnel : absent des registres écrits par les versions précédentes.
+    private var lastStop: Date?
     public init() {}
 
     public mutating func receive(_ message: WatchMessage, at now: Date = Date()) -> Decision {
@@ -184,6 +186,9 @@ public struct CommandLedger: Codable, Sendable {
         let age = now.timeIntervalSince(message.date)
         guard age <= Self.timeToLive else { return .reject("Commande expirée (envoyée il y a \(Int(age)) s). Relancez-la.") }
         guard age >= -Self.timeToLive else { return .reject("Horloges iPhone et Watch désynchronisées.") }
+        if action == .stopAll { lastStop = max(lastStop ?? .distantPast, message.date) }
+        // Les deux dates viennent de la montre : l'ordre des gestes prime sur l'ordre d'arrivée.
+        else if let stop = lastStop, message.date < stop { return .reject("Annulée par l'arrêt d'urgence.") }
         return .execute(action)
     }
 }
@@ -202,6 +207,12 @@ public struct PendingCommands: Sendable, Equatable {
 
     public mutating func add(_ message: WatchMessage) {
         guard case .action(let a) = message.payload else { return }
+        // L'arrêt vaut aussi pour ce qui n'est pas encore parti : rien ne doit démarrer après lui.
+        if a == .stopAll {
+            for i in entries.indices where !entries[i].acknowledged && !entries[i].operation.status.isFinal {
+                try? entries[i].operation.transition(to: .cancelled, result: "Annulée par l'arrêt d'urgence")
+            }
+        }
         entries.insert(Entry(message: message, operation: CyberOperation(id: message.id, createdAt: message.date, module: a.module, action: a.title)), at: 0)
         if entries.count > 20 { entries.removeLast() }
     }
@@ -220,9 +231,9 @@ public struct PendingCommands: Sendable, Equatable {
         try? entries[i].operation.transition(to: .failed, result: reason, at: date)
     }
 
-    /// Commandes sans confirmation, encore valides : à renvoyer à la reconnexion avec le même identifiant.
+    /// Commandes sans confirmation, encore valides : à renvoyer à la reconnexion avec le même identifiant, dans l'ordre où elles ont été données.
     public func resendable(at now: Date = Date()) -> [WatchMessage] {
-        entries.filter { !$0.acknowledged && !$0.operation.status.isFinal && now.timeIntervalSince($0.message.date) < CommandLedger.timeToLive }.map(\.message)
+        entries.filter { !$0.acknowledged && !$0.operation.status.isFinal && now.timeIntervalSince($0.message.date) < CommandLedger.timeToLive }.map(\.message).sorted { $0.date < $1.date }
     }
 
     public mutating func expire(at now: Date = Date()) {

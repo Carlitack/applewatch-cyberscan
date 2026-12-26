@@ -12,12 +12,15 @@ public struct SystemNameResolver: NameResolving {
     public init(timeout: TimeInterval = 2.5) { self.timeout = timeout }
 
     public func reverseName(of ip: IPv4) async -> String? {
-        await withCheckedContinuation { continuation in
-            let once = Once<String?>(continuation)
-            let queue = DispatchQueue.global(qos: .utility)
-            queue.async { once.resume(Self.lookup(ip)) }
-            queue.asyncAfter(deadline: .now() + timeout) { once.resume(nil) }
-        }
+        let once = Once<String?>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard once.attach(continuation) else { return }
+                let queue = DispatchQueue.global(qos: .utility)
+                queue.async { once.resume(Self.lookup(ip)) }
+                queue.asyncAfter(deadline: .now() + timeout) { once.resume(nil) }
+            }
+        } onCancel: { once.resume(nil) } // `getnameinfo` ne s'interrompt pas : on cesse seulement de l'attendre.
     }
 
     private static func lookup(_ ip: IPv4) -> String? {
@@ -42,15 +45,30 @@ public struct SystemNameResolver: NameResolving {
 public final class Once<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<T, Never>?
+    private var early: T?
+    private var isDone = false
     public init(_ c: CheckedContinuation<T, Never>) { continuation = c }
+    public init() {}
+    /// Faux si la valeur est arrivée avant la continuation, qui est alors reprise aussitôt.
+    public func attach(_ c: CheckedContinuation<T, Never>) -> Bool {
+        lock.lock()
+        let value = early
+        if value == nil { continuation = c }
+        lock.unlock()
+        if let value { c.resume(returning: value) }
+        return value == nil
+    }
     @discardableResult
     public func resume(_ value: T) -> Bool {
         lock.lock()
+        guard !isDone else { lock.unlock(); return false }
+        isDone = true
         let c = continuation
         continuation = nil
+        if c == nil { early = value }
         lock.unlock()
         c?.resume(returning: value)
-        return c != nil
+        return true
     }
 }
 

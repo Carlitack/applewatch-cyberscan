@@ -210,7 +210,7 @@ struct AuditView: View {
         Section {
             ForEach(r.services) { s in
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack { Text("\(s.port)").font(.body.monospaced()).foregroundStyle(CW.green); Text(s.name ?? "Non identifié").font(.subheadline.bold()) }
+                    HStack { Text("\(s.port)").font(.body.monospaced()).foregroundStyle(CW.green); Text(s.name ?? (s.reached == false ? "N'a pas répondu" : s.reached == nil ? "Non sollicité" : "Non identifié")).font(.subheadline.bold()) }
                     if !s.software.isEmpty { Text(s.software.map(\.title).joined(separator: ", ")).font(.caption) }
                     if !s.tls.isEmpty { Text(s.tls.joined(separator: ", ")).font(.caption) }
                     if let b = s.banner { Text(b).font(.caption2.monospaced()).foregroundStyle(CW.secondary).lineLimit(3) }

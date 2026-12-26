@@ -36,6 +36,8 @@ public struct AuditedService: Codable, Sendable, Identifiable, Equatable {
     public var banner: String?
     public var tls: [String] = []
     public var certificate: CertificateInfo?
+    /// Faux si aucune connexion n'a abouti ; nil si le port n'a volontairement pas été sollicité.
+    public var reached: Bool?
     public init(port: UInt16) { self.port = port }
 }
 
