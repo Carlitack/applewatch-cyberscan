@@ -1,0 +1,3320 @@
+{
+ "GET /capabilities": {
+  "items": [
+   {
+    "id": "host.inventory",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Operating system, kernel, hardware model and hostname."
+   },
+   {
+    "id": "host.health",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Load, memory, storage, temperature and uptime."
+   },
+   {
+    "id": "host.packages",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Installed packages and their versions."
+   },
+   {
+    "id": "host.services",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Services known to the service manager and their state."
+   },
+   {
+    "id": "host.logs.read",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Bounded extracts of the log sources allowed by the local policy."
+   },
+   {
+    "id": "network.interface_inventory",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Interfaces, addresses, gateways, known neighbours and listening sockets."
+   },
+   {
+    "id": "network.service_observation",
+    "risk": "active",
+    "subject": "network",
+    "description": "Which declared ports of an authorized address accept a connection."
+   },
+   {
+    "id": "security.configuration_audit",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Read-only comparison of the host configuration with a rule set."
+   },
+   {
+    "id": "software.vulnerability_scan",
+    "risk": "passive",
+    "subject": "host",
+    "description": "Known vulnerabilities of the applications on the host, by the scanner that its owner installed."
+   },
+   {
+    "id": "web.exposure_check",
+    "risk": "active",
+    "subject": "network",
+    "description": "Pages, files and panels that a web site should not show, with read-only requests."
+   },
+   {
+    "id": "web.vulnerability_check",
+    "risk": "intrusive",
+    "subject": "network",
+    "description": "Requests that prove known vulnerabilities of a web site without changing it."
+   },
+   {
+    "id": "exercise.window",
+    "risk": "intrusive",
+    "subject": "host",
+    "description": "Reads the logs of the machine while a person runs approved attack tests on it by hand. The agent runs none."
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /feeds": {
+  "enabled": true,
+  "items": [
+   {
+    "name": "epss",
+    "published_at": null,
+    "checked_at": "2026-12-26T10:44:20Z",
+    "updated_at": null,
+    "entries": 0,
+    "stale": false,
+    "error": "offline, and epss.csv.gz is not in the directory of feeds"
+   },
+   {
+    "name": "kev",
+    "published_at": null,
+    "checked_at": "2026-12-26T10:44:20Z",
+    "updated_at": null,
+    "entries": 0,
+    "stale": false,
+    "error": "offline, and kev.json is not in the directory of feeds"
+   },
+   {
+    "name": "nvd-2024",
+    "published_at": null,
+    "checked_at": "2026-12-26T10:44:20Z",
+    "updated_at": null,
+    "entries": 0,
+    "stale": false,
+    "error": "offline, and nvd-2024.json.gz is not in the directory of feeds"
+   },
+   {
+    "name": "osv-debian",
+    "published_at": "2026-12-26T10:44:21.343737Z",
+    "checked_at": "2026-12-26T10:44:20Z",
+    "updated_at": "2026-12-26T10:44:20Z",
+    "entries": 1,
+    "stale": false,
+    "error": ""
+   }
+  ]
+ },
+ "GET /health/live": {
+  "status": "live"
+ },
+ "GET /sessions": {
+  "items": [
+   {
+    "id": "01a2b1f3-9892-78d0-a684-b172c04ae588",
+    "device": "",
+    "created_at": "2026-12-26T10:44:20Z",
+    "expires_at": "2026-12-26T22:44:20Z",
+    "current": true
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /sessions/current": {
+  "user": {
+   "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+   "username": "owner",
+   "display_name": "owner",
+   "is_admin": false,
+   "disabled": false
+  },
+  "expires_at": "2026-12-26T22:44:20Z",
+  "memberships": [
+   {
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "user_id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "username": "owner",
+    "role": "owner"
+   }
+  ]
+ },
+ "GET /workspaces": {
+  "items": [
+   {
+    "id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "slug": "lab",
+    "name": "Labo de démonstration",
+    "allow_self_approval": false,
+    "allow_remote_ai": false,
+    "created_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/agents": {
+  "items": [
+   {
+    "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "name": "pi",
+    "os": "linux",
+    "arch": "arm64",
+    "version": "test",
+    "capabilities": [
+     "exercise.window",
+     "host.health",
+     "host.inventory",
+     "host.logs.read",
+     "host.packages",
+     "host.services",
+     "network.interface_inventory",
+     "network.service_observation",
+     "security.configuration_audit",
+     "software.vulnerability_scan",
+     "web.exposure_check",
+     "web.vulnerability_check"
+    ],
+    "state": "online",
+    "queued_results": 0,
+    "dropped_results": 0,
+    "enrolled_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "certificate_expires_at": "2027-01-02T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/agents/01a2b1f3-98ad-7c03-a518-86672ab450c0": {
+  "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+  "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+  "name": "pi",
+  "os": "linux",
+  "arch": "arm64",
+  "version": "test",
+  "capabilities": [
+   "exercise.window",
+   "host.health",
+   "host.inventory",
+   "host.logs.read",
+   "host.packages",
+   "host.services",
+   "network.interface_inventory",
+   "network.service_observation",
+   "security.configuration_audit",
+   "software.vulnerability_scan",
+   "web.exposure_check",
+   "web.vulnerability_check"
+  ],
+  "state": "online",
+  "queued_results": 0,
+  "dropped_results": 0,
+  "enrolled_at": "2026-12-26T10:44:20Z",
+  "last_seen_at": "2026-12-26T10:44:20Z",
+  "certificate_expires_at": "2027-01-02T10:44:20Z"
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/ai/analyses": {
+  "items": [
+   {
+    "id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a",
+    "task": "explain_finding",
+    "subject": {
+     "type": "finding",
+     "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+    },
+    "language": "fr",
+    "provider": "local",
+    "location": "local",
+    "model": "local-model",
+    "answered_by": "local-model:1",
+    "state": "done",
+    "requested_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "requested_at": "2026-12-26T10:44:20Z",
+    "consent": null,
+    "started_at": "2026-12-26T10:44:20Z",
+    "finished_at": "2026-12-26T10:44:20Z",
+    "prompt_version": "explain_finding/1",
+    "prompt_sha256": "a58dc768611942f26698997464b3ed526b1c7b2a9b9a945639e3cda372d0030a",
+    "removed_secrets": 0,
+    "omitted_items": 0,
+    "input_tokens": 100,
+    "output_tokens": 20,
+    "sources": [
+     {
+      "item": "E1",
+      "type": "finding",
+      "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+     },
+     {
+      "item": "E2",
+      "type": "asset",
+      "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+     },
+     {
+      "item": "E3",
+      "type": "observation",
+      "id": "01a2b1f3-98fb-7386-8f9f-a98e6acf9b96"
+     }
+    ],
+    "result": {
+     "summary": "The rule failed.",
+     "claims": [
+      {
+       "statement": "The rule failed.",
+       "kind": "fact",
+       "evidence": [
+        "E1"
+       ],
+       "confidence": "high"
+      }
+     ],
+     "next_steps": [
+      {
+       "action": "Read the configuration.",
+       "reason": "It says who may enter.",
+       "evidence": [
+        "E1"
+       ]
+      }
+     ],
+     "limitations": [
+      "Only one observation."
+     ]
+    },
+    "warnings": [],
+    "error": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/ai/analyses/01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a": {
+  "id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a",
+  "task": "explain_finding",
+  "subject": {
+   "type": "finding",
+   "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+  },
+  "language": "fr",
+  "provider": "local",
+  "location": "local",
+  "model": "local-model",
+  "answered_by": "local-model:1",
+  "state": "done",
+  "requested_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+  "requested_at": "2026-12-26T10:44:20Z",
+  "consent": null,
+  "started_at": "2026-12-26T10:44:20Z",
+  "finished_at": "2026-12-26T10:44:20Z",
+  "prompt_version": "explain_finding/1",
+  "prompt_sha256": "a58dc768611942f26698997464b3ed526b1c7b2a9b9a945639e3cda372d0030a",
+  "removed_secrets": 0,
+  "omitted_items": 0,
+  "input_tokens": 100,
+  "output_tokens": 20,
+  "sources": [
+   {
+    "item": "E1",
+    "type": "finding",
+    "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+   },
+   {
+    "item": "E2",
+    "type": "asset",
+    "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+   },
+   {
+    "item": "E3",
+    "type": "observation",
+    "id": "01a2b1f3-98fb-7386-8f9f-a98e6acf9b96"
+   }
+  ],
+  "result": {
+   "summary": "The rule failed.",
+   "claims": [
+    {
+     "statement": "The rule failed.",
+     "kind": "fact",
+     "evidence": [
+      "E1"
+     ],
+     "confidence": "high"
+    }
+   ],
+   "next_steps": [
+    {
+     "action": "Read the configuration.",
+     "reason": "It says who may enter.",
+     "evidence": [
+      "E1"
+     ]
+    }
+   ],
+   "limitations": [
+    "Only one observation."
+   ]
+  },
+  "warnings": [],
+  "error": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/ai/providers": {
+  "items": [
+   {
+    "name": "local",
+    "location": "local",
+    "model": "local-model",
+    "available": true
+   },
+   {
+    "name": "remote",
+    "location": "remote",
+    "model": "remote-model",
+    "available": false
+   },
+   {
+    "name": "device",
+    "location": "device",
+    "model": "",
+    "available": true
+   }
+  ]
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/assets": {
+  "items": [
+   {
+    "id": "01a2b1f3-98c5-72fd-affe-16820a977005",
+    "name": "NAS",
+    "kind": "unknown",
+    "criticality": "high",
+    "source": "observation",
+    "identifiers": [
+     {
+      "kind": "ip",
+      "value": "192.168.10.20"
+     },
+     {
+      "kind": "mac",
+      "value": "00:11:32:00:00:02"
+     }
+    ],
+    "agent_id": null,
+    "created_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "archived": false,
+    "merged_into": null
+   },
+   {
+    "id": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588",
+    "name": "Box",
+    "kind": "network_device",
+    "criticality": "high",
+    "source": "observation",
+    "identifiers": [
+     {
+      "kind": "ip",
+      "value": "192.168.10.1"
+     },
+     {
+      "kind": "mac",
+      "value": "44:d2:44:00:00:01"
+     }
+    ],
+    "agent_id": null,
+    "created_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "archived": false,
+    "merged_into": null
+   },
+   {
+    "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "name": "Raspberry Pi",
+    "kind": "host",
+    "criticality": "high",
+    "source": "agent",
+    "identifiers": [
+     {
+      "kind": "hostname",
+      "value": "pi"
+     },
+     {
+      "kind": "ip",
+      "value": "192.168.10.4"
+     },
+     {
+      "kind": "mac",
+      "value": "dc:a6:32:00:00:01"
+     },
+     {
+      "kind": "machine",
+      "value": "85b42e1702877c851eb7412fe958c8fb447c3207b4798fadab42ea8539046ce1"
+     }
+    ],
+    "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "created_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "archived": false,
+    "merged_into": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/assets/01a2b1f3-98ae-7dad-90a6-5ad428466869": {
+  "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+  "name": "Raspberry Pi",
+  "kind": "host",
+  "criticality": "high",
+  "source": "agent",
+  "identifiers": [
+   {
+    "kind": "hostname",
+    "value": "pi"
+   },
+   {
+    "kind": "ip",
+    "value": "192.168.10.4"
+   },
+   {
+    "kind": "mac",
+    "value": "dc:a6:32:00:00:01"
+   },
+   {
+    "kind": "machine",
+    "value": "85b42e1702877c851eb7412fe958c8fb447c3207b4798fadab42ea8539046ce1"
+   }
+  ],
+  "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+  "created_at": "2026-12-26T10:44:20Z",
+  "last_seen_at": "2026-12-26T10:44:20Z",
+  "archived": false,
+  "merged_into": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/assets/01a2b1f3-98ae-7dad-90a6-5ad428466869/baseline": {
+  "items": [
+   {
+    "type": "host.packages",
+    "subject": "",
+    "current_observation_id": "01a2b1f3-98de-7410-bfd7-231cccb1a9d8",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   {
+    "type": "host.system",
+    "subject": "",
+    "current_observation_id": "01a2b1f3-98d4-7beb-b03f-e06293ac434e",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   {
+    "type": "network.interfaces",
+    "subject": "",
+    "current_observation_id": "01a2b1f3-98c2-7af9-9fb8-c5932a2f6172",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   {
+    "type": "security.config_check",
+    "subject": "ssh.password_authentication",
+    "current_observation_id": "01a2b1f3-98f8-7f2d-8c5c-f3a2e8e72eec",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   {
+    "type": "security.config_check",
+    "subject": "ssh.root_login",
+    "current_observation_id": "01a2b1f3-98fb-7386-8f9f-a98e6acf9b96",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   {
+    "type": "security.config_check",
+    "subject": "ssh.x11_forwarding",
+    "current_observation_id": "01a2b1f3-98fc-756d-baea-18def05d2ffd",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "baseline_observation_id": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   }
+  ]
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/assets/01a2b1f3-98ae-7dad-90a6-5ad428466869/risk": {
+  "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+  "name": "Raspberry Pi",
+  "formula": "cwx.risk/1",
+  "score": 70,
+  "level": "high",
+  "criticality": "high",
+  "factors": [
+   {
+    "finding_id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0",
+    "rule": "config:ssh.root_login",
+    "title": "Not respected: SSH does not accept the password of root",
+    "points": 63,
+    "severity": "high",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "state": "confirmed"
+   },
+   {
+    "finding_id": "01a2b1f3-98fa-7040-83fa-a499e28e975b",
+    "rule": "config:ssh.password_authentication",
+    "title": "Not respected: SSH only accepts keys",
+    "points": 35,
+    "severity": "medium",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "state": "suspected"
+   },
+   {
+    "finding_id": "01a2b1f3-98ee-74a4-949c-3777850ad47b",
+    "rule": "vuln:os/openssh:1:9.2p1-2+deb12u3",
+    "title": "openssh has known vulnerabilities that an update corrects",
+    "points": 35,
+    "severity": "medium",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "state": "suspected"
+   }
+  ],
+  "coverage": [
+   {
+    "name": "configuration",
+    "examined_at": "2026-12-26T10:44:20Z",
+    "stale": false
+   },
+   {
+    "name": "packages",
+    "examined_at": "2026-12-26T10:44:20Z",
+    "stale": false
+   },
+   {
+    "name": "services",
+    "examined_at": null,
+    "stale": false
+   },
+   {
+    "name": "network",
+    "examined_at": "2026-12-26T10:44:20Z",
+    "stale": false
+   },
+   {
+    "name": "ports",
+    "examined_at": null,
+    "stale": false
+   }
+  ],
+  "computed_at": "2026-12-26T10:44:20Z"
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/assets/01a2b1f3-98ae-7dad-90a6-5ad428466869/vulnerabilities": {
+  "ecosystem": "Debian:12",
+  "compared": true,
+  "why": "",
+  "observed_at": "2026-12-26T10:44:20Z",
+  "not_compared": {
+   "linux": "the running kernel does not come from an installed package"
+  },
+  "scans": [],
+  "items": [
+   {
+    "type": "deb",
+    "package": "openssh",
+    "installed": "1:9.2p1-2+deb12u2",
+    "fixed": "1:9.2p1-2+deb12u3",
+    "path": "",
+    "source": "advisories",
+    "severity": "medium",
+    "rated": false,
+    "id": "CVE-2024-6387",
+    "summary": "About openssh",
+    "cvss_score": null,
+    "cvss_vector": "",
+    "public_exploit": false,
+    "exploited": false,
+    "ransomware": false,
+    "epss": null
+   }
+  ]
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/audit-events": {
+  "items": [
+   {
+    "sequence": 40,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "report.create",
+    "subject_type": "report",
+    "subject_id": "01a2b1f3-9922-7a62-9a89-31b60a3fd04b",
+    "outcome": "succeeded",
+    "details": {
+     "sha256": "5b17bbc12f8214571159baafd789230f72fa209f477b117459eeadb02c6850fd",
+     "title": "Audit du labo"
+    },
+    "previous_hash": "ade823c79f774c7d86d40f3b8afd14be7ce08a76ad8e05cfe3f8f5258a58db40",
+    "hash": "eb3a93ead9de2e765b29073f42791d1574b88df6933c750ac446013c8638a061"
+   },
+   {
+    "sequence": 39,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "system",
+     "id": "00000000-0000-7000-8000-000000000001"
+    },
+    "action": "ai.answer",
+    "subject_type": "ai_analysis",
+    "subject_id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a",
+    "outcome": "succeeded",
+    "details": {
+     "model": "local-model:1",
+     "state": "done"
+    },
+    "previous_hash": "2397d17b9fb491d15d2feb59a3e636192aec9f976bde7db524d0631b0615edee",
+    "hash": "ade823c79f774c7d86d40f3b8afd14be7ce08a76ad8e05cfe3f8f5258a58db40"
+   },
+   {
+    "sequence": 38,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "system",
+     "id": "00000000-0000-7000-8000-000000000001"
+    },
+    "action": "ai.ask",
+    "subject_type": "ai_analysis",
+    "subject_id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a",
+    "outcome": "succeeded",
+    "details": {
+     "location": "local",
+     "model": "local-model",
+     "prompt_sha256": "a58dc768611942f26698997464b3ed526b1c7b2a9b9a945639e3cda372d0030a",
+     "provider": "local"
+    },
+    "previous_hash": "609a3b424620af93870fbfb2bb74f40fb4e9faa5c962c64692efe2ef78acac12",
+    "hash": "2397d17b9fb491d15d2feb59a3e636192aec9f976bde7db524d0631b0615edee"
+   },
+   {
+    "sequence": 37,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "ai.request",
+    "subject_type": "ai_analysis",
+    "subject_id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a",
+    "outcome": "succeeded",
+    "details": {
+     "provider": "local",
+     "subject": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0",
+     "task": "explain_finding"
+    },
+    "previous_hash": "64dc10421ea8754e592a3428214ad50f5a4d990c3516d60886c533f4315066e9",
+    "hash": "609a3b424620af93870fbfb2bb74f40fb4e9faa5c962c64692efe2ef78acac12"
+   },
+   {
+    "sequence": 36,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "evidence.add",
+    "subject_type": "evidence",
+    "subject_id": "01a2b1f3-9917-7ae7-b351-516c954ae915",
+    "outcome": "succeeded",
+    "details": {
+     "format": "pcapng",
+     "name": "lab.pcapng",
+     "sha256": "4256bc881eac7bcb2af7d59a12fe2ce9ef7d449f559f7f359169ddb3f818c206",
+     "size": "3832"
+    },
+    "previous_hash": "50e2706530b90d4b11dae6f85d1a942ee2cdae602cbff0805c1ecf8544e3e563",
+    "hash": "64dc10421ea8754e592a3428214ad50f5a4d990c3516d60886c533f4315066e9"
+   },
+   {
+    "sequence": 35,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "evidence.analyse",
+    "subject_type": "evidence",
+    "subject_id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+    "outcome": "succeeded",
+    "details": {
+     "parser": "flipper 1"
+    },
+    "previous_hash": "b3b976ed84e97c1c7d616c63e4cc5ad8fa5a86054f9bfa0aaab44e34d3ccdd94",
+    "hash": "50e2706530b90d4b11dae6f85d1a942ee2cdae602cbff0805c1ecf8544e3e563"
+   },
+   {
+    "sequence": 34,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "evidence.add",
+    "subject_type": "evidence",
+    "subject_id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+    "outcome": "succeeded",
+    "details": {
+     "format": "flipper",
+     "name": "badge.nfc",
+     "sha256": "ad186d5bde884ab1e30f1e9310b8440a2880af3981e0c257bcd75cb40f7c48c7",
+     "size": "112"
+    },
+    "previous_hash": "950c5da7c15cef814ebcebbdf8f7d60ef0544bface1c49ba1e0a498ed0870863",
+    "hash": "b3b976ed84e97c1c7d616c63e4cc5ad8fa5a86054f9bfa0aaab44e34d3ccdd94"
+   },
+   {
+    "sequence": 33,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "indicator.create",
+    "subject_type": "indicator",
+    "subject_id": "01a2b1f3-990e-7df4-9eb5-7a1b8a42fb8a",
+    "outcome": "succeeded",
+    "details": {
+     "kind": "ip",
+     "value": "198.51.100.7"
+    },
+    "previous_hash": "7954538d7f798ea29ea4a249f1f233f0003c48920565f589086f72706faaf8da",
+    "hash": "950c5da7c15cef814ebcebbdf8f7d60ef0544bface1c49ba1e0a498ed0870863"
+   },
+   {
+    "sequence": 32,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "automation.create",
+    "subject_type": "automation",
+    "subject_id": "01a2b1f3-990c-7c38-b5a0-52498f0e2387",
+    "outcome": "succeeded",
+    "details": {
+     "enabled": "true",
+     "every_hours": "24",
+     "name": "Rule",
+     "on": "schedule",
+     "scope": "01a2b1f3-9909-7127-9273-1fe190150ace",
+     "tasks": "1"
+    },
+    "previous_hash": "aae39cbf48f5d00f4608a1eccd7c5fdff2734bdcf0a3db0aa3b2200d854f0ab3",
+    "hash": "7954538d7f798ea29ea4a249f1f233f0003c48920565f589086f72706faaf8da"
+   },
+   {
+    "sequence": 31,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "scope.create",
+    "subject_type": "scope",
+    "subject_id": "01a2b1f3-9909-7127-9273-1fe190150ace",
+    "outcome": "succeeded",
+    "details": {
+     "name": "Automatic checks",
+     "version": "1"
+    },
+    "previous_hash": "461921dcb07cb644c09aaddc5b7a001f54b27e364f43c4c4dd3ccae7c17b72e1",
+    "hash": "aae39cbf48f5d00f4608a1eccd7c5fdff2734bdcf0a3db0aa3b2200d854f0ab3"
+   },
+   {
+    "sequence": 30,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "operation.create",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-9906-7d09-93fe-c39adb1e1d80",
+    "outcome": "succeeded",
+    "details": {
+     "scope": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+     "scope_version": "1",
+     "state": "awaiting_approval",
+     "tasks": "1"
+    },
+    "previous_hash": "454035f8b1a32fe16d0efd9edc28c40a07b44da1cfb284520e9c233946ab1837",
+    "hash": "461921dcb07cb644c09aaddc5b7a001f54b27e364f43c4c4dd3ccae7c17b72e1"
+   },
+   {
+    "sequence": 29,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "finding.decide",
+    "subject_type": "finding",
+    "subject_id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0",
+    "outcome": "succeeded",
+    "details": {
+     "after": "confirmed",
+     "before": "suspected",
+     "reason": "Vu sur la machine"
+    },
+    "previous_hash": "9a7153bfddd0f0845222be5fd769bab9681880508d6401669ed9de2f290cc607",
+    "hash": "454035f8b1a32fe16d0efd9edc28c40a07b44da1cfb284520e9c233946ab1837"
+   },
+   {
+    "sequence": 28,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "operation.finish",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "outcome": "succeeded",
+    "details": {
+     "state": "completed"
+    },
+    "previous_hash": "a906b529dcb6af8aa17300618c3f58a9e75d326615c6b63e388a3d1801adecea",
+    "hash": "9a7153bfddd0f0845222be5fd769bab9681880508d6401669ed9de2f290cc607"
+   },
+   {
+    "sequence": 27,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.result",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "observations": "3",
+     "status": "completed",
+     "task": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9"
+    },
+    "previous_hash": "6571e68f8ea5b227bd5caed4c6157c777464680541b5d15d54cc3783e6d9028b",
+    "hash": "a906b529dcb6af8aa17300618c3f58a9e75d326615c6b63e388a3d1801adecea"
+   },
+   {
+    "sequence": 26,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.claim",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "capability": "security.configuration_audit",
+     "state": "running",
+     "task": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9"
+    },
+    "previous_hash": "b4110a57af83b24cca50a11f425fc42a9f712c0a7c3a19d2742965281a891c2c",
+    "hash": "6571e68f8ea5b227bd5caed4c6157c777464680541b5d15d54cc3783e6d9028b"
+   },
+   {
+    "sequence": 25,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "operation.create",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "outcome": "succeeded",
+    "details": {
+     "scope": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+     "scope_version": "1",
+     "state": "approved",
+     "tasks": "1"
+    },
+    "previous_hash": "15e471a0dbefd1f7295dfd5f939406ab6d2d31ea8f4429fe9ec4b07c5c61668f",
+    "hash": "b4110a57af83b24cca50a11f425fc42a9f712c0a7c3a19d2742965281a891c2c"
+   },
+   {
+    "sequence": 24,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "operation.finish",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "outcome": "succeeded",
+    "details": {
+     "state": "completed"
+    },
+    "previous_hash": "ee57f6882cdee5b6a874b3efb98179562bc09d845e263794863f9a6d84bb0122",
+    "hash": "15e471a0dbefd1f7295dfd5f939406ab6d2d31ea8f4429fe9ec4b07c5c61668f"
+   },
+   {
+    "sequence": 23,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.result",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "observations": "1",
+     "status": "completed",
+     "task": "01a2b1f3-98d9-76ec-a62c-eb957305eb18"
+    },
+    "previous_hash": "5f6c0355a2aeac0ad595216f6727114ef136ea067092bb5939b288b3aeeb91aa",
+    "hash": "ee57f6882cdee5b6a874b3efb98179562bc09d845e263794863f9a6d84bb0122"
+   },
+   {
+    "sequence": 22,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.claim",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "capability": "host.packages",
+     "state": "running",
+     "task": "01a2b1f3-98d9-76ec-a62c-eb957305eb18"
+    },
+    "previous_hash": "f3d49efed808ca6ea3fbccff6234c8bbdd854523779797254700c9f28d4bbeb2",
+    "hash": "5f6c0355a2aeac0ad595216f6727114ef136ea067092bb5939b288b3aeeb91aa"
+   },
+   {
+    "sequence": 21,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "operation.create",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "outcome": "succeeded",
+    "details": {
+     "scope": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+     "scope_version": "1",
+     "state": "approved",
+     "tasks": "1"
+    },
+    "previous_hash": "d934caa7b0c5141be025bd8e7757503d2ccc9da5cd0216085f810497e621b9e9",
+    "hash": "f3d49efed808ca6ea3fbccff6234c8bbdd854523779797254700c9f28d4bbeb2"
+   },
+   {
+    "sequence": 20,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "operation.finish",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "outcome": "succeeded",
+    "details": {
+     "state": "completed"
+    },
+    "previous_hash": "f8f48d6b6dcc3ede285197e5f20cd69d207826e5178cee8b68cfad97635c8d51",
+    "hash": "d934caa7b0c5141be025bd8e7757503d2ccc9da5cd0216085f810497e621b9e9"
+   },
+   {
+    "sequence": 19,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.result",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "observations": "1",
+     "status": "completed",
+     "task": "01a2b1f3-98cf-77ee-883a-e645d1d6b8df"
+    },
+    "previous_hash": "324552f039492b54dbed686657736a52ec3d021879a18751322adfc4e01cf233",
+    "hash": "f8f48d6b6dcc3ede285197e5f20cd69d207826e5178cee8b68cfad97635c8d51"
+   },
+   {
+    "sequence": 18,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.claim",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "capability": "host.inventory",
+     "state": "running",
+     "task": "01a2b1f3-98cf-77ee-883a-e645d1d6b8df"
+    },
+    "previous_hash": "8a3f9cd52da988a710bf65d902d344af90c75c501ff0512d1c793bf5878ad863",
+    "hash": "324552f039492b54dbed686657736a52ec3d021879a18751322adfc4e01cf233"
+   },
+   {
+    "sequence": 17,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "operation.create",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "outcome": "succeeded",
+    "details": {
+     "scope": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+     "scope_version": "1",
+     "state": "approved",
+     "tasks": "1"
+    },
+    "previous_hash": "8c97cc2a4e8fd2ded95496c1b9d306ed6188a4282e9c3ca6ff1fed341394ea60",
+    "hash": "8a3f9cd52da988a710bf65d902d344af90c75c501ff0512d1c793bf5878ad863"
+   },
+   {
+    "sequence": 16,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "asset.update",
+    "subject_type": "asset",
+    "subject_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "outcome": "succeeded",
+    "details": {
+     "archived": "false",
+     "criticality": "high",
+     "kind": "host",
+     "name": "Raspberry Pi"
+    },
+    "previous_hash": "3fe136fb3298690f09afdbd58b998e314ac725751988b1f8fb574e51462bbd0a",
+    "hash": "8c97cc2a4e8fd2ded95496c1b9d306ed6188a4282e9c3ca6ff1fed341394ea60"
+   },
+   {
+    "sequence": 15,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "asset.update",
+    "subject_type": "asset",
+    "subject_id": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588",
+    "outcome": "succeeded",
+    "details": {
+     "archived": "false",
+     "criticality": "high",
+     "kind": "network_device",
+     "name": "Box"
+    },
+    "previous_hash": "9b8534d0f4b359f2d1625caea8e51ab12b79b87ece88db3b1642849d4ea4b9ec",
+    "hash": "3fe136fb3298690f09afdbd58b998e314ac725751988b1f8fb574e51462bbd0a"
+   },
+   {
+    "sequence": 14,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "asset.update",
+    "subject_type": "asset",
+    "subject_id": "01a2b1f3-98c5-72fd-affe-16820a977005",
+    "outcome": "succeeded",
+    "details": {
+     "archived": "false",
+     "criticality": "high",
+     "kind": "unknown",
+     "name": "NAS"
+    },
+    "previous_hash": "aa5635e75c22c92dbade746d2c06a74e5fe859cc3c15e4457365d033fcdca62e",
+    "hash": "9b8534d0f4b359f2d1625caea8e51ab12b79b87ece88db3b1642849d4ea4b9ec"
+   },
+   {
+    "sequence": 13,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "operation.finish",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "outcome": "succeeded",
+    "details": {
+     "state": "completed"
+    },
+    "previous_hash": "148111df132363c83a8ba66cfca19a0144c1d84a62c1ed0d953dd3c4eddde1a4",
+    "hash": "aa5635e75c22c92dbade746d2c06a74e5fe859cc3c15e4457365d033fcdca62e"
+   },
+   {
+    "sequence": 12,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.result",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "observations": "1",
+     "status": "completed",
+     "task": "01a2b1f3-98b8-7aac-927b-1091b07918f5"
+    },
+    "previous_hash": "3c0e14901b59fb9127d1b9ae9a441ed57b4faa9fd43f85885ab4a972e5d39b65",
+    "hash": "148111df132363c83a8ba66cfca19a0144c1d84a62c1ed0d953dd3c4eddde1a4"
+   },
+   {
+    "sequence": 11,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "task.claim",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "outcome": "succeeded",
+    "details": {
+     "attempt": "1",
+     "capability": "network.interface_inventory",
+     "state": "running",
+     "task": "01a2b1f3-98b8-7aac-927b-1091b07918f5"
+    },
+    "previous_hash": "cda6843662f23add7a65ea2b3c38c5021eb400ecc74a69a926d1a0dc4ae091d3",
+    "hash": "3c0e14901b59fb9127d1b9ae9a441ed57b4faa9fd43f85885ab4a972e5d39b65"
+   },
+   {
+    "sequence": 10,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "action": "operation.create",
+    "subject_type": "operation",
+    "subject_id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "outcome": "succeeded",
+    "details": {
+     "scope": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+     "scope_version": "1",
+     "state": "approved",
+     "tasks": "1"
+    },
+    "previous_hash": "87f902490c59852878e53d19ebb943108cbfea94b3c2adc292b1313ba24f6683",
+    "hash": "cda6843662f23add7a65ea2b3c38c5021eb400ecc74a69a926d1a0dc4ae091d3"
+   },
+   {
+    "sequence": 9,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "scope.create",
+    "subject_type": "scope",
+    "subject_id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "outcome": "succeeded",
+    "details": {
+     "name": "Everything passive",
+     "version": "1"
+    },
+    "previous_hash": "8ed15685373a7ae7e2aa792dd658077135a5d90661dbb9656ff3e9d71371686c",
+    "hash": "87f902490c59852878e53d19ebb943108cbfea94b3c2adc292b1313ba24f6683"
+   },
+   {
+    "sequence": 8,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "workspace.update",
+    "subject_type": "workspace",
+    "subject_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "outcome": "succeeded",
+    "details": {
+     "allow_remote_ai": "false",
+     "allow_self_approval": "false",
+     "name": "Labo de démonstration"
+    },
+    "previous_hash": "32d766e6e1b1c6b2a3b3f49899e62790d9efce7db0acae96ff0ccc95410e13bd",
+    "hash": "8ed15685373a7ae7e2aa792dd658077135a5d90661dbb9656ff3e9d71371686c"
+   },
+   {
+    "sequence": 7,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "scope.create",
+    "subject_type": "scope",
+    "subject_id": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+    "outcome": "succeeded",
+    "details": {
+     "name": "Home lab",
+     "version": "1"
+    },
+    "previous_hash": "274e10cdddeb8f516cfb8a835039ea5881bfa322d81a9628416c0ce0a263e2a0",
+    "hash": "32d766e6e1b1c6b2a3b3f49899e62790d9efce7db0acae96ff0ccc95410e13bd"
+   },
+   {
+    "sequence": 6,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "action": "agent.enroll",
+    "subject_type": "agent",
+    "subject_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "outcome": "succeeded",
+    "details": {
+     "asset": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+     "enrollment": "01a2b1f3-98a8-7814-8844-9daf2296642d",
+     "name": "pi"
+    },
+    "previous_hash": "a9a7693460874c41fda73b3fe967827a1c6125f1a9fabfcb5eca00df90eb447e",
+    "hash": "274e10cdddeb8f516cfb8a835039ea5881bfa322d81a9628416c0ce0a263e2a0"
+   },
+   {
+    "sequence": 5,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "agent.invite",
+    "subject_type": "agent_enrollment",
+    "subject_id": "01a2b1f3-98a8-7814-8844-9daf2296642d",
+    "outcome": "succeeded",
+    "details": {
+     "name": "pi"
+    },
+    "previous_hash": "aa0baa63e7effac579dcc27babb92ebeee425fdf8c4ce209caa2ea74a7cc67cb",
+    "hash": "a9a7693460874c41fda73b3fe967827a1c6125f1a9fabfcb5eca00df90eb447e"
+   },
+   {
+    "sequence": 4,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "member.put",
+    "subject_type": "user",
+    "subject_id": "01a2b1f3-98a1-798c-bce1-f8338620a2d7",
+    "outcome": "succeeded",
+    "details": {
+     "role": "viewer"
+    },
+    "previous_hash": "f9b509251a16084da73ae30891cdb7f1b1ef51053556f5cdd4529a66bc75e52d",
+    "hash": "aa0baa63e7effac579dcc27babb92ebeee425fdf8c4ce209caa2ea74a7cc67cb"
+   },
+   {
+    "sequence": 3,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "member.put",
+    "subject_type": "user",
+    "subject_id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "outcome": "succeeded",
+    "details": {
+     "role": "analyst"
+    },
+    "previous_hash": "1935fe9f87d436c1302ed04ff9a0780ef46a348089ba275f3e1524836e1edf56",
+    "hash": "f9b509251a16084da73ae30891cdb7f1b1ef51053556f5cdd4529a66bc75e52d"
+   },
+   {
+    "sequence": 2,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "member.put",
+    "subject_type": "user",
+    "subject_id": "01a2b1f3-9897-7c1e-8065-0f556fb56116",
+    "outcome": "succeeded",
+    "details": {
+     "role": "operator"
+    },
+    "previous_hash": "b2291c72074dc15b42d8b59346c9062e3816af713fd8dbe3cc6f21b1938d5afe",
+    "hash": "1935fe9f87d436c1302ed04ff9a0780ef46a348089ba275f3e1524836e1edf56"
+   },
+   {
+    "sequence": 1,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "action": "workspace.create",
+    "subject_type": "workspace",
+    "subject_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "outcome": "succeeded",
+    "details": {
+     "slug": "lab"
+    },
+    "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "hash": "b2291c72074dc15b42d8b59346c9062e3816af713fd8dbe3cc6f21b1938d5afe"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/automations": {
+  "items": [
+   {
+    "id": "01a2b1f3-990c-7c38-b5a0-52498f0e2387",
+    "name": "Rule",
+    "enabled": true,
+    "trigger": {
+     "on": "schedule",
+     "every_hours": 24
+    },
+    "action": {
+     "scope_id": "01a2b1f3-9909-7127-9273-1fe190150ace",
+     "purpose": "regular check",
+     "tasks": [
+      {
+       "capability": "host.inventory",
+       "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+      }
+     ],
+     "limits": {
+      "max_runtime_seconds": 600,
+      "max_targets": 10,
+      "max_requests_per_minute": 60
+     },
+     "expires_after_hours": 2
+    },
+    "author": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "created_at": "2026-12-26T10:44:20Z",
+    "updated_at": "2026-12-26T10:44:20Z",
+    "archived_at": null,
+    "paused_reason": null,
+    "next_run_at": "2026-12-27T10:44:20Z",
+    "last_run": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/events": {
+  "items": [
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9927-75a3-bd97-6109435bcd95",
+    "type": "report.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "report",
+     "id": "01a2b1f3-9922-7a62-9a89-31b60a3fd04b"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9921-7af0-bcd7-6477ac1fd5be",
+    "type": "ai.answer",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "system",
+     "id": "00000000-0000-7000-8000-000000000001"
+    },
+    "subject": {
+     "type": "ai_analysis",
+     "id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9920-7469-88d5-39650a3072fc",
+    "type": "ai.ask",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "system",
+     "id": "00000000-0000-7000-8000-000000000001"
+    },
+    "subject": {
+     "type": "ai_analysis",
+     "id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-991d-7cfa-92e1-3094108c731f",
+    "type": "ai.request",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "ai_analysis",
+     "id": "01a2b1f3-991c-79ee-ba5b-bdf7c1554e1a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9918-7f4f-8ce3-973f1c85d808",
+    "type": "evidence.add",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "evidence",
+     "id": "01a2b1f3-9917-7ae7-b351-516c954ae915"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9916-7d82-81f1-ec0aef98baf2",
+    "type": "evidence.analyse",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "evidence",
+     "id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9913-7174-a445-15f955bc0f35",
+    "type": "evidence.add",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "evidence",
+     "id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-990f-7a5e-8afe-1acecee3f6b0",
+    "type": "indicator.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "indicator",
+     "id": "01a2b1f3-990e-7df4-9eb5-7a1b8a42fb8a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-990d-7841-921c-dcc3b7a30c4c",
+    "type": "automation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "automation",
+     "id": "01a2b1f3-990c-7c38-b5a0-52498f0e2387"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9909-7b0b-9b7e-3ad85a0ba5bf",
+    "type": "scope.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "scope",
+     "id": "01a2b1f3-9909-7127-9273-1fe190150ace"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9907-7f15-9cd6-fc66b761d4c6",
+    "type": "operation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-9906-7d09-93fe-c39adb1e1d80"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9905-7868-837f-9f4c57c9766f",
+    "type": "finding.decide",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "subject": {
+     "type": "finding",
+     "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98fe-7274-b649-0902718730c0",
+    "type": "operation.finish",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98fd-764e-9a1e-f4f1851c120b",
+    "type": "task.result",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98fc-71c8-8850-988f7d192300",
+    "type": "finding.discovered",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "finding",
+     "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0"
+    },
+    "data": {
+     "asset": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+     "rule": "config:ssh.root_login",
+     "severity": "high"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98fa-7f94-bc30-615822eff7bc",
+    "type": "finding.discovered",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "finding",
+     "id": "01a2b1f3-98fa-7040-83fa-a499e28e975b"
+    },
+    "data": {
+     "asset": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+     "rule": "config:ssh.password_authentication",
+     "severity": "medium"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98f7-73ff-8039-fcb9a9e14c11",
+    "type": "task.claim",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98f2-7ed9-a097-362b9ae8906b",
+    "type": "operation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98ef-782d-929a-b39d5144cf66",
+    "type": "asset.findings_changed",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "system",
+     "id": "00000000-0000-7000-8000-000000000001"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+    },
+    "data": {
+     "cleared": "0",
+     "discovered": "1",
+     "returned": "0",
+     "rules": "vuln:os/",
+     "severity": "medium"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98e0-773e-b221-56d432fa5c85",
+    "type": "operation.finish",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98df-7b05-aad8-323205595c76",
+    "type": "task.result",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98dc-7e5a-a5d3-79cbb04eaafd",
+    "type": "task.claim",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98da-720b-93eb-4d0309a684f5",
+    "type": "operation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98d7-78ce-902e-58694e387d14",
+    "type": "operation.finish",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98d6-7b4a-a106-5b7e41342dea",
+    "type": "task.result",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98d3-7242-8ca9-733dec5e68d6",
+    "type": "task.claim",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98d0-71bc-9f2b-7359fd04108f",
+    "type": "operation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98ce-7424-bd9a-f845d5518ea3",
+    "type": "asset.update",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98cc-7a90-b563-1a01b7baa891",
+    "type": "asset.update",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98cb-70a0-856e-ede8d4bd27cf",
+    "type": "asset.update",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98c5-72fd-affe-16820a977005"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98c7-7708-ac2b-0e3605a5fcfb",
+    "type": "operation.finish",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98c6-7a48-bc6a-cb7211743e88",
+    "type": "task.result",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98c5-7704-8816-182e8bcbdb68",
+    "type": "asset.discovered",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98c5-72fd-affe-16820a977005"
+    },
+    "data": {
+     "source": "observation"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98c4-7d28-90ab-404ead3c4878",
+    "type": "asset.discovered",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588"
+    },
+    "data": {
+     "source": "observation"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98c0-792c-ac62-9b2ff115ac08",
+    "type": "task.claim",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98ba-73e1-bfc9-6a1135aebb05",
+    "type": "operation.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "subject": {
+     "type": "operation",
+     "id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98b6-7b4c-897a-2a93d40817a8",
+    "type": "scope.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "scope",
+     "id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98b5-76bc-b75b-d551f1e9832e",
+    "type": "workspace.update",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "workspace",
+     "id": "01a2b1f3-9893-7c68-ae19-19a62461ba16"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98b3-7de4-be17-071722dd909f",
+    "type": "scope.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "scope",
+     "id": "01a2b1f3-98b2-7a98-b220-6943ef82986d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98b1-74ee-9f8e-c67aba708199",
+    "type": "agent.enroll",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98af-7ad8-acfd-4a7aeb293a17",
+    "type": "asset.discovered",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "agent",
+     "id": "01a2b1f3-98ad-7c03-a518-86672ab450c0"
+    },
+    "subject": {
+     "type": "asset",
+     "id": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+    },
+    "data": {
+     "source": "agent"
+    }
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98a9-7d76-a499-dae83ea3a133",
+    "type": "agent.invite",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "agent_enrollment",
+     "id": "01a2b1f3-98a8-7814-8844-9daf2296642d"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98a4-7be9-ad6a-3d2dff046dd3",
+    "type": "member.put",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "user",
+     "id": "01a2b1f3-98a1-798c-bce1-f8338620a2d7"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-98a0-784a-a102-97bde34536ae",
+    "type": "member.put",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "user",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-989c-71d3-a83e-68f74034f44f",
+    "type": "member.put",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "user",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "data": {}
+   },
+   {
+    "envelope": "cwx.event/1",
+    "id": "01a2b1f3-9895-78bf-b6bb-ca22520f599d",
+    "type": "workspace.create",
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "occurred_at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896"
+    },
+    "subject": {
+     "type": "workspace",
+     "id": "01a2b1f3-9893-7c68-ae19-19a62461ba16"
+    },
+    "data": {}
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/evidence": {
+  "items": [
+   {
+    "id": "01a2b1f3-9917-7ae7-b351-516c954ae915",
+    "name": "lab.pcapng",
+    "note": "",
+    "collected_at": null,
+    "asset_id": null,
+    "operation_id": null,
+    "sha256": "4256bc881eac7bcb2af7d59a12fe2ce9ef7d449f559f7f359169ddb3f818c206",
+    "format": "pcapng",
+    "size": 3832,
+    "added_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "added_at": "2026-12-26T10:44:20Z",
+    "watched_by": "",
+    "verification": null,
+    "analysed_at": null,
+    "destruction": null
+   },
+   {
+    "id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+    "name": "badge.nfc",
+    "note": "Badge de test",
+    "collected_at": null,
+    "asset_id": null,
+    "operation_id": null,
+    "sha256": "ad186d5bde884ab1e30f1e9310b8440a2880af3981e0c257bcd75cb40f7c48c7",
+    "format": "flipper",
+    "size": 112,
+    "added_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "added_at": "2026-12-26T10:44:20Z",
+    "watched_by": "",
+    "verification": null,
+    "analysed_at": "2026-12-26T10:44:20Z",
+    "destruction": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/evidence/01a2b1f3-9910-7da1-a4b7-f62280b9c278": {
+  "id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+  "name": "badge.nfc",
+  "note": "Badge de test",
+  "collected_at": null,
+  "asset_id": null,
+  "operation_id": null,
+  "sha256": "ad186d5bde884ab1e30f1e9310b8440a2880af3981e0c257bcd75cb40f7c48c7",
+  "format": "flipper",
+  "size": 112,
+  "added_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+  "added_at": "2026-12-26T10:44:20Z",
+  "watched_by": "",
+  "verification": null,
+  "analysed_at": "2026-12-26T10:44:20Z",
+  "destruction": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/evidence/01a2b1f3-9910-7da1-a4b7-f62280b9c278/analysis": {
+  "evidence_id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+  "version": "1",
+  "analysed_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+  "analysed_at": "2026-12-26T10:44:20Z",
+  "capture": null,
+  "signal": {
+   "format": "flipper",
+   "kind": "nfc",
+   "file_type": "Flipper NFC device",
+   "file_version": "4",
+   "technology": "Mifare Classic",
+   "details": [],
+   "hidden": [
+    "UID",
+    "Block"
+   ],
+   "buttons": [],
+   "opinion": {
+    "level": "weak",
+    "reason": "Its cipher, Crypto1, has been public and broken since 2008: its keys can be recovered. Replace it with a badge that uses AES."
+   },
+   "complete": true
+  },
+  "assets": [],
+  "watched": [],
+  "limitations": [
+   "The opinion is general knowledge about this technology. Neither this object nor its reader was tested."
+  ]
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/evidence/01a2b1f3-9910-7da1-a4b7-f62280b9c278/custody": {
+  "items": [
+   {
+    "sequence": 34,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "evidence.add",
+    "subject_type": "evidence",
+    "subject_id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+    "outcome": "succeeded",
+    "details": {
+     "format": "flipper",
+     "name": "badge.nfc",
+     "sha256": "ad186d5bde884ab1e30f1e9310b8440a2880af3981e0c257bcd75cb40f7c48c7",
+     "size": "112"
+    },
+    "previous_hash": "950c5da7c15cef814ebcebbdf8f7d60ef0544bface1c49ba1e0a498ed0870863",
+    "hash": "b3b976ed84e97c1c7d616c63e4cc5ad8fa5a86054f9bfa0aaab44e34d3ccdd94"
+   },
+   {
+    "sequence": 35,
+    "at": "2026-12-26T10:44:20Z",
+    "actor": {
+     "kind": "human",
+     "id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395"
+    },
+    "action": "evidence.analyse",
+    "subject_type": "evidence",
+    "subject_id": "01a2b1f3-9910-7da1-a4b7-f62280b9c278",
+    "outcome": "succeeded",
+    "details": {
+     "parser": "flipper 1"
+    },
+    "previous_hash": "b3b976ed84e97c1c7d616c63e4cc5ad8fa5a86054f9bfa0aaab44e34d3ccdd94",
+    "hash": "50e2706530b90d4b11dae6f85d1a942ee2cdae602cbff0805c1ecf8544e3e563"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/findings": {
+  "items": [
+   {
+    "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "rule": "config:ssh.root_login",
+    "title": "Not respected: SSH does not accept the password of root",
+    "detail": "Everybody knows the name of this account, and guessing its password gives full control. Found: seen by the test",
+    "remediation": "Set PermitRootLogin to no, or to prohibit-password if keys are needed.",
+    "techniques": [],
+    "severity": "high",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "coverage": "complete",
+    "state": "confirmed",
+    "first_seen_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "cleared_at": null,
+    "decision": {
+     "by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+     "at": "2026-12-26T10:44:20Z",
+     "reason": "Vu sur la machine"
+    }
+   },
+   {
+    "id": "01a2b1f3-98fa-7040-83fa-a499e28e975b",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "rule": "config:ssh.password_authentication",
+    "title": "Not respected: SSH only accepts keys",
+    "detail": "A password can be guessed from the network, a key cannot. Found: seen by the test",
+    "remediation": "Install a key for each user, check that it works, then set PasswordAuthentication to no.",
+    "techniques": [],
+    "severity": "medium",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "coverage": "complete",
+    "state": "suspected",
+    "first_seen_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "cleared_at": null,
+    "decision": null
+   },
+   {
+    "id": "01a2b1f3-98ee-74a4-949c-3777850ad47b",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "rule": "vuln:os/openssh:1:9.2p1-2+deb12u3",
+    "title": "openssh has known vulnerabilities that an update corrects",
+    "detail": "Installed: 1:9.2p1-2+deb12u2. 1 known: CVE-2024-6387. None has a score yet, so the severity is a default.",
+    "remediation": "Update openssh to 1:9.2p1-2+deb12u3 or later.",
+    "techniques": [],
+    "severity": "medium",
+    "confidence": "high",
+    "exploitability": "unknown",
+    "coverage": "partial",
+    "state": "suspected",
+    "first_seen_at": "2026-12-26T10:44:20Z",
+    "last_seen_at": "2026-12-26T10:44:20Z",
+    "cleared_at": null,
+    "decision": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/findings/01a2b1f3-98fb-7a3b-98fb-e305afcab1d0": {
+  "id": "01a2b1f3-98fb-7a3b-98fb-e305afcab1d0",
+  "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+  "rule": "config:ssh.root_login",
+  "title": "Not respected: SSH does not accept the password of root",
+  "detail": "Everybody knows the name of this account, and guessing its password gives full control. Found: seen by the test",
+  "remediation": "Set PermitRootLogin to no, or to prohibit-password if keys are needed.",
+  "techniques": [],
+  "severity": "high",
+  "confidence": "high",
+  "exploitability": "unknown",
+  "coverage": "complete",
+  "state": "confirmed",
+  "first_seen_at": "2026-12-26T10:44:20Z",
+  "last_seen_at": "2026-12-26T10:44:20Z",
+  "cleared_at": null,
+  "decision": {
+   "by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+   "at": "2026-12-26T10:44:20Z",
+   "reason": "Vu sur la machine"
+  },
+  "observation_ids": [
+   "01a2b1f3-98fb-7386-8f9f-a98e6acf9b96"
+  ],
+  "evidence_ids": []
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/indicators": {
+  "items": [
+   {
+    "id": "01a2b1f3-990e-7df4-9eb5-7a1b8a42fb8a",
+    "kind": "ip",
+    "value": "198.51.100.7",
+    "source": "CERT",
+    "note": "Scans",
+    "expires_at": "2026-12-27T10:44:21Z",
+    "created_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "created_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/members": {
+  "items": [
+   {
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "user_id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "username": "owner",
+    "role": "owner"
+   },
+   {
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "user_id": "01a2b1f3-9897-7c1e-8065-0f556fb56116",
+    "username": "operator",
+    "role": "operator"
+   },
+   {
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "user_id": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "username": "analyst",
+    "role": "analyst"
+   },
+   {
+    "workspace_id": "01a2b1f3-9893-7c68-ae19-19a62461ba16",
+    "user_id": "01a2b1f3-98a1-798c-bce1-f8338620a2d7",
+    "username": "viewer",
+    "role": "viewer"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/network": {
+  "links": [
+   {
+    "from": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "to": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588",
+    "gateway": true,
+    "interface": "eth0",
+    "observed_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "from": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "to": "01a2b1f3-98c5-72fd-affe-16820a977005",
+    "gateway": false,
+    "interface": "eth0",
+    "observed_at": "2026-12-26T10:44:20Z"
+   }
+  ]
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/observations": {
+  "items": [
+   {
+    "id": "01a2b1f3-98fc-756d-baea-18def05d2ffd",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "security.config_check",
+    "subject": "ssh.x11_forwarding",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "task_id": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98fb-7386-8f9f-a98e6acf9b96",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "security.config_check",
+    "subject": "ssh.root_login",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "task_id": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98f8-7f2d-8c5c-f3a2e8e72eec",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "security.config_check",
+    "subject": "ssh.password_authentication",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "task_id": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98de-7410-bfd7-231cccb1a9d8",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "host.packages",
+    "subject": "",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "task_id": "01a2b1f3-98d9-76ec-a62c-eb957305eb18",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98d4-7beb-b03f-e06293ac434e",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "host.system",
+    "subject": "",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "task_id": "01a2b1f3-98cf-77ee-883a-e645d1d6b8df",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98c2-7af9-9fb8-c5932a2f6172",
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "type": "network.interfaces",
+    "subject": "",
+    "trust": "observed",
+    "source": "agent",
+    "producer": "cyberwatch-agent",
+    "version": "test",
+    "producer_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "operation_id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "task_id": "01a2b1f3-98b8-7aac-927b-1091b07918f5",
+    "observed_at": "2026-12-26T10:44:20Z",
+    "received_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/operations": {
+  "items": [
+   {
+    "id": "01a2b1f3-9906-7d09-93fe-c39adb1e1d80",
+    "scope_id": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+    "scope_version": 1,
+    "requested_by": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "on_behalf_of": null,
+    "purpose": "Vérifier les ports de la box",
+    "tasks": [
+     {
+      "id": "01a2b1f3-9906-7f9b-8bed-81cc055f2d7f",
+      "capability": "network.service_observation",
+      "host": "192.168.10.1",
+      "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+      "parameters": {
+       "ports": [
+        22,
+        80
+       ]
+      }
+     }
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "state": "awaiting_approval",
+    "digest": "c680fe230999d7e1e78152c9198e54a454de90d781b98f687d1ed21f08127a37",
+    "expires_at": "2026-12-26T11:44:20Z",
+    "created_at": "2026-12-26T10:44:20Z",
+    "started_at": null
+   },
+   {
+    "id": "01a2b1f3-98f1-79e4-a70a-b522e0bff231",
+    "scope_id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "scope_version": 1,
+    "requested_by": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "on_behalf_of": null,
+    "purpose": "check the lab",
+    "tasks": [
+     {
+      "id": "01a2b1f3-98f1-7cbf-847b-97b63bb752d9",
+      "capability": "security.configuration_audit",
+      "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+      "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+      "parameters": {}
+     }
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "state": "completed",
+    "digest": "65279819b03dd84da95bef1036c52cda1cf9b6ed7fdeac27b3aa3765783b4480",
+    "expires_at": "2026-12-26T11:44:20Z",
+    "created_at": "2026-12-26T10:44:20Z",
+    "started_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98d9-74d5-94f0-ce5d11f8ad4d",
+    "scope_id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "scope_version": 1,
+    "requested_by": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "on_behalf_of": null,
+    "purpose": "check the lab",
+    "tasks": [
+     {
+      "id": "01a2b1f3-98d9-76ec-a62c-eb957305eb18",
+      "capability": "host.packages",
+      "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+      "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+      "parameters": {}
+     }
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "state": "completed",
+    "digest": "5ad86265c93ee42b20a65b4d80e25cb92d19600fc6fe3b06ea48c4fea8da8a7e",
+    "expires_at": "2026-12-26T11:44:20Z",
+    "created_at": "2026-12-26T10:44:20Z",
+    "started_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98cf-75fe-aa92-f7d45b34a4fb",
+    "scope_id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "scope_version": 1,
+    "requested_by": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "on_behalf_of": null,
+    "purpose": "check the lab",
+    "tasks": [
+     {
+      "id": "01a2b1f3-98cf-77ee-883a-e645d1d6b8df",
+      "capability": "host.inventory",
+      "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+      "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+      "parameters": {}
+     }
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "state": "completed",
+    "digest": "3928e8464230055091848d9696cbbb5631762332ca2d9c6c7d33be80a3e91574",
+    "expires_at": "2026-12-26T11:44:20Z",
+    "created_at": "2026-12-26T10:44:20Z",
+    "started_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98b8-7666-8d94-d9c6f5ebd38a",
+    "scope_id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "scope_version": 1,
+    "requested_by": {
+     "kind": "human",
+     "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+    },
+    "on_behalf_of": null,
+    "purpose": "check the lab",
+    "tasks": [
+     {
+      "id": "01a2b1f3-98b8-7aac-927b-1091b07918f5",
+      "capability": "network.interface_inventory",
+      "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+      "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+      "parameters": {}
+     }
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "state": "completed",
+    "digest": "2f40b7b652998122335bf697830a91cbba6236f9c0b45d2b082b88adae0669c8",
+    "expires_at": "2026-12-26T11:44:20Z",
+    "created_at": "2026-12-26T10:44:20Z",
+    "started_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/operations/01a2b1f3-9906-7d09-93fe-c39adb1e1d80": {
+  "id": "01a2b1f3-9906-7d09-93fe-c39adb1e1d80",
+  "scope_id": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+  "scope_version": 1,
+  "requested_by": {
+   "kind": "human",
+   "id": "01a2b1f3-9897-7c1e-8065-0f556fb56116"
+  },
+  "on_behalf_of": null,
+  "purpose": "Vérifier les ports de la box",
+  "tasks": [
+   {
+    "id": "01a2b1f3-9906-7f9b-8bed-81cc055f2d7f",
+    "capability": "network.service_observation",
+    "host": "192.168.10.1",
+    "agent_id": "01a2b1f3-98ad-7c03-a518-86672ab450c0",
+    "parameters": {
+     "ports": [
+      22,
+      80
+     ]
+    }
+   }
+  ],
+  "limits": {
+   "max_runtime_seconds": 600,
+   "max_targets": 10,
+   "max_requests_per_minute": 60
+  },
+  "state": "awaiting_approval",
+  "digest": "c680fe230999d7e1e78152c9198e54a454de90d781b98f687d1ed21f08127a37",
+  "expires_at": "2026-12-26T11:44:20Z",
+  "created_at": "2026-12-26T10:44:20Z",
+  "started_at": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/operations/01a2b1f3-9906-7d09-93fe-c39adb1e1d80/runs": {
+  "items": []
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/reports": {
+  "items": [
+   {
+    "id": "01a2b1f3-9922-7a62-9a89-31b60a3fd04b",
+    "title": "Audit du labo",
+    "language": "fr",
+    "sha256": "5b17bbc12f8214571159baafd789230f72fa209f477b117459eeadb02c6850fd",
+    "size": 4185,
+    "created_by": "01a2b1f3-989d-74b6-aa39-536fa1a0b395",
+    "created_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/reports/01a2b1f3-9922-7a62-9a89-31b60a3fd04b/document": "\u003c!doctype html\u003e\n\u003chtml lang=\"fr\"\u003e\n\u003chead\u003e\n\u003cmeta charset=\"utf-8\"\u003e\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\"\u003e\n\u003cmeta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"\u003e\n\u003ctitle\u003eAudit du labo\u003c/title\u003e\n\u003cstyle\u003e\n:root { color-scheme: light dark; --line: light-dark(#d5dbe1, #3a444d); --soft: light-dark(#f4f6f8, #1c2329); --quiet: light-dark(#51606d, #a5b3bf); }\nbody { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: light-dark(#17202a, #e8edf1); background: light-dark(#fff, #12181d); }\nh1, h2, h3, h4 { line-height: 1.25; overflow-wrap: anywhere; }\nh2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 2px solid var(--line); }\nh3 { margin-top: 2rem; }\np, li, td { overflow-wrap: anywhere; }\n.scroll { overflow-x: auto; }\ntable { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .94rem; }\nth, td { text-align: start; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }\nth { background: var(--soft); }\n.name { width: 12rem; color: var(--quiet); }\n.advice { padding: .6rem 1rem; background: var(--soft); border-inline-start: 4px solid var(--line); }\n.code { font-family: ui-monospace, monospace; font-size: .85rem; }\n.critical, .high, .verdict-silent { font-weight: 700; color: light-dark(#a3180f, #ff9c92); }\n.medium, .suspected, .verdict-logged { font-weight: 600; color: light-dark(#7a4b00, #f2c063); }\n.confirmed, .verdict-detected { font-weight: 600; }\n@media print { body { max-width: none; margin: 0; } h2, h3 { break-after: avoid; } tr { break-inside: avoid; } }\n\u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n\u003ch1\u003eAudit du labo\u003c/h1\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eEspace de travail\u003c/td\u003e\u003ctd\u003eLabo de démonstration\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eAuteur\u003c/td\u003e\u003ctd\u003eanalyst\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eCréé le\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eIdentifiant\u003c/td\u003e\u003ctd\u003e01a2b1f3-9922-7a62-9a89-31b60a3fd04b\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eSHA-256 du document JSON\u003c/td\u003e\u003ctd\u003e5b17bbc12f8214571159baafd789230f72fa209f477b117459eeadb02c6850fd\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cp\u003eDonnées inventées.\u003c/p\u003e\n\u003ch2\u003eSynthèse\u003c/h2\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth scope=\"col\"\u003eÉquipement\u003c/th\u003e\u003cth scope=\"col\"\u003eImportance\u003c/th\u003e\u003cth scope=\"col\"\u003eRisque\u003c/th\u003e\u003cth scope=\"col\"\u003eNiveau\u003c/th\u003e\u003cth scope=\"col\"\u003eConstats\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd\u003eRaspberry Pi\u003c/td\u003e\u003ctd\u003eélevée\u003c/td\u003e\u003ctd\u003e70 / 100\u003c/td\u003e\u003ctd class=\"high\"\u003eélevé\u003c/td\u003e\u003ctd\u003e3\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth scope=\"col\"\u003eGravité\u003c/th\u003e\u003cth scope=\"col\"\u003econfirmé\u003c/th\u003e\u003cth scope=\"col\"\u003esuspecté\u003c/th\u003e\u003cth scope=\"col\"\u003erésolu\u003c/th\u003e\u003cth scope=\"col\"\u003eécarté\u003c/th\u003e\u003cth scope=\"col\"\u003eTotal\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"high\"\u003eélevée\u003c/td\u003e\u003ctd\u003e1\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e1\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"medium\"\u003emoyenne\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e2\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e0\u003c/td\u003e\u003ctd\u003e2\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003ch2\u003eAutorisation\u003c/h2\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth scope=\"col\"\u003eNom\u003c/th\u003e\u003cth scope=\"col\"\u003eRéférence\u003c/th\u003e\u003cth scope=\"col\"\u003eVersion\u003c/th\u003e\u003cth scope=\"col\"\u003eValidité\u003c/th\u003e\u003cth scope=\"col\"\u003eOpérations\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd\u003eEverything passive\u003c/td\u003e\u003ctd\u003emy own equipment\u003c/td\u003e\u003ctd\u003e1\u003c/td\u003e\u003ctd\u003e2026-12-26 09:44 UTC au 2027-01-02 10:44 UTC\u003c/td\u003e\u003ctd\u003e4\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003ch2\u003eÉquipement : Raspberry Pi\u003c/h2\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eType\u003c/td\u003e\u003ctd\u003ehost\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eIdentifiants\u003c/td\u003e\u003ctd\u003ehostname pi, ip 192.168.10.4, mac dc:a6:32:00:00:01, machine 85b42e1702877c851eb7412fe958c8fb447c3207b4798fadab42ea8539046ce1\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eVu\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth scope=\"col\"\u003ePartie\u003c/th\u003e\u003cth scope=\"col\"\u003eExaminé le\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd\u003econfiguration\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd\u003epaquets\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd\u003eservices\u003c/td\u003e\u003ctd\u003ejamais\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd\u003eréseau\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd\u003eports\u003c/td\u003e\u003ctd\u003ejamais\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003ch3\u003eNon respecté : SSH n’accepte pas le mot de passe de root\u003c/h3\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eGravité\u003c/td\u003e\u003ctd class=\"high\"\u003eélevée\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eÉtat\u003c/td\u003e\u003ctd class=\"confirmed\"\u003econfirmé\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eConfiance\u003c/td\u003e\u003ctd\u003eélevée\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eExploitabilité\u003c/td\u003e\u003ctd\u003einconnue\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eCouverture\u003c/td\u003e\u003ctd\u003ecomplète\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eDécision\u003c/td\u003e\u003ctd\u003eanalyst, 2026-12-26 10:44 UTC: Vu sur la machine\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eVu\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC – 2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eSources\u003c/td\u003e\u003ctd\u003esecurity.config_check (agent, observé) × 1\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eRègle\u003c/td\u003e\u003ctd\u003econfig:ssh.root_login\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cp\u003eTout le monde connaît le nom de ce compte, et deviner son mot de passe donne tous les droits. Trouvé : seen by the test\u003c/p\u003e\n\u003cp class=\"advice\"\u003eQue faire : Mets PermitRootLogin à no, ou à prohibit-password si des clés sont nécessaires.\u003c/p\u003e\n\u003ch3\u003eNon respecté : SSH n’accepte que des clés\u003c/h3\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eGravité\u003c/td\u003e\u003ctd class=\"medium\"\u003emoyenne\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eÉtat\u003c/td\u003e\u003ctd class=\"suspected\"\u003esuspecté\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eConfiance\u003c/td\u003e\u003ctd\u003eélevée\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eExploitabilité\u003c/td\u003e\u003ctd\u003einconnue\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eCouverture\u003c/td\u003e\u003ctd\u003ecomplète\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eVu\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC – 2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eSources\u003c/td\u003e\u003ctd\u003esecurity.config_check (agent, observé) × 1\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eRègle\u003c/td\u003e\u003ctd\u003econfig:ssh.password_authentication\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cp\u003eUn mot de passe se devine depuis le réseau, pas une clé. Trouvé : seen by the test\u003c/p\u003e\n\u003cp class=\"advice\"\u003eQue faire : Installe une clé pour chaque personne, vérifie qu’elle marche, puis mets PasswordAuthentication à no.\u003c/p\u003e\n\u003ch3\u003eopenssh a des vulnérabilités connues, qu’une mise à jour corrige\u003c/h3\u003e\n\u003cdiv class=\"scroll\"\u003e\u003ctable\u003e\u003ctbody\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eGravité\u003c/td\u003e\u003ctd class=\"medium\"\u003emoyenne\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eÉtat\u003c/td\u003e\u003ctd class=\"suspected\"\u003esuspecté\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eConfiance\u003c/td\u003e\u003ctd\u003eélevée\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eExploitabilité\u003c/td\u003e\u003ctd\u003einconnue\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eCouverture\u003c/td\u003e\u003ctd\u003epartielle\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eVu\u003c/td\u003e\u003ctd\u003e2026-12-26 10:44 UTC – 2026-12-26 10:44 UTC\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eSources\u003c/td\u003e\u003ctd\u003ehost.packages (agent, observé) × 1\u003c/td\u003e\u003c/tr\u003e\n\u003ctr\u003e\u003ctd class=\"name\"\u003eRègle\u003c/td\u003e\u003ctd\u003evuln:os/openssh:1:9.2p1-2\u0026#43;deb12u3\u003c/td\u003e\u003c/tr\u003e\n\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\n\u003cp\u003eInstallé : 1:9.2p1-2\u0026#43;deb12u2. 1 connues : CVE-2024-6387. Aucune n’a encore de score : la gravité est une valeur par défaut.\u003c/p\u003e\n\u003cp class=\"advice\"\u003eQue faire : Mets openssh à jour en version 1:9.2p1-2\u0026#43;deb12u3 ou plus récente.\u003c/p\u003e\n\u003ch2\u003eComment lire ce rapport\u003c/h2\u003e\n\u003cul\u003e\u003cli\u003eCe rapport est une copie de ce qui était connu à sa création. La plateforme a pu en apprendre plus depuis.\u003c/li\u003e\u003cli\u003eLe score classe les équipements par urgence. Il est calculé à partir des constats encore ouverts et n\u0026#39;est pas une probabilité d\u0026#39;attaque.\u003c/li\u003e\u003cli\u003eL\u0026#39;absence de constat ne prouve rien sur une partie qui n\u0026#39;a jamais été examinée, ou pas récemment.\u003c/li\u003e\u003cli\u003eUn constat suspecté est la conclusion d\u0026#39;un programme. Seule une personne peut le confirmer, en disant pourquoi.\u003c/li\u003e\u003cli\u003eLes textes écrits par les outils et les personnes restent dans leur langue.\u003c/li\u003e\u003cli\u003eParties jamais examinées : Raspberry Pi: services, ports\u003c/li\u003e\u003c/ul\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n",
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/risks": {
+  "formula": "cwx.risk/1",
+  "computed_at": "2026-12-26T10:44:20Z",
+  "items": [
+   {
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "name": "Raspberry Pi",
+    "kind": "host",
+    "criticality": "high",
+    "score": 70,
+    "level": "high",
+    "open_findings": 3,
+    "worst": "Not respected: SSH does not accept the password of root"
+   },
+   {
+    "asset_id": "01a2b1f3-98c4-790c-8e8e-4e2a88c8e588",
+    "name": "Box",
+    "kind": "network_device",
+    "criticality": "high",
+    "score": null,
+    "level": "not_assessed",
+    "open_findings": 0,
+    "worst": null
+   },
+   {
+    "asset_id": "01a2b1f3-98c5-72fd-affe-16820a977005",
+    "name": "NAS",
+    "kind": "unknown",
+    "criticality": "high",
+    "score": null,
+    "level": "not_assessed",
+    "open_findings": 0,
+    "worst": null
+   }
+  ],
+  "omitted": 0
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/scopes": {
+  "items": [
+   {
+    "id": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+    "version": 1,
+    "mode": "approval_required",
+    "targets": [
+     {
+      "kind": "network",
+      "value": "192.168.10.0/24"
+     },
+     {
+      "kind": "asset",
+      "value": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+     },
+     {
+      "kind": "domain",
+      "value": "lab.example"
+     }
+    ],
+    "exclusions": [
+     {
+      "kind": "network",
+      "value": "192.168.10.254/32"
+     }
+    ],
+    "capabilities": [
+     "host.inventory",
+     "network.service_observation"
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "not_before": "2026-12-26T09:44:20Z",
+    "expires_at": "2027-01-02T10:44:20Z",
+    "revoked": false,
+    "name": "Home lab",
+    "authorization_reference": "my own equipment",
+    "created_by": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "created_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-98b6-736d-ad37-f73be0f6e6ec",
+    "version": 1,
+    "mode": "read_only",
+    "targets": [
+     {
+      "kind": "network",
+      "value": "192.168.10.0/24"
+     },
+     {
+      "kind": "asset",
+      "value": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+     },
+     {
+      "kind": "domain",
+      "value": "lab.example"
+     }
+    ],
+    "exclusions": [
+     {
+      "kind": "network",
+      "value": "192.168.10.254/32"
+     }
+    ],
+    "capabilities": [
+     "host.inventory",
+     "host.packages",
+     "host.services",
+     "network.interface_inventory",
+     "security.configuration_audit",
+     "software.vulnerability_scan"
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "not_before": "2026-12-26T09:44:20Z",
+    "expires_at": "2027-01-02T10:44:20Z",
+    "revoked": false,
+    "name": "Everything passive",
+    "authorization_reference": "my own equipment",
+    "created_by": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "created_at": "2026-12-26T10:44:20Z"
+   },
+   {
+    "id": "01a2b1f3-9909-7127-9273-1fe190150ace",
+    "version": 1,
+    "mode": "approval_required",
+    "targets": [
+     {
+      "kind": "network",
+      "value": "192.168.10.0/24"
+     },
+     {
+      "kind": "asset",
+      "value": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+     },
+     {
+      "kind": "domain",
+      "value": "lab.example"
+     }
+    ],
+    "exclusions": [
+     {
+      "kind": "network",
+      "value": "192.168.10.254/32"
+     }
+    ],
+    "capabilities": [
+     "host.inventory",
+     "host.logs.read",
+     "security.configuration_audit",
+     "network.service_observation",
+     "web.vulnerability_check"
+    ],
+    "limits": {
+     "max_runtime_seconds": 600,
+     "max_targets": 10,
+     "max_requests_per_minute": 60
+    },
+    "not_before": "2026-12-26T09:44:20Z",
+    "expires_at": "2027-01-02T10:44:20Z",
+    "revoked": false,
+    "name": "Automatic checks",
+    "authorization_reference": "my own equipment",
+    "created_by": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+    "created_at": "2026-12-26T10:44:20Z"
+   }
+  ],
+  "next_cursor": null
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/scopes/01a2b1f3-98b2-7a98-b220-6943ef82986d": {
+  "id": "01a2b1f3-98b2-7a98-b220-6943ef82986d",
+  "version": 1,
+  "mode": "approval_required",
+  "targets": [
+   {
+    "kind": "network",
+    "value": "192.168.10.0/24"
+   },
+   {
+    "kind": "asset",
+    "value": "01a2b1f3-98ae-7dad-90a6-5ad428466869"
+   },
+   {
+    "kind": "domain",
+    "value": "lab.example"
+   }
+  ],
+  "exclusions": [
+   {
+    "kind": "network",
+    "value": "192.168.10.254/32"
+   }
+  ],
+  "capabilities": [
+   "host.inventory",
+   "network.service_observation"
+  ],
+  "limits": {
+   "max_runtime_seconds": 600,
+   "max_targets": 10,
+   "max_requests_per_minute": 60
+  },
+  "not_before": "2026-12-26T09:44:20Z",
+  "expires_at": "2027-01-02T10:44:20Z",
+  "revoked": false,
+  "name": "Home lab",
+  "authorization_reference": "my own equipment",
+  "created_by": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+  "created_at": "2026-12-26T10:44:20Z"
+ },
+ "GET /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/summary": {
+  "computed_at": "2026-12-26T10:44:20Z",
+  "assets_by_level": {
+   "critical": 0,
+   "high": 1,
+   "low": 0,
+   "medium": 0,
+   "none": 0,
+   "not_assessed": 2
+  },
+  "urgent": [
+   {
+    "asset_id": "01a2b1f3-98ae-7dad-90a6-5ad428466869",
+    "name": "Raspberry Pi",
+    "kind": "host",
+    "criticality": "high",
+    "score": 70,
+    "level": "high",
+    "open_findings": 3,
+    "worst": "Not respected: SSH does not accept the password of root"
+   }
+  ],
+  "open_findings": {
+   "info": 0,
+   "low": 0,
+   "medium": 2,
+   "high": 1,
+   "critical": 0
+  },
+  "to_review": 2,
+  "new_findings": [
+   {
+    "day": "2026-11-27",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-11-28",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-11-29",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-11-30",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-01",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-02",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-03",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-04",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-05",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-06",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-07",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-08",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-09",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-10",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-11",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-12",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-13",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-14",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-15",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-16",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-17",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-18",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-19",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-20",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-21",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-22",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-23",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-24",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-25",
+    "info": 0,
+    "low": 0,
+    "medium": 0,
+    "high": 0,
+    "critical": 0
+   },
+   {
+    "day": "2026-12-26",
+    "info": 0,
+    "low": 0,
+    "medium": 2,
+    "high": 1,
+    "critical": 0
+   }
+  ],
+  "agents": {
+   "online": 1,
+   "offline": 0
+  },
+  "operations": {
+   "awaiting_approval": 1,
+   "active": 0
+  },
+  "paused_automations": 1
+ },
+ "POST /sessions": {
+  "expires_at": "2046-12-26T10:44:21Z",
+  "token": "demonstration",
+  "user": {
+   "disabled": false,
+   "display_name": "owner",
+   "id": "01a2b1f3-9890-71a3-9bd7-dec00fb4c896",
+   "is_admin": false,
+   "username": "owner"
+  }
+ },
+ "POST /workspaces/01a2b1f3-9893-7c68-ae19-19a62461ba16/emergency-stop": {
+  "cancelled": 1,
+  "cancelling": 0,
+  "paused": 1
+ }
+}

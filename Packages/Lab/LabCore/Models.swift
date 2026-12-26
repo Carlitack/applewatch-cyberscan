@@ -1,4 +1,4 @@
-// Written by the generator of cyberwatch-x. Do not edit.
+// Écrit par le dépôt du serveur (make app). Ne pas modifier ici.
 
 import Foundation
 

@@ -3,6 +3,8 @@ import CryptoSecurity
 import CyberCore
 @testable import CyberWatch
 import Database
+import LabCore
+import LabLink
 import NetworkScanner
 import PDFKit
 import WatchBridge
@@ -25,6 +27,25 @@ final class AppTests: XCTestCase {
         try k.delete("a")
         try k.delete("a")
         XCTAssertNil(try k.load("a"))
+    }
+    /// Sans serveur relié, un ordre du labo venu de la montre est refusé, et la montre le sait.
+    func testLabOrderFromWatchWithoutServerIsRefused() async throws {
+        let a = try app()
+        a.start()
+        XCTAssertFalse(a.lab.isPaired)
+        XCTAssertFalse(a.lab.canKeep)
+        let order = WristRequest(id: UUID(), at: .now, action: .emergencyStop)
+        let answer = await a.watch.handle(try WristMessage.request(order).wrapped())
+        guard case .reply(let r)? = try answer?.lab() else { return XCTFail("réponse attendue : \(String(describing: answer))") }
+        XCTAssertEqual(r.id, order.id)
+        XCTAssertFalse(r.done)
+        XCTAssertFalse(r.text.isEmpty)
+    }
+    func testUnreadableLabMessageIsRefused() async throws {
+        let a = try app()
+        a.start()
+        let answer = await a.watch.handle(WatchMessage(module: .securityCenter, payload: .lab(Data("{}".utf8))))
+        guard case .failure? = answer?.payload else { return XCTFail("refus attendu") }
     }
     func testScanWithoutScopeFailsAndIsLogged() async throws {
         let a = try app()

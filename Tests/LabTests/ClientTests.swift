@@ -33,7 +33,7 @@ import LabTestServer
                         .json(502, "<html>"))
         var said: [String] = []
         for _ in 0..<3 { do { _ = try await client.call(API.feeds) } catch { said.append(error.localizedDescription) } }
-        #expect(said == ["Ton rôle dans cet espace ne le permet pas.", "limits › max : Trop long.\nname : is odd", "Refusé par le serveur (http_502)."])
+        #expect(said == ["Le rôle de ce compte dans cet espace ne le permet pas.", "limits › max : Trop long.\nname : is odd", "Refusé par le serveur (http_502)."])
     }
 
     @Test func readsWithoutTheServer() async throws {
