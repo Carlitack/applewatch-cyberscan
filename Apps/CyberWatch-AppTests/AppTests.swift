@@ -72,7 +72,7 @@ final class AppTests: XCTestCase {
         let c = try CyberDatabase.container(inMemory: true)
         let before = try AppModel(container: c, testing: true)
         before.start()
-        let m = WatchMessage.command(.scanNetwork(scopeID: UUID())), lost = WatchMessage.command(.checkServer(UUID()))
+        let m = WatchMessage.command(.scanNetwork(scopeID: UUID())), lost = WatchMessage.command(.checkServer(id: UUID()))
         _ = await before.watch.handle(m)
         for _ in 0..<100 where before.services.operations.operation(m.id)?.status.isFinal != true { try await Task.sleep(for: .milliseconds(20)) }
         let known = before.services.operations.operation(m.id)?.result
