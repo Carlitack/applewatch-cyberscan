@@ -59,18 +59,25 @@ struct DashboardScreen: View {
                 }
                 link("Serveurs", "server.rack", s.servers.count, warn: s.serversWithIssues > 0) { ServersScreen() }
                 link("Pentest", "checklist", s.projects.count) { ProjectsScreen() }
+                if let l = model.lab.snapshot {
+                    NavigationLink { LabScreen() } label: {
+                        HStack { Label("Labo", systemImage: "server.rack"); Spacer()
+                            Text("\(l.grave)").font(.body.monospaced().bold()).foregroundStyle(l.grave > 0 ? CW.orange : CW.green) }
+                    }
+                }
                 link("Réglages", "gearshape", nil) { SettingsScreen() }
                 Button { model.perform(.stopAll) } label: { Label("Tout arrêter", systemImage: "stop.circle.fill").foregroundStyle(CW.red) }
             }
         }
         .navigationTitle("CYBER")
         // Retour au tableau de bord : le radar rend la radio.
-        .onAppear { if router.screen == nil { radar.stop() } }
+        .onAppear { if router.screen == nil { radar.stop(); model.leaveLab() } }
         .navigationDestination(item: $router.screen) { s in
             switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen()
             case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
             case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen()
-            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen() }
+            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen()
+            case .lab: LabScreen(); case .labStop: LabStopScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }
@@ -167,6 +174,7 @@ struct NetworkOrigin: View {
 }
 
 struct RadarScreen: View {
+    @Environment(WatchModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @Environment(RadarModel.self) private var radar
     @State private var wasInBackground = false
@@ -179,6 +187,7 @@ struct RadarScreen: View {
                 Text(radar.isListening ? "En écoute…" : "Autorisez le Bluetooth si la montre le demande.").font(.caption2).foregroundStyle(CW.secondary)
             }
             if let p = radar.problem { Text(p).font(.caption2).foregroundStyle(CW.orange) }
+            if model.lab.snapshot != nil, !radar.devices.isEmpty { LabKeepButton(heard: radar.devices) }
             Section("\(radar.devices.count) appareils, \(radar.devices.count { !$0.isIdentified }) anonymes") {
                 ForEach(radar.devices.filter(\.isIdentified).prefix(25)) { p in
                     NavigationLink { FinderScreen(id: p.id) } label: {

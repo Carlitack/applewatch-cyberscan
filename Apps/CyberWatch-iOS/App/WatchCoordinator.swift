@@ -1,5 +1,6 @@
 import CyberCore
 import Database
+import LabScreens
 import NetworkScanner
 import PentestManager
 import SecurityEngine
@@ -14,24 +15,31 @@ import WatchBridge
 final class WatchCoordinator {
     let link = WatchLink()
     private let services: AppServices
-    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel
+    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, lab: Lab
     @ObservationIgnored private var ledger: CommandLedger
     @ObservationIgnored private var fromWatch: Set<UUID> = []
     @ObservationIgnored private var lastPosture: Posture?
     private static let ledgerKey = "watch.ledger"
 
-    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel) {
-        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers; self.map = map
+    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, lab: Lab) {
+        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers; self.map = map; self.lab = lab
         ledger = UserDefaults.standard.data(forKey: Self.ledgerKey).flatMap { try? JSONDecoder().decode(CommandLedger.self, from: $0) } ?? CommandLedger()
     }
 
     func start() {
         link.onMessage = { [weak self] in await self?.handle($0) }
         link.onStateChange = { [weak self] in self?.republish() }
+        lab.onChange { [weak self] in self?.link.publish(lab: $0) }
         link.activate()
     }
 
     func handle(_ message: WatchMessage) async -> WatchMessage? {
+        if case .lab = message.payload {
+            // Le labo tient son propre registre : un ordre exécuté une fois, jamais en retard.
+            let background = BackgroundTime(name: "Labo")
+            defer { background.end() }
+            return await lab.answer(message)
+        }
         let decision = ledger.receive(message)
         // Persisté avant exécution : en cas d'arrêt brutal, la commande ne sera pas rejouée.
         UserDefaults.standard.set(try? JSONEncoder().encode(ledger), forKey: Self.ledgerKey)

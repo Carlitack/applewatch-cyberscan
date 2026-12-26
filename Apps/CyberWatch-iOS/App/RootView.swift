@@ -1,4 +1,5 @@
 import CyberDesign
+import LabScreens
 import SwiftUI
 
 struct RootView: View {
@@ -8,11 +9,13 @@ struct RootView: View {
         @Bindable var services = app.services
         Group {
             // Remplace l'interface au lieu de la recouvrir : une feuille ouverte resterait visible au-dessus d'un calque.
-            if app.isLocked { LockView() } else { tabs }
+            if app.isLocked { LockView() } else { tabs.labNotices(app.lab) }
         }
         .alert("CYBER WATCH", isPresented: Binding(get: { services.message != nil && !app.isLocked }, set: { if !$0 { services.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(services.message ?? "") }
+        // Code QR du serveur du labo. La question n'apparaît qu'une fois l'app déverrouillée.
+        .onOpenURL { app.lab.open($0) }
     }
 
     private var tabs: some View {
@@ -49,6 +52,7 @@ struct LockView: View {
 struct ToolsView: View {
     var body: some View {
         List {
+            LabRow().cyberRow()
             tool("Wi-Fi", "Connexion, latence, DNS", "wifi") { WiFiView() }
             tool("OSINT", "DNS, RDAP, certificats", "globe") { OSINTView() }
             tool("Vulnérabilités", "NVD, CISA KEV, EPSS", "ladybug") { VulnerabilitiesView() }

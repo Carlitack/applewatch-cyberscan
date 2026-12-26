@@ -49,13 +49,22 @@ public final class WatchLink {
 
     /// Dernier état connu : seul le plus récent est conservé par le système.
     public func publish(_ snapshot: DashboardSnapshot) {
+        publish(WatchMessage(module: .securityCenter, payload: .snapshot(snapshot.trimmed())), as: "m")
+    }
+
+    /// Dernier état du labo, à côté du précédent. Nil l'efface.
+    public func publish(lab message: WatchMessage?) { publish(message, as: "lab") }
+
+    private func publish(_ message: WatchMessage?, as key: String) {
         guard WCSession.default.activationState == .activated else { return }
         #if os(iOS)
         guard isCounterpartInstalled || WCSession.default.isWatchAppInstalled else { return }
         #endif
         do {
-            let m = WatchMessage(module: .securityCenter, payload: .snapshot(snapshot.trimmed()))
-            try WCSession.default.updateApplicationContext(["m": try m.encoded()])
+            // Le contexte est remplacé en entier : l'autre partie doit y rester.
+            var context = WCSession.default.applicationContext
+            context[key] = try message?.encoded()
+            try WCSession.default.updateApplicationContext(context)
             lastError = nil
         } catch { lastError = error.localizedDescription }
     }
@@ -95,8 +104,9 @@ private final class SessionProxy: NSObject, WCSessionDelegate, @unchecked Sendab
 
     private func update(_ error: String? = nil) { Task { @MainActor [weak link] in link?.refreshState(error: error) } }
     private func deliver(_ dictionary: [String: Any]) {
-        guard let data = dictionary["m"] as? Data else { return }
-        Task { @MainActor [weak link] in _ = await link?.receive(data) }
+        for data in ["m", "lab"].compactMap({ dictionary[$0] as? Data }) {
+            Task { @MainActor [weak link] in _ = await link?.receive(data) }
+        }
     }
 
     func session(_ s: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?) {

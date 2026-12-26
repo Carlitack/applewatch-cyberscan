@@ -1,0 +1,14 @@
+[
+  ["SSH only accepts keys", "SSH n’accepte que des clés"],
+  ["Not respected: SSH only accepts keys", "Non respecté : SSH n’accepte que des clés"],
+  ["A password can be guessed from the network, a key cannot. Found: PasswordAuthentication yes", "Un mot de passe se devine depuis le réseau, pas une clé. Trouvé : PasswordAuthentication yes"],
+  ["Installed: 1.2.3 in /srv/app. 2 known: CVE-2020-1, CVE-2020-2. Attackers use 1 of them, according to CISA. None has a score yet, so the severity is a default.", "Installé : 1.2.3 in /srv/app. 2 connues : CVE-2020-1, CVE-2020-2. Des attaquants en utilisent 1, d’après la CISA. Aucune n’a encore de score : la gravité est une valeur par défaut."],
+  ["Anybody on the way can read them. It sends them to 192.0.2.9, port 21.", "N’importe qui sur le chemin peut les lire. Elle les envoie à 192.0.2.9, port 21."],
+  ["sshd wrote: hello. Watched because of MISP. ", "sshd a écrit : hello. Surveillé à cause de MISP."],
+  ["Git Config File on https://192.0.2.4:8443", "Git Config File sur https://192.0.2.4:8443"],
+  ["At least 5 refusals in 10 minutes, the last one for \"root\". Seen 12 times in the log ssh, from 2026-12-26T10:00:00Z to 2026-12-26T10:04:00Z. An approved exercise was running on this machine: see the operation 0199.", "Au moins 5 refus en 10 minutes, le dernier pour \"root\". Vu 12 fois dans le journal ssh, du 2026-12-26T10:00:00Z au 2026-12-26T10:04:00Z. Un exercice approuvé tournait sur cette machine : voir l’opération 0199."],
+  ["Not respected: a rule that nobody translated", null],
+  ["What a person wrote. Found: something", null],
+  ["Many refused SSH sign-ins from ", null],
+  ["", null]
+]

@@ -1,6 +1,7 @@
 import CyberCore
 import CyberDesign
 import Database
+import LabScreens
 import SecurityEngine
 import SwiftData
 import SwiftUI
@@ -26,6 +27,7 @@ struct DashboardView: View {
                         }
                     }.padding(.vertical, 4)
                 }.cyberRow()
+                if app.lab.isPaired { LabRow().cyberRow() }
             }
             Section {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {

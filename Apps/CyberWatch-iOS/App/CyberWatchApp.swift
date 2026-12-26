@@ -1,5 +1,6 @@
 import CyberDesign
 import Database
+import LabScreens
 import SwiftData
 import SwiftUI
 
@@ -13,7 +14,7 @@ struct CyberWatchApp: App {
             Group {
                 switch launch.state {
                 case .ready(let app):
-                    RootView().environment(app).modelContainer(app.container)
+                    RootView().environment(app).lab(app.lab).modelContainer(app.container)
                 case .failed(let reason):
                     // Ne jamais effacer une base illisible à l'insu de l'utilisateur.
                     ContentUnavailableView("Base de données inaccessible", systemImage: "externaldrive.badge.xmark", description: Text(reason))

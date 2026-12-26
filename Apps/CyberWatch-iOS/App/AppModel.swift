@@ -2,6 +2,7 @@ import BackgroundTasks
 import CryptoSecurity
 import CyberCore
 import Database
+import LabScreens
 import NetworkScanner
 import SecurityEngine
 import SwiftData
@@ -29,6 +30,7 @@ final class AppModel {
     let osint: OSINTModel
     let vulnerabilities: VulnerabilityModel
     let servers: ServersModel
+    let lab: Lab
     let watch: WatchCoordinator
     private(set) var posture = Posture(PostureFacts())
     private(set) var isLocked = false
@@ -51,7 +53,8 @@ final class AppModel {
         osint = OSINTModel(services)
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)
-        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers, map: map)
+        lab = Lab(testing: testing)
+        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers, map: map, lab: lab)
         isLocked = settings.appLock
     }
 
@@ -95,9 +98,11 @@ final class AppModel {
         case .background:
             if (try? services.repository.settings().appLock) == true { isLocked = true }
             bluetooth.stop()
+            lab.rest()
             Self.scheduleBackgroundRefresh()
         case .active:
             refreshPosture()
+            lab.wake()
             // Réseau rejoint pendant que l'app était en arrière-plan.
             if let s = wifi.current { network.connected(s) }
         default: break

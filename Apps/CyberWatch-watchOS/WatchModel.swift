@@ -1,13 +1,20 @@
 import BluetoothAnalyzer
 import CyberCore
 import Foundation
+import LabCore
+import LabLink
 import WatchBridge
 import WatchKit
 import WidgetKit
 
 @Observable
 final class WatchModel {
-    let link = WatchLink()
+    static let shared = WatchModel()
+    let link: WatchLink
+    /// Le labo : ce que l'iPhone sait de son serveur, et les ordres que le poignet peut donner.
+    let lab: FieldModel
+    /// Un écran du labo est ouvert : son état est redemandé tant que l'app est à l'écran.
+    @ObservationIgnored private var isInLab = false
     private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
     private(set) var pending = PendingCommands()
     var message: String?
@@ -16,6 +23,23 @@ final class WatchModel {
     var hasData: Bool { snapshot.date != .distantPast }
     var latest: PendingCommands.Entry? { pending.entries.first }
     func entry(_ id: UUID?) -> PendingCommands.Entry? { pending.entries.first { $0.id == id } }
+
+    private init() {
+        let link = WatchLink()
+        self.link = link
+        lab = FieldModel(carrier: WatchCarrier(link: link), last: ComplicationStore.loadLab()) {
+            ComplicationStore.save(lab: $0)
+            WidgetCenter.shared.reloadTimelines(ofKind: "lab")
+        }
+        lab.onNews = { news in WKInterfaceDevice.current().play(news.contains(where: \.isUrgent) ? .notification : .directionUp) }
+    }
+
+    func enterLab() { isInLab = true; lab.follow() }
+    func leaveLab() { isInLab = false; lab.rest() }
+    /// Au retour à l'écran : le labo n'est suivi en continu que si on le regarde.
+    func resumeLab() {
+        if isInLab { lab.follow() } else if lab.snapshot != nil { Task { await lab.refresh() } }
+    }
 
     func start() {
         guard ticker == nil else { return }
@@ -35,6 +59,7 @@ final class WatchModel {
         // Même identifiant : l'iPhone reconnaît un renvoi et ne l'exécute pas deux fois.
         for m in pending.resendable() { Task { await transmit(m) } }
         refresh()
+        resumeLab()
     }
 
     func refresh() {
@@ -79,6 +104,7 @@ final class WatchModel {
             guard snapshot.receive(a) else { return }
             ComplicationStore.save(snapshot)
             if a.severity >= .high { WKInterfaceDevice.current().play(.notification) }
+        case .lab: if let news = try? m.lab() { lab.receive(news) }
         case .failure(let reason): message = reason
         case .action: break
         }

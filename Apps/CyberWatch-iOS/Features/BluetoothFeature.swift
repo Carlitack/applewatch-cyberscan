@@ -3,6 +3,7 @@ import Charts
 import CyberCore
 import CyberDesign
 import Database
+import LabScreens
 import SwiftData
 import SwiftUI
 
@@ -108,6 +109,13 @@ struct BluetoothView: View {
     @State private var search = ""
     @State private var category: BLECategory?
     @State private var selected: UUID?
+    @State private var isKeeping = false
+
+    private func keep(_ heard: [TrackedPeripheral]) async {
+        isKeeping = true
+        defer { isKeeping = false }
+        app.services.message = await app.lab.keep(heard: heard)
+    }
 
     var body: some View {
         let m = app.bluetooth, list = m.filtered(text: search, category: category)
@@ -145,7 +153,12 @@ struct BluetoothView: View {
                     }.cyberRow()
                 } footer: { Text("Ces appareils n'émettent ni nom ni marque, volontairement. Ouvrez-en un pour le localiser ou lui donner un nom.") }
             }
-            Section { NavigationLink("Historique de détection") { BluetoothHistoryView() }.cyberRow() }
+            Section {
+                NavigationLink("Historique de détection") { BluetoothHistoryView() }.cyberRow()
+                if app.lab.canKeep, !m.visible.isEmpty {
+                    Button("Garder ce relevé dans le labo", systemImage: "archivebox") { Task { await keep(Array(m.visible.values)) } }.disabled(isKeeping).cyberRow()
+                }
+            } footer: { if app.lab.canKeep { Text("Le coffre du labo reçoit la liste des appareils entendus, avec les noms que vous leur avez donnés.") } }
         }
         .searchable(text: $search, prompt: "Nom")
         .navigationTitle("Radar").cyberScreen()

@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct CyberWatchWatchApp: App {
-    @State private var model = WatchModel()
+    @State private var model = WatchModel.shared
     @State private var radar = RadarModel()
     @State private var tools = WatchTools.shared
     @State private var router = WatchRouter.shared
@@ -30,9 +30,9 @@ struct CyberWatchWatchApp: App {
                 }
         }
         .onChange(of: phase) { _, p in
-            if p == .active { model.refresh() }
+            if p == .active { model.refresh(); model.resumeLab() }
             // watchOS suspend l'app : inutile de garder la radio ouverte.
-            if p == .background { radar.stop(); ToolTrace.clear() }
+            if p == .background { radar.stop(); model.lab.rest(); ToolTrace.clear() }
         }
     }
 }

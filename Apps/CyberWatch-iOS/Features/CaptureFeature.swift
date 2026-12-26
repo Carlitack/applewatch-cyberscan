@@ -2,6 +2,7 @@ import CaptureAnalyzer
 import CyberCore
 import CyberDesign
 import Database
+import LabScreens
 import PentestManager
 import SwiftData
 import SwiftUI
@@ -12,6 +13,9 @@ final class CaptureModel {
     private let services: AppServices
     private(set) var report: CaptureReport?
     private(set) var isAnalyzing = false
+    /// Fichier analysé, tel quel, pour le coffre du labo. Nil s'il est trop gros pour y partir de l'iPhone.
+    private(set) var source: (name: String, data: Data)?
+    static let sourceLimit = 64 << 20
     var message: String?
     init(_ s: AppServices) { services = s }
 
@@ -21,16 +25,26 @@ final class CaptureModel {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(ImportedFile.read(url, limitMB: 200), filename: url.lastPathComponent) }.value
-        } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
+            let bytes = try await Task.detached(priority: .userInitiated) { try ImportedFile.read(url, limitMB: 200) }.value
+            try await read(bytes, filename: url.lastPathComponent)
+        } catch { fail(error) }
     }
 
     /// Analyse des octets déjà récupérés (par ex. tirés du Flipper par Bluetooth).
     func analyze(bytes: [UInt8], filename: String) async {
         isAnalyzing = true
         defer { isAnalyzing = false }
-        do { report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(bytes, filename: filename) }.value }
-        catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; report = nil }
+        do { try await read(bytes, filename: filename) } catch { fail(error) }
+    }
+
+    private func read(_ bytes: [UInt8], filename: String) async throws {
+        report = try await Task.detached(priority: .userInitiated) { try CaptureAnalyzer.analyze(bytes, filename: filename) }.value
+        source = bytes.count <= Self.sourceLimit ? (filename, Data(bytes)) : nil
+    }
+    private func fail(_ error: any Error) {
+        message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        report = nil
+        source = nil
     }
 
     func add(to project: PentestProjectRecord) throws -> Int {
@@ -75,6 +89,11 @@ struct CaptureView: View {
                     ForEach(projects.filter { !$0.isArchived }) { p in
                         Button("Ajouter à « \(p.name) »", systemImage: "checklist") {
                             if let n = app.services.attempt({ try m.add(to: p) }) { app.services.message = "\(n) constat(s) ajouté(s)." }
+                        }
+                    }
+                    if app.lab.canKeep, let s = m.source {
+                        Button("Garder la capture dans le labo", systemImage: "archivebox") {
+                            Task { app.services.message = await app.lab.keep(s.data, named: s.name, note: "Capture analysée sur l’iPhone") }
                         }
                     }
                     Button("Fichier JSON", systemImage: "doc") { export = app.services.attempt { try ExportFile(name: "capture.json", data: try JSONEncoder.export.encode(r)) } }

@@ -44,6 +44,8 @@ public enum MessagePayload: Codable, Sendable, Equatable {
     case operation(CyberOperation)
     case alert(WatchAlert)
     case snapshot(DashboardSnapshot)
+    /// Message du labo, déjà encodé : ce module n'a pas à connaître son contenu.
+    case lab(Data)
     case failure(String)
 }
 
@@ -68,7 +70,7 @@ public struct WatchMessage: Codable, Sendable, Equatable, Identifiable {
         case .action: .command
         case .operation(let o): o.status.isFinal ? .result : .status
         case .alert: .alert
-        case .snapshot: .synchronization
+        case .snapshot, .lab: .synchronization
         case .failure: .error
         }
     }

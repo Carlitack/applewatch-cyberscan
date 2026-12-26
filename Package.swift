@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 // CryptoKit est utilisé sur les plateformes Apple ; swift-crypto (même API) sert
@@ -15,9 +15,10 @@ let package = Package(
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
             "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas",
+            "LabCore", "LabClient", "LabEngine", "LabLink", "LabScreens",
         ]),
         // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
-        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor", "SensorKit", "Atlas"]),
+        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor", "SensorKit", "Atlas", "LabCore", "LabLink"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
@@ -52,10 +53,18 @@ let package = Package(
         .target(name: "Atlas", dependencies: ["CyberCore", "SensorKit"], path: "Packages/Atlas"),
         .target(name: "WatchBridge", dependencies: ["CyberCore"], path: "Packages/WatchBridge"),
         .target(name: "Database", dependencies: ["CyberCore", "CryptoSecurity", "NetworkScanner", "OSINT", "SSHManager", "SecurityEngine", "VulnerabilityMonitor"], path: "Packages/Database"),
+        // Labo : client du serveur personnel (dépôt privé cyberwatch-x). `Models.swift` et `French.swift` y sont générés depuis son contrat.
+        .target(name: "LabCore", path: "Packages/Lab/LabCore"),
+        .target(name: "LabClient", dependencies: ["LabCore"], path: "Packages/Lab/LabClient"),
+        .target(name: "LabEngine", dependencies: ["LabClient"], path: "Packages/Lab/LabEngine"),
+        .target(name: "LabLink", dependencies: ["LabCore", "BluetoothAnalyzer", "CyberCore", "WatchBridge"], path: "Packages/Lab/LabLink"),
+        .target(name: "LabScreens", dependencies: ["LabEngine", "LabLink", "CyberDesign"], path: "Packages/Lab/LabScreens", swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .target(name: "LabTestServer", dependencies: ["LabClient"], path: "Tests/LabTestServer"),
+        .testTarget(name: "LabTests", dependencies: ["LabCore", "LabClient", "LabEngine", "LabLink", "LabTestServer", "BluetoothAnalyzer", "WatchBridge"], path: "Tests/LabTests", exclude: ["cases.json"]),
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "NetworkScanner", "SensorKit", "Atlas",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
             "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit", "Atlas", "SensorKit",
