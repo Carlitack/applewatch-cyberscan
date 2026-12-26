@@ -5,6 +5,7 @@ import Foundation
 import SecurityEngine
 import SwiftData
 import UserNotifications
+import VulnerabilityMonitor
 import WiFiAnalyzer
 
 /// Dépendances partagées par les modèles de chaque module (injection par initialiseur).
