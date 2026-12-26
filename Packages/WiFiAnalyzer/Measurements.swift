@@ -9,8 +9,9 @@ public struct LatencyMeter: Sendable {
     public init(prober: any PortProbing) { self.prober = prober }
 
     /// Essaie les ports candidats jusqu'à en trouver un qui répond, puis mesure sur celui-ci.
-    public func measure(host: String, ports: [UInt16] = [443, 80, 53], count: Int = 10,
+    public func measure(host: String, gateway: String? = nil, policy: ScopePolicy, ports: [UInt16] = [443, 80, 53], count: Int = 10,
                         interval: Duration = .milliseconds(200)) async throws -> LatencyStats? {
+        try policy.authorizeLatency(host: host, gateway: gateway)
         var chosen: UInt16?
         for p in ports where chosen == nil {
             try Task.checkCancellation()

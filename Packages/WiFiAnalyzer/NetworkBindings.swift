@@ -1,3 +1,4 @@
+import CyberCore
 import Foundation
 
 public struct AccessPoint: Codable, Hashable, Sendable {
@@ -32,6 +33,19 @@ public struct NetworkIdentity: Hashable, Sendable {
     public var isEmpty: Bool { point == nil && prefixes.isEmpty }
 }
 
+public enum NetworkPresence: Sendable, Equatable {
+    /// Réseau reconnu : c'est bien celui que l'utilisateur a déclaré.
+    case confirmed(UUID)
+    /// Réseau identifiable, mais jamais rattaché à ce périmètre : une confirmation suffit.
+    case undeclared(UUID)
+    /// Ni nom de Wi-Fi ni IPv6, ou VPN : rien à comparer. Acceptable seulement si quelqu'un décide devant l'iPhone.
+    case unverifiable
+    /// Visiblement un autre réseau.
+    case elsewhere
+    /// Ni Wi-Fi, ni câble, ni VPN : l'adresse désignerait une machine de l'opérateur mobile.
+    case offline
+}
+
 /// Lie chaque périmètre aux réseaux où l'utilisateur l'a déclaré.
 /// L'adresse ne suffit pas : 192.168.1.0/24 désigne aussi bien sa maison que le café d'en face.
 public struct NetworkBindings: Codable, Sendable, Equatable {
@@ -62,7 +76,19 @@ public struct NetworkBindings: Codable, Sendable, Equatable {
     public func declared(_ n: NetworkIdentity, among scopes: [UUID]) -> UUID? {
         automatic(n, among: scopes) ?? scopes.first { sharesName($0, n) }
     }
-    /// Analyse demandée à la main : refusée si l'iPhone est visiblement sur un autre réseau que celui déclaré.
+    /// L'iPhone est-il sur le réseau déclaré pour cette cible locale ?
+    public func presence(of target: IPv4Network?, scopes: [UUID], on here: ConnectionSnapshot) -> NetworkPresence {
+        guard here.interface != .none, here.interface != .cellular else { return .offline }
+        let n = here.identity
+        if let id = declared(n, among: scopes) { return .confirmed(id) }
+        let comparable = scopes.filter { allows($0, on: n) }
+        guard let first = comparable.first else { return .elsewhere }
+        // Un VPN peut mener à la cible sans passer par ce Wi-Fi : son identité ne prouverait rien.
+        guard !n.isEmpty, here.interface == .wifi, let subnet = here.network, target.map({ subnet.contains($0) || $0.contains(subnet) }) ?? true else { return .unverifiable }
+        return .undeclared(first)
+    }
+
+    /// Faux si l'iPhone est visiblement sur un autre réseau que celui déclaré pour ce périmètre.
     public func allows(_ scope: UUID, on n: NetworkIdentity) -> Bool {
         if sharesPrefix(scope, n) || sharesName(scope, n) { return true }
         let comparable = n.point != nil && points[scope]?.isEmpty == false || !n.prefixes.isEmpty && prefixes?[scope]?.isEmpty == false

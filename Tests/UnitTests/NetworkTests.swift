@@ -109,9 +109,10 @@ final class NetworkTests: XCTestCase {
     }
     func testLatencyMeterFallsBackToAnsweringPort() async throws {
         let p = FakeProber(["10.0.0.1:80": .refused(latencyMS: 3)])
-        let s = try await LatencyMeter(prober: p).measure(host: "10.0.0.1", count: 3, interval: .zero)
+        let policy = ScopePolicy(scopes: [try AuthorizedScope(label: "labo", target: .init(parsing: "10.0.0.0/30"), justification: "propriétaire")])
+        let s = try await LatencyMeter(prober: p).measure(host: "10.0.0.1", policy: policy, count: 3, interval: .zero)
         XCTAssertEqual(s?.received, 3)
-        let none = try await LatencyMeter(prober: p).measure(host: "10.0.0.2", count: 3, interval: .zero)
+        let none = try await LatencyMeter(prober: p).measure(host: "10.0.0.2", policy: policy, count: 3, interval: .zero)
         XCTAssertNil(none)
     }
     func testConnectionChanges() {

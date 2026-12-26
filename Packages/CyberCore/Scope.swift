@@ -20,6 +20,10 @@ public struct AuthorizedScope: Identifiable, Hashable, Codable, Sendable {
         public var description: String {
             switch self { case .network(let n): n.description; case .host(let h): h }
         }
+        /// N'a de sens que sur un réseau précis : la même adresse désigne une autre machine ailleurs.
+        public var isLocal: Bool {
+            switch self { case .network(let n): n.base.isPrivate; case .host(let h): Hostname.isLocal(h) }
+        }
     }
 
     public let id: UUID
@@ -71,6 +75,21 @@ public struct ScopePolicy: Sendable {
         return try pick(scopes.filter { $0.covers(host: name) }, name, date)
     }
 
+    /// Périmètres en cours de validité qui couvrent la cible.
+    public func covering(_ target: AuthorizedScope.Target, at date: Date = Date()) -> [AuthorizedScope] {
+        scopes.filter { s in
+            guard !s.isExpired(at: date) else { return false }
+            return switch target { case .network(let n): s.covers(network: n); case .host(let h): s.covers(host: h) }
+        }
+    }
+
+    /// Mesure de latence : quelques connexions TCP ordinaires. Libre vers Internet ; sur un réseau local, limitée au périmètre et à la passerelle.
+    public func authorizeLatency(host: String, gateway: String?, at date: Date = Date()) throws {
+        guard IPv4(host) != nil || Hostname.normalize(host) != nil else { throw CyberError.invalidInput("Hôte invalide : « \(host) »") }
+        guard try AuthorizedScope.Target(parsing: host).isLocal, host != gateway else { return }
+        try authorize(host: host, at: date)
+    }
+
     private func pick(_ candidates: [AuthorizedScope], _ name: String, _ date: Date) throws -> AuthorizedScope {
         guard !candidates.isEmpty else { throw CyberError.outOfScope(name) }
         guard let valid = candidates.first(where: { !$0.isExpired(at: date) }) else { throw CyberError.scopeExpired(name) }
@@ -92,10 +111,19 @@ public enum Hostname {
         return s
     }
 
-    /// Domaine public : au moins deux étiquettes et un TLD non numérique.
+    /// Suffixes sans existence sur Internet : réservés (RFC 2606, 6761, 6762, 8375), par l'ICANN (« internal ») ou par l'usage des box.
+    static let localSuffixes: Set<String> = ["local", "localhost", "localdomain", "lan", "home", "internal", "intranet", "private", "corp"]
+
+    /// Nom résolu par le réseau local. Une étiquette seule l'est toujours.
+    public static func isLocal(_ name: String) -> Bool {
+        guard let s = normalize(name.hasPrefix("*.") ? String(name.dropFirst(2)) : name) else { return false }
+        return !s.contains(".") || s.hasSuffix(".home.arpa") || localSuffixes.contains(String(s.split(separator: ".").last ?? ""))
+    }
+
+    /// Domaine public : au moins deux étiquettes, un TLD non numérique, et ni nom local ni nom réservé.
     public static func publicDomain(_ text: String) -> String? {
         guard let s = normalize(text), let tld = s.split(separator: ".").last, s.contains("."),
-              !tld.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+              !tld.utf8.allSatisfy({ (48...57).contains($0) }), !isLocal(s), !["test", "example", "invalid", "onion"].contains(tld) else { return nil }
         return s
     }
 }

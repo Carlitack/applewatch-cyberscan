@@ -6,6 +6,7 @@ import PentestManager
 import SecurityEngine
 import SwiftData
 import SwiftUI
+import UIKit
 import WiFiAnalyzer
 
 @Observable
@@ -81,6 +82,12 @@ final class NetworkModel {
         return services.bindings.automatic(identity, among: scopeIDs(covering: n)) == nil
     }
 
+    /// Vrai si l'iPhone est sur un réseau de même adresse que ce périmètre, sans qu'il lui ait été rattaché.
+    func needsConfirmation(_ scope: UUID) -> Bool {
+        guard let n = currentSubnet, !identity.isEmpty, scopeIDs(covering: n).contains(scope) else { return false }
+        return services.bindings.declared(identity, among: [scope]) == nil && services.bindings.allows(scope, on: identity)
+    }
+
     func connected(_ s: ConnectionSnapshot) {
         if link?.identity != s.identity || link?.network != s.network { autoScanNote = nil }
         link = s
@@ -88,6 +95,8 @@ final class NetworkModel {
     }
     /// Analyse automatique du réseau connecté, uniquement sur un réseau que l'utilisateur a déclaré.
     private func autoScan(_ snapshot: ConnectionSnapshot) {
+        // En arrière-plan (réveil par la montre), iOS couperait l'analyse ; elle repart au retour au premier plan.
+        guard UIApplication.shared.applicationState != .background else { return }
         guard (try? services.repository.settings())?.autoScanKnownNetworks == true, let net = snapshot.network, let ip = snapshot.ip else { return }
         let n = NetworkModel.scannable(ip: ip, network: net)
         guard let id = services.bindings.automatic(snapshot.identity, among: scopeIDs(covering: n)), !services.operations.isRunning(.network) else { return }
@@ -103,11 +112,11 @@ final class NetworkModel {
     }
 
     @discardableResult
-    func scan(scopeID: UUID, profile: PortProfile, id: UUID = UUID()) async -> CyberOperation {
+    func scan(scopeID: UUID, profile: PortProfile, id: UUID = UUID(), origin: AppServices.Origin = .phone) async -> CyberOperation {
         let scope = (try? services.repository.policy())?.scopes.first { $0.id == scopeID }
         return await services.operations.run(id: id, module: .network, action: "Analyse réseau (\(profile.title.lowercased()))", scope: scope?.target.description) { [self] progress in
             guard let scope, case .network(let network) = scope.target else { throw CyberError.notFound("périmètre réseau") }
-            try await services.verifyPresence(on: network, scope: scopeID)
+            try await services.verifyPresence(on: network, scope: scopeID, origin: origin)
             let report = try await engine.scan(network, ports: profile.ports, policy: services.repository.policy()) { await progress($0) }
             // Conserver ce relevé vide ferait passer un réseau muet, ou une permission manquante, pour un réseau sain.
             guard !report.hosts.isEmpty else {
@@ -214,6 +223,7 @@ struct NetworkView: View {
     @State private var selection: UUID?
     @State private var profile = PortProfile.common
     @State private var addingScope = false
+    @State private var confirming: IPv4Network?
     @State private var search = ""
 
     private var networks: [AuthorizedScope] {
@@ -263,7 +273,8 @@ struct NetworkView: View {
                     if app.services.operations.isRunning(.network) { RunningRow(module: .network) }
                     else {
                         Button("Lancer l'analyse", systemImage: "play.fill") {
-                            if let s = selected { Task { await app.network.scan(scopeID: s.id, profile: profile) } }
+                            guard let s = selected else { return }
+                            if app.network.needsConfirmation(s.id) { confirming = app.network.currentSubnet } else { Task { await app.network.scan(scopeID: s.id, profile: profile) } }
                         }.fontWeight(.semibold).cyberRow()
                     }
                 }
@@ -306,6 +317,7 @@ struct NetworkView: View {
             Button("Autoriser un réseau", systemImage: "plus") { addingScope = true }
         }
         .sheet(isPresented: $addingScope) { ScopeEditor(suggestion: LocalInterface.wifi()?.network.description) }
+        .declareNetwork($confirming)
     }
 
     private func diag(_ title: String, _ value: String?) -> some View {
@@ -528,6 +540,7 @@ struct ScopeEditor: View {
     @State private var expires = false
     @State private var expiry = Date().addingTimeInterval(30 * 86400)
     @State private var attested = false
+    @State private var isCurrentNetwork = false
     @State private var error: String?
 
     var body: some View {
@@ -535,7 +548,7 @@ struct ScopeEditor: View {
             Form {
                 Section {
                     TextField("192.168.1.0/24, serveur.fr, *.exemple.fr", text: $target).textInputAutocapitalization(.never).autocorrectionDisabled().font(.body.monospaced())
-                    if let s = suggestion, target != s { Button("Utiliser le réseau Wi-Fi actuel (\(s))") { target = s } }
+                    if let s = suggestion, target != s { Button("Utiliser le réseau Wi-Fi actuel (\(s))") { target = s; isCurrentNetwork = true } }
                     TextField("Nom (ex. Maison)", text: $label)
                 } header: { Text("Cible") }
                 Section("Autorisation") {
@@ -558,6 +571,8 @@ struct ScopeEditor: View {
             let s = try AuthorizedScope(label: label, target: .init(parsing: target), justification: justification, expiresAt: expires ? expiry : nil)
             app.services.repository.context.insert(ScopeRecord(s))
             try app.services.repository.save()
+            // L'utilisateur a désigné le réseau où il se trouve : le lier évite de le confondre avec un autre de même adresse.
+            if isCurrentNetwork, target == suggestion { app.services.bindings.bind(app.network.identity, to: s.id) }
             app.services.onDataChange?()
             dismiss()
         } catch { self.error = error.localizedDescription }

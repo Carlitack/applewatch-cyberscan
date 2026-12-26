@@ -58,9 +58,16 @@ final class ServersModel {
     }
 
     private func execute(_ command: String, on s: ServerRecord) async throws -> CommandOutput {
-        try services.repository.policy().authorize(host: s.host)
+        let policy = try services.repository.policy(), target = try AuthorizedScope.Target(parsing: s.host)
+        let presence = try await services.presence(for: target)
+        if let presence, presence == .elsewhere || presence == .offline { throw services.absent(presence) }
         let endpoint = try SSHEndpoint(host: s.host, port: s.port, user: s.user, trustedFingerprint: s.trustedFingerprint)
-        do { return try await client.run(command, on: endpoint, key: key(s), timeout: .seconds(20)) }
+        do {
+            let o = try await client.run(command, on: endpoint, key: key(s), policy: policy, timeout: .seconds(20))
+            // La clé d'hôte épinglée a répondu : c'est la preuve que ce réseau est le bon.
+            if case .undeclared(let scope) = presence, let here = await ConnectionMonitor.current(), here.interface == .wifi { services.bindings.bind(here.identity, to: scope) }
+            return o
+        }
         catch let e as SSHError {
             switch e {
             case .unknownHostKey(let f): trustRequest = .init(server: s, fingerprint: f, previous: nil)
@@ -116,9 +123,15 @@ final class ServersModel {
             services.raise(SecurityEvent(module: .servers, severity: .high, title: "\(s.name) ne répond plus", detail: reason, key: "server|\(s.uuid)|unreachable"))
         }
     }
-    func checkAll() async {
-        let ids = ((try? services.repository.fetch(#Predicate<ServerRecord> { $0.trustedFingerprint != nil })) ?? []).map(\.uuid)
-        for id in ids where !Task.isCancelled { await check(id) }
+    /// En arrière-plan, personne ne voit où est l'iPhone : un serveur local n'est interrogé que sur son réseau reconnu.
+    func checkAll(inBackground: Bool = false) async {
+        let list = ((try? services.repository.fetch(#Predicate<ServerRecord> { $0.trustedFingerprint != nil })) ?? []).map { ($0.uuid, $0.host) }
+        for (id, host) in list where !Task.isCancelled {
+            if inBackground, let target = try? AuthorizedScope.Target(parsing: host), let p = try? await services.presence(for: target) {
+                guard case .confirmed = p else { continue }
+            }
+            await check(id)
+        }
     }
 
     @discardableResult

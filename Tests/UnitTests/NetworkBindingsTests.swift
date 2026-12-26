@@ -1,3 +1,4 @@
+import CyberCore
 import Foundation
 import WiFiAnalyzer
 import XCTest
@@ -36,6 +37,27 @@ final class NetworkBindingsTests: XCTestCase {
         XCTAssertTrue(b.allows(home, on: wifi("Maison", "2")))
         XCTAssertNil(b.declared(wifi("Café", "1"), among: [home]))
         XCTAssertEqual(b.declared(wifi("Maison", "2"), among: [home]), home)
+    }
+    private func here(_ i: ConnectionSnapshot.Interface, _ net: String? = "192.168.1.0/24", prefix: String? = nil) -> ConnectionSnapshot {
+        var s = ConnectionSnapshot(date: .now, interface: i, network: net.flatMap(IPv4Network.init))
+        s.ipv6Prefixes = prefix.map { [$0] } ?? []
+        return s
+    }
+    /// Régression : la montre et l'arrière-plan joignaient 192.168.1.x sur n'importe quel réseau, et même en 4G.
+    func testPresenceOnTheDeclaredNetwork() {
+        let mine = "2a01:e0a:1:1::/64", other = "2a01:cb00:9:9::/64", target = IPv4Network("192.168.1.20/32")!
+        var b = NetworkBindings()
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wifi, prefix: other)), .undeclared(home), "jamais rattaché : à confirmer")
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wifi, "10.0.0.0/24", prefix: other)), .unverifiable, "autre sous-réseau, peut-être routé")
+        b.bind(v6(mine), to: home)
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wifi, prefix: mine)), .confirmed(home))
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wifi, prefix: other)), .elsewhere)
+        XCTAssertEqual(b.presence(of: target, scopes: [cafe, home], on: here(.wifi, prefix: other)), .undeclared(cafe))
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wifi)), .unverifiable, "Wi-Fi sans IPv6")
+        XCTAssertEqual(b.presence(of: target, scopes: [cafe], on: here(.other, prefix: other)), .unverifiable, "VPN : ce Wi-Fi ne prouve rien")
+        XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(.wired, nil)), .unverifiable)
+        for i in [ConnectionSnapshot.Interface.cellular, .none] { XCTAssertEqual(b.presence(of: target, scopes: [home], on: here(i, nil)), .offline) }
+        XCTAssertEqual(b.presence(of: nil, scopes: [home], on: here(.wifi, prefix: mine)), .confirmed(home), "nom local : nas.local")
     }
     func testBindingsSurviveEncodingAndOlderVersions() throws {
         var b = NetworkBindings()

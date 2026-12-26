@@ -72,7 +72,7 @@ final class WatchCoordinator {
 
     private func perform(_ action: WatchAction, id: UUID) async {
         switch action {
-        case .scanNetwork(let scope): await network.scan(scopeID: scope, profile: .discovery, id: id)
+        case .scanNetwork(let scope): await network.scan(scopeID: scope, profile: .discovery, id: id, origin: .watch)
         case .lookup(let domain): await osint.lookup(domain, id: id)
         case .refreshVulnerabilities: await vulnerabilities.refreshDeclared(id: id)
         case .checkServer(let server): await servers.check(server, id: id)

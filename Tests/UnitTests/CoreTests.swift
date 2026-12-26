@@ -71,4 +71,21 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Hostname.publicDomain("localhost"))
         XCTAssertNil(Hostname.publicDomain("1.2.3.4"))
     }
+    /// Régression : « nas.local » était accepté comme site public, donc hors de toute liste blanche.
+    func testLocalNamesAreNotPublicDomains() {
+        for n in ["nas.local", "routeur.lan", "nas.home", "a.home.arpa", "srv.internal", "x.localhost", "demo.test", "a.onion"] { XCTAssertNil(Hostname.publicDomain(n), n) }
+        for n in ["nas", "nas.local", "*.lan", "a.home.arpa"] { XCTAssertTrue(Hostname.isLocal(n), n) }
+        for n in ["exemple.fr", "localhost.fr", "monlocal.net", "arpa.fr"] { XCTAssertFalse(Hostname.isLocal(n), n); XCTAssertEqual(Hostname.publicDomain(n), n) }
+    }
+    /// Régression : la mesure de latence sondait n'importe quelle adresse du réseau local.
+    func testLatencyOnTheLocalNetworkNeedsTheScope() throws {
+        let p = ScopePolicy(scopes: [try AuthorizedScope(label: "labo", target: .init(parsing: "10.0.0.0/24"), justification: "propriétaire"),
+                                     try AuthorizedScope(label: "ancien", target: .init(parsing: "10.9.0.0/24"), justification: "propriétaire", expiresAt: .distantPast)])
+        for h in ["1.1.1.1", "exemple.fr", "10.0.0.8", "192.168.1.1"] { XCTAssertNoThrow(try p.authorizeLatency(host: h, gateway: "192.168.1.1"), h) }
+        for h in ["192.168.1.2", "nas.local", "routeur", "10.9.0.1", "a b"] { XCTAssertThrowsError(try p.authorizeLatency(host: h, gateway: "192.168.1.1"), h) }
+        XCTAssertEqual(p.covering(try .init(parsing: "10.0.0.5")).map(\.label), ["labo"])
+        XCTAssertTrue(p.covering(try .init(parsing: "10.9.0.5")).isEmpty, "expiré")
+        XCTAssertFalse(try AuthorizedScope.Target(parsing: "8.8.8.8").isLocal)
+        XCTAssertTrue(try AuthorizedScope.Target(parsing: "192.168.0.0/16").isLocal)
+    }
 }

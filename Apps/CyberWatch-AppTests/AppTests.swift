@@ -130,6 +130,36 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(a.network.scopeID(covering: n, on: renumbered), id)
         XCTAssertEqual(try a.network.authorizeOwned(n, on: home), id)
     }
+    /// Régression : la montre pouvait analyser n'importe quel réseau portant la même adresse que celui déclaré.
+    func testWatchNeverScansAnUnrecognizedNetwork() async throws {
+        let a = try app()
+        a.start()
+        let id = try a.network.authorizeOwned(IPv4Network("192.168.77.0/24")!)
+        let o = await a.network.scan(scopeID: id, profile: .discovery, origin: .watch)
+        XCTAssertEqual(o.status, .failed)
+        XCTAssertFalse(o.result?.contains("Aucun appareil") == true, "refusée avant toute connexion : \(o.result ?? "")")
+        XCTAssertNil(a.network.lastReport)
+    }
+    /// Un serveur local injoignable parce que l'iPhone est ailleurs n'est pas en panne, et l'arrière-plan ne l'interroge pas.
+    func testBackgroundSkipsLocalServersOnAnUnrecognizedNetwork() async throws {
+        let a = try app()
+        a.start()
+        let s = try a.servers.add(name: "nas", host: "192.168.77.5", port: 22, user: "u", importedKey: nil)
+        s.trustedFingerprint = "SHA256:x"
+        try a.services.repository.save()
+        await a.servers.checkAll(inBackground: true)
+        XCTAssertTrue(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).isEmpty)
+        XCTAssertNil(s.lastFailure)
+    }
+    func testUnreachableServerIsReportedOnce() async throws {
+        let a = try app()
+        a.start()
+        let s = try a.servers.add(name: "srv", host: "127.0.0.1", port: 1, user: "u", importedKey: nil)
+        for _ in 0..<2 { let o = await a.servers.check(s.uuid); XCTAssertEqual(o.status, .failed) }
+        XCTAssertNotNil(s.lastFailure)
+        XCTAssertEqual(try a.services.repository.fetch(nil as Predicate<SecurityAlertRecord>?).count, 1)
+        XCTAssertNotNil(s.condition().issue)
+    }
     func testDiagnosticHidesNamesAndAddresses() async throws {
         let a = try app()
         a.start()

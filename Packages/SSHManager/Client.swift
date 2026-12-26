@@ -28,7 +28,7 @@ public struct CommandOutput: Sendable, Equatable {
 }
 
 public protocol RemoteExecuting: Sendable {
-    func run(_ command: String, on endpoint: SSHEndpoint, key: SSHKeyPair, timeout: Duration) async throws -> CommandOutput
+    func run(_ command: String, on endpoint: SSHEndpoint, key: SSHKeyPair, policy: ScopePolicy, timeout: Duration) async throws -> CommandOutput
 }
 
 /// Une connexion par commande : pas de session persistante, donc rien à maintenir en arrière-plan.
@@ -36,7 +36,8 @@ public struct SSHClient: RemoteExecuting {
     static let maxOutput = 512 * 1024
     public init() {}
 
-    public func run(_ command: String, on endpoint: SSHEndpoint, key: SSHKeyPair, timeout: Duration = .seconds(20)) async throws -> CommandOutput {
+    public func run(_ command: String, on endpoint: SSHEndpoint, key: SSHKeyPair, policy: ScopePolicy, timeout: Duration = .seconds(20)) async throws -> CommandOutput {
+        try policy.authorize(host: endpoint.host)
         let hostKey = HostKeyVerifier(trusted: endpoint.trustedFingerprint)
         let auth = KeyAuthentication(user: endpoint.user, key: NIOSSHPrivateKey(ed25519Key: key.key))
         let limit = TimeAmount.nanoseconds(timeout.components.seconds * 1_000_000_000 + timeout.components.attoseconds / 1_000_000_000)

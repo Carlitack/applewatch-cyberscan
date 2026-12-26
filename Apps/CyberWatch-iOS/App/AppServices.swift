@@ -41,16 +41,31 @@ final class AppServices {
         } catch { message = error.localizedDescription; return nil }
     }
 
-    /// Refuse d'agir sur une adresse privée quand l'iPhone est sur un autre réseau que celui déclaré pour elle.
-    func verifyPresence(on target: IPv4Network, scope: UUID? = nil) async throws {
-        let covering = try repository.policy().scopes.filter {
-            if case .network(let n) = $0.target { !$0.isExpired(at: Date()) && n.contains(target) && (scope == nil || $0.id == scope) } else { false }
+    /// L'iPhone est-il là où cette cible a été déclarée ? nil si la question ne se pose pas : cible publique ou hors périmètre.
+    func presence(for target: AuthorizedScope.Target, scope: UUID? = nil) async throws -> NetworkPresence? {
+        guard target.isLocal else { return nil }
+        let covering = try repository.policy().covering(target).map(\.id).filter { scope == nil || $0 == scope }
+        guard !covering.isEmpty, let here = await ConnectionMonitor.current() else { return nil }
+        let network: IPv4Network? = if case .network(let n) = target { n } else { nil }
+        return bindings.presence(of: network, scopes: covering, on: here)
+    }
+
+    /// Qui demande : devant l'iPhone, l'utilisateur voit où il est ; depuis la montre, seul un réseau reconnu est accepté.
+    enum Origin { case phone, watch }
+
+    /// Refuse d'analyser une adresse privée ailleurs que sur le réseau déclaré pour elle.
+    func verifyPresence(on target: IPv4Network, scope: UUID? = nil, origin: Origin = .phone) async throws {
+        guard let p = try await presence(for: .network(target), scope: scope) else { return }
+        switch p {
+        case .confirmed: return
+        case .unverifiable where origin == .phone: return
+        case .unverifiable: throw CyberError.unavailable("Ce réseau n'est pas identifiable (ni nom de Wi-Fi, ni IPv6). Lancez l'analyse depuis l'iPhone.")
+        case .undeclared: throw CyberError.unavailable("Confirmez d'abord que ce réseau est bien celui que vous avez déclaré : sur l'iPhone, Réseau › Lancer l'analyse.")
+        case .elsewhere, .offline: throw absent(p)
         }
-        guard !covering.isEmpty else { return }
-        let here = await ConnectionMonitor.current()
-        if let here, !covering.contains(where: { bindings.allows($0.id, on: here.identity) }) {
-            throw CyberError.outOfScope("\(target) : l'iPhone n'est pas sur le réseau déclaré « \(covering[0].label) »\(here.ssid.map { ", mais sur « \($0) »" } ?? ""). Si c'est bien lui, déclarez-le de nouveau dans Réseau")
-        }
+    }
+    func absent(_ p: NetworkPresence) -> CyberError {
+        .unavailable(p == .offline ? "Adresse locale : connectez l'iPhone au réseau déclaré pour elle." : "L'iPhone n'est pas sur le réseau déclaré pour cette adresse. Si c'est bien lui, déclarez-le de nouveau dans Réseau.")
     }
 
     func raise(_ event: SecurityEvent) {

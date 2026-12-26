@@ -93,7 +93,10 @@ final class AppModel {
             if (try? services.repository.settings().appLock) == true { isLocked = true }
             bluetooth.stop()
             Self.scheduleBackgroundRefresh()
-        case .active: refreshPosture()
+        case .active:
+            refreshPosture()
+            // Réseau rejoint pendant que l'app était en arrière-plan.
+            if let s = wifi.current { network.connected(s) }
         default: break
         }
     }
@@ -116,7 +119,7 @@ final class AppModel {
     func backgroundRefresh() async {
         Self.scheduleBackgroundRefresh()
         await vulnerabilities.refreshDeclared()
-        if !Task.isCancelled { await servers.checkAll() }
+        if !Task.isCancelled { await servers.checkAll(inBackground: true) }
         refreshPosture()
     }
 }
