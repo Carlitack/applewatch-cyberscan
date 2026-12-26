@@ -144,7 +144,7 @@ flowchart LR
     M --> D[("SwiftData<br/>sur l'appareil")]
 ```
 
-Les moteurs sont des modules Swift indépendants de l'interface, testables sous Linux. Seule dépendance directe : [swift-nio-ssh](https://github.com/apple/swift-nio-ssh), d'Apple.
+Les moteurs sont des modules Swift indépendants de l'interface, testables sous Linux. Trois dépendances directes, toutes d'Apple : [swift-nio](https://github.com/apple/swift-nio), [swift-nio-ssh](https://github.com/apple/swift-nio-ssh) et [swift-crypto](https://github.com/apple/swift-crypto).
 
 | Document | Contenu |
 |---|---|
