@@ -316,7 +316,7 @@ final class StepTool {
     func start() {
         guard CMPedometer.isStepCountingAvailable() else { status = "Podomètre indisponible"; return }
         status = "Actif"
-        pedometer.startUpdates(from: Calendar.current.startOfDay(for: Date())) { [weak self] data, _ in
+        pedometer.startUpdates(from: Calendar.current.startOfDay(for: Date())) { @Sendable [weak self] data, _ in
             guard let d = data else { return }
             let s = d.numberOfSteps.intValue, dist = d.distance?.doubleValue ?? 0, cad = d.currentCadence?.doubleValue ?? 0
             DispatchQueue.main.async { self?.steps = s; self?.distance = dist; self?.cadence = cad }

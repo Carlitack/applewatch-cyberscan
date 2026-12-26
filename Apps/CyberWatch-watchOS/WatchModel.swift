@@ -93,6 +93,10 @@ final class RadarModel {
     private(set) var devices: [TrackedPeripheral] = []
     private(set) var isScanning = false
     private(set) var isListening = false
+    /// Début de l'écoute réelle, une fois la radio prête et la permission accordée.
+    private(set) var listeningSince: Date?
+    /// Secondes d'écoute effective depuis `start`.
+    func heard(since start: Date, at now: Date = Date()) -> TimeInterval { listeningSince.map { max(0, now.timeIntervalSince(max($0, start))) } ?? 0 }
     func device(_ id: UUID) -> TrackedPeripheral? { devices.first { $0.id == id } }
     private(set) var problem: String?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -105,7 +109,7 @@ final class RadarModel {
             var tracker = BLETracker(historyLimit: 20), last = ContinuousClock.now
             loop: for await e in BLEScanner().events() {
                 switch e {
-                case .ready: isListening = true
+                case .ready: isListening = true; listeningSince = listeningSince ?? Date()
                 case .unavailable(let r): problem = r; break loop
                 case .advertisement(let ad):
                     let isNew = tracker.ingest(ad)
@@ -114,6 +118,7 @@ final class RadarModel {
             }
             devices = tracker.filtered()
             isListening = false
+            listeningSince = nil
             isScanning = false
         }
     }

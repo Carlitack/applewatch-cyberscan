@@ -123,6 +123,7 @@ struct BaroScreen: View {
 }
 
 struct HeartScreen: View {
+    @Environment(\.scenePhase) private var phase
     @State private var tool = HeartTool()
     private func text(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "—" }
     var body: some View {
@@ -149,6 +150,8 @@ struct HeartScreen: View {
             }
         }
         .navigationTitle("Cœur").onAppear { tool.start() }.onDisappear { tool.stop() }
+        // Une séance garde l'app et le capteur actifs même sur le cadran : sans arrêt explicite, la batterie se viderait.
+        .onChange(of: phase) { _, p in if p == .background { tool.stop() } else if p == .active { tool.start() } }
     }
 }
 
@@ -207,13 +210,17 @@ struct SweepScreen: View {
     @AppStorage("sweep.mine") private var mine = ""
     @State private var started: Date?
     @State private var results: [SweepItem]?
+    /// Secondes réellement écoutées lors du dernier balayage.
+    @State private var heard = 0.0
     private static let duration = 30.0
+    /// Une écoute écourtée (écran quitté, Bluetooth coupé, permission tardive) ne permet pas de conclure.
+    private var isComplete: Bool { heard >= Self.duration - 1 }
 
     var body: some View {
         List {
             if let started {
                 TimelineView(.periodic(from: started, by: 1)) { c in
-                    ProgressView(value: min(Self.duration, max(0, c.date.timeIntervalSince(started))), total: Self.duration) { Text("Écoute Bluetooth… \(radar.devices.count)").font(.caption) }
+                    ProgressView(value: min(Self.duration, radar.heard(since: started, at: c.date)), total: Self.duration) { Text(radar.isListening ? "Écoute Bluetooth… \(radar.devices.count)" : "Activation du Bluetooth…").font(.caption) }
                 }
                 Text("Faites lentement le tour de la pièce.").font(.caption2).foregroundStyle(CW.secondary)
             } else {
@@ -221,8 +228,11 @@ struct SweepScreen: View {
             }
             if let p = radar.problem { Text(p).font(.caption).foregroundStyle(CW.orange) }
             if let results {
+                if !isComplete {
+                    Label("Balayage incomplet : \(Int(heard)) s d'écoute sur \(Int(Self.duration)). Gardez l'écran ouvert et recommencez.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(CW.orange)
+                }
                 Section("Bluetooth : \(results.count) à vérifier") {
-                    if results.isEmpty { Text(radar.problem == nil ? "Rien de notable parmi les appareils captés." : "Balayage incomplet.").font(.caption) }
+                    if results.isEmpty { Text(isComplete ? "Rien de notable parmi les appareils captés." : "Rien à conclure.").font(.caption) }
                     ForEach(results) { r in
                         VStack(alignment: .leading, spacing: 2) {
                             Label(r.title, systemImage: r.severity.symbol).font(.caption.bold()).foregroundStyle(r.severity.color)
@@ -246,15 +256,20 @@ struct SweepScreen: View {
         }
         .navigationTitle("Balayage")
         .task(id: started) {
-            guard started != nil else { return }
+            guard let start = started else { return }
             radar.start()
-            try? await Task.sleep(for: .seconds(Self.duration))
+            // Le compte ne démarre qu'à l'écoute ; 30 s de plus laissent le temps d'accepter la demande Bluetooth.
+            while !Task.isCancelled, radar.isScanning, radar.heard(since: start) < Self.duration, Date().timeIntervalSince(start) < Self.duration + 30 {
+                heard = radar.heard(since: start)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             guard !Task.isCancelled else { return }
+            heard = max(heard, radar.heard(since: start))
             let known = Set(mine.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
             results = SweepItem.assess(radar.devices, known: known)
             radar.stop()
             started = nil
-            WKInterfaceDevice.current().play(.success)
+            WKInterfaceDevice.current().play(isComplete ? .success : .failure)
         }
         .onDisappear { started = nil; radar.stop() }
     }

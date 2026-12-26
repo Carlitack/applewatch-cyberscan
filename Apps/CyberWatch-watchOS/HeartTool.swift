@@ -13,6 +13,8 @@ final class HeartTool {
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
     @ObservationIgnored private var relay: HeartRelay?
     @ObservationIgnored private var wanted = false
+    @ObservationIgnored private var limit: Task<Void, Never>?
+    private static let maximumMinutes = 30
 
     func start() {
         guard !wanted else { return }
@@ -66,6 +68,13 @@ final class HeartTool {
         isMeasuring = true
         status = "Actif"
         ToolTrace.mark("Cœur : mesure")
+        limit?.cancel()
+        limit = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.maximumMinutes * 60))
+            guard !Task.isCancelled, let self else { return }
+            self.stop()
+            self.status = "Arrêt automatique après \(Self.maximumMinutes) min. Rouvrez l'écran pour reprendre."
+        }
     }
     private func fail(_ reason: String) {
         guard wanted else { return }
@@ -74,6 +83,7 @@ final class HeartTool {
     }
     /// Rien n'est ajouté à Santé : la séance est abandonnée, jamais enregistrée.
     private func close() {
+        limit?.cancel(); limit = nil
         session?.end()
         builder?.discardWorkout()
         session = nil; builder = nil; relay = nil
