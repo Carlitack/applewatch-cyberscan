@@ -189,7 +189,7 @@ extension Open where Content == Text {
     init(_ title: String, _ place: Place) { self.init(place) { Text(title) } }
 }
 
-private struct PlaceView: View {
+struct PlaceView: View {
     let place: Place
 
     var body: some View {

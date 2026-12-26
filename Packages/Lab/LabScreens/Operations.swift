@@ -87,11 +87,11 @@ struct OperationView: View {
             if o.state == .awaitingApproval, model.may(.operate) {
                 Section {
                     Button("Approuver…", systemImage: "checkmark.shield") { decision = .approve }
-                    Button("Refuser…", systemImage: "xmark.shield", role: .destructive) { decision = .refuse }
+                    Button("Refuser…", systemImage: "xmark.shield", role: .destructive) { decision = .refuse }.tint(.red)
                 } footer: { Text("Votre accord vaut pour ce qui est écrit ici, et pour rien d’autre.") }
             }
             if !o.state.isOver, o.state != .cancelling, model.may(.operate) {
-                Section { Button("Annuler l’opération…", systemImage: "stop.circle", role: .destructive) { isCancelling = true } }
+                Section { Button("Annuler l’opération…", systemImage: "stop.circle", role: .destructive) { isCancelling = true }.tint(.red) }
             }
         }
         .navigationTitle("Opération")

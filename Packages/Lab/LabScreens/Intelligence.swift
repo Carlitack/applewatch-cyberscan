@@ -52,7 +52,7 @@ struct IntelligenceView: View {
                     ForEach(f.items, id: \.name) { i in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(i.name)
-                            Text(i.error.isEmpty ? "\(plural(i.entries, "entrée")) · vérifiée \(i.checkedAt.ago)" : i.error).font(.footnote).foregroundStyle(i.error.isEmpty && !i.stale ? Color.secondary : .orange)
+                            Text(i.error.isEmpty ? "\(plural(i.entries, "entrée")) · vérifiée \(i.checkedAt.ago)" : French.text(i.error)).font(.footnote).foregroundStyle(i.error.isEmpty && !i.stale ? Color.secondary : .orange)
                         }
                     }
                     if !f.enabled { Text("Le serveur ne télécharge aucune source.").foregroundStyle(.secondary) }

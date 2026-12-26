@@ -7,6 +7,8 @@ struct NetworkView: View {
     @Environment(LabModel.self) private var model
     @State private var network = Loader<Network>()
     @State private var machines = Loader<Ranking>()
+    /// The machine touched on the drawing.
+    @State private var touched: Place?
 
     var body: some View {
         Loaded(loader: network, endpoint: model.api?.network) { n in
@@ -14,7 +16,7 @@ struct NetworkView: View {
             if map.nodes.isEmpty {
                 Text("Aucun lien connu. Demandez « Interfaces et voisins réseau » à un agent.").foregroundStyle(.secondary)
             } else {
-                Section { Drawing(map: map).frame(height: 420).listRowInsets(EdgeInsets()) } footer: {
+                Section { Drawing(map: map) { touched = .asset($0) }.frame(height: 420).listRowInsets(EdgeInsets()) } footer: {
                     Text("Qui voit qui, d’après les machines qui ont un agent. Trait bleu : passe par cette passerelle. Un appareil hors de tout périmètre n’apparaît pas.")
                 }
                 Section("Liens") {
@@ -33,12 +35,14 @@ struct NetworkView: View {
             }
         }
         .navigationTitle("Réseau du labo")
+        .navigationDestination(item: $touched) { PlaceView(place: $0) }
         .task(id: model.revision) { await machines.load(model.api?.risks, from: model) }
     }
 }
 
 private struct Drawing: View {
     let map: Topology
+    let open: (String) -> Void
 
     var body: some View {
         GeometryReader { box in
@@ -53,7 +57,8 @@ private struct Drawing: View {
             }
             .accessibilityHidden(true) // The list below says the same.
             ForEach(map.nodes) { n in
-                Open(.asset(n.id)) {
+                // Not a link: in a list, a link takes the whole width and gets an arrow.
+                Button { open(n.id) } label: {
                     VStack(spacing: 2) {
                         Circle().fill(n.level.color).stroke(.background, lineWidth: 2).frame(width: 18, height: 18)
                         Text(n.name).font(.caption2).lineLimit(1).frame(maxWidth: 90)

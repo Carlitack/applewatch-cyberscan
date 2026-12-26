@@ -10,5 +10,7 @@
   ["Not respected: a rule that nobody translated", null],
   ["What a person wrote. Found: something", null],
   ["Many refused SSH sign-ins from ", null],
-  ["", null]
+  ["", null],
+  ["offline, and kev.json is not in the directory of feeds", "Hors ligne : kev.json n’est pas dans le dossier des sources."],
+  ["received 10 of 4096 bytes", "Téléchargement coupé : 10 octets reçus sur 4096."]
 ]

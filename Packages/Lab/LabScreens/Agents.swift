@@ -62,7 +62,7 @@ struct AgentView: View {
                 if a.capabilities.isEmpty { Text("Rien : sa politique locale n’accorde aucune capacité.").foregroundStyle(.secondary) }
             }
             if model.may(.own), a.state != .revoked {
-                Section { Button("Révoquer…", systemImage: "xmark.octagon", role: .destructive) { isRevoking = true } }
+                Section { Button("Révoquer…", systemImage: "xmark.octagon", role: .destructive) { isRevoking = true }.tint(.red) }
             }
         }
         .navigationTitle(agent.value?.name ?? "Agent")

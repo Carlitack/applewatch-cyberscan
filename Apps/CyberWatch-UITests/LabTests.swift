@@ -9,7 +9,7 @@ final class LabTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        executionTimeAllowance = 300 // Douze pages, sur un Mac partagé.
+        executionTimeAllowance = 480 // Douze pages, sur un Mac partagé.
         let file = try XCTUnwrap(Bundle(for: LabTests.self).url(forResource: "demo-lab", withExtension: "json"))
         server = try DemoServer(file: file)
         port = try await server.start()
@@ -114,6 +114,12 @@ final class LabTests: XCTestCase {
         operation.tap()
         see(app.navigationBars["Opération"], "page de l'opération")
         shot("82-operation")
+        back(); back()
+        tap("Réseau du labo")
+        let onTheMap = app.buttons["Raspberry Pi, risque Élevé"]
+        see(onTheMap, "machine sur le dessin")
+        onTheMap.tap()
+        see(app.navigationBars["Raspberry Pi"], "page ouverte depuis le dessin")
         back(); back()
         // Le vrai chemin de l'arrêt d'urgence : un motif, puis le bilan du serveur.
         let stop = app.buttons["Arrêt d’urgence"].firstMatch

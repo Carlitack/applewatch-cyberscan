@@ -20,7 +20,7 @@ let phrasesJSON = #"""
   ["Set X11Forwarding to no unless graphical programs are used over SSH.", "Mettre X11Forwarding à no, sauf si des programmes graphiques passent par SSH."],
   ["SSH host keys can only be read by root", "Seul root peut lire les clés d’hôte SSH"],
   ["Whoever reads such a key can pretend to be this machine.", "Qui lit une telle clé peut se faire passer pour cette machine."],
-  ["Run chmod 600 on /etc/ssh/ssh_host_*_key, or 640 if the group is ssh_keys.", "Fais chmod 600 sur /etc/ssh/ssh_host_*_key, ou 640 si le groupe est ssh_keys."],
+  ["Run chmod 600 on /etc/ssh/ssh_host_*_key, or 640 if the group is ssh_keys.", "Exécuter chmod 600 sur /etc/ssh/ssh_host_*_key, ou 640 si le groupe est ssh_keys."],
   ["The kernel fully randomizes memory addresses", "Le noyau rend toutes les adresses mémoire aléatoires"],
   ["Fixed addresses make memory errors easier to exploit.", "Des adresses fixes rendent les erreurs de mémoire plus faciles à exploiter."],
   ["Set kernel.randomize_va_space to 2.", "Mettre kernel.randomize_va_space à 2."],
@@ -47,10 +47,10 @@ let phrasesJSON = #"""
   ["Find out who created the other account, then give it another identifier or remove it.", "Chercher qui a créé l’autre compte, puis lui donner un autre identifiant ou le retirer."],
   ["Password hashes cannot be read by everybody", "Tout le monde ne peut pas lire les empreintes de mots de passe"],
   ["Hashes can be attacked offline.", "Des empreintes s’attaquent hors ligne."],
-  ["Run chmod 640 on /etc/shadow with group shadow, or 600.", "Fais chmod 640 sur /etc/shadow avec le groupe shadow, ou 600."],
+  ["Run chmod 640 on /etc/shadow with group shadow, or 600.", "Exécuter chmod 640 sur /etc/shadow avec le groupe shadow, ou 600."],
   ["Only root changes the list of accounts", "Seul root modifie la liste des comptes"],
   ["Whoever writes this file can become root.", "Qui écrit dans ce fichier peut devenir root."],
-  ["Run chmod 644 on /etc/passwd, owned by root.", "Fais chmod 644 sur /etc/passwd, qui doit appartenir à root."],
+  ["Run chmod 644 on /etc/passwd, owned by root.", "Exécuter chmod 644 sur /etc/passwd, qui doit appartenir à root."],
   ["Security updates install themselves", "Les mises à jour de sécurité s’installent toutes seules"],
   ["Known defects stay open until somebody thinks about updating.", "Des défauts connus restent ouverts jusqu’à ce que quelqu’un pense à mettre à jour."],
   ["Install unattended-upgrades and enable it with dpkg-reconfigure.", "Installer unattended-upgrades et l’activer avec dpkg-reconfigure."],
@@ -135,14 +135,16 @@ let phrasesJSON = #"""
   ["The capture holds more than the lists: the smallest exchanges were left out.", "La capture contient plus que les listes : les plus petits échanges ont été laissés de côté."],
   ["Protocols without a name of their own are guessed from their port.", "Les protocoles sans nom propre sont devinés d’après leur port."],
   ["A capture shows what went through the place where it was made, and whoever made the file could change it.", "Une capture montre ce qui est passé là où elle a été faite, et son auteur a pu modifier le fichier."],
-  ["It sends the same number to any reader, without proving who it is. Whoever reads it once can imitate it. Prefer a badge that authenticates.", "Il envoie le même numéro à n’importe quel lecteur, sans prouver qui il est. Qui le lit une fois peut l’imiter. Préfère un badge qui s’authentifie."],
+  ["It sends the same number to any reader, without proving who it is. Whoever reads it once can imitate it. Prefer a badge that authenticates.", "Il envoie le même numéro à n’importe quel lecteur, sans prouver qui il est. Qui le lit une fois peut l’imiter. Mieux vaut un badge qui s’authentifie."],
   ["Its cipher, Crypto1, has been public and broken since 2008: its keys can be recovered. Replace it with a badge that uses AES.", "Son chiffrement, Crypto1, est public et cassé depuis 2008 : ses clés se retrouvent. Remplace-le par un badge qui utilise AES."],
   ["Most of these tags let anybody read their memory. Only some models, such as Ultralight C or AES, authenticate.", "La plupart de ces puces laissent n’importe qui lire leur mémoire. Seuls quelques modèles, comme Ultralight C ou AES, s’authentifient."],
   ["It can authenticate with DES or AES. That protects nothing if the reader only looks at its serial number, or if the keys are those of the factory.", "Il peut s’authentifier avec DES ou AES. Cela ne protège rien si le lecteur ne regarde que son numéro de série, ou si les clés sont celles d’usine."],
   ["It can use AES, or behave as a Mifare Classic. Ask which security level is configured.", "Il peut utiliser AES, ou se comporter comme un Mifare Classic. Demander quel niveau de sécurité est réglé."],
   ["Only its serial number was read. If the reader looks at nothing else, it can be imitated.", "Seul son numéro de série a été lu. Si le lecteur ne regarde rien d’autre, il peut être imité."],
-  ["The remote control always sends the same code. Whoever receives it once can send it again. Prefer a rolling code.", "La télécommande envoie toujours le même code. Qui le reçoit une fois peut le renvoyer. Préfère un code tournant."],
-  ["The code changes at each use, which stops a simple repetition. It does not stop every known attack, and depends on the keys of the manufacturer.", "Le code change à chaque usage, ce qui arrête une simple répétition. Cela n’arrête pas toutes les attaques connues, et dépend des clés du fabricant."]
+  ["The remote control always sends the same code. Whoever receives it once can send it again. Prefer a rolling code.", "La télécommande envoie toujours le même code. Qui le reçoit une fois peut le renvoyer. Mieux vaut un code tournant."],
+  ["The code changes at each use, which stops a simple repetition. It does not stop every known attack, and depends on the keys of the manufacturer.", "Le code change à chaque usage, ce qui arrête une simple répétition. Cela n’arrête pas toutes les attaques connues, et dépend des clés du fabricant."],
+  ["offline, and {1} is not in the directory of feeds", "Hors ligne : {1} n’est pas dans le dossier des sources."],
+  ["received {1} of {2} bytes", "Téléchargement coupé : {1} octets reçus sur {2}."]
 ]
 """#
 let wordsJSON = #"""
