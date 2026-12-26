@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart
+      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips", if-no-files-found: ignore, retention-days: 7 }

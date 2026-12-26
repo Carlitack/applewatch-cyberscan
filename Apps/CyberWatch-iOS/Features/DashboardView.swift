@@ -64,6 +64,7 @@ struct DashboardView: View {
             }
         }
         .navigationTitle("CYBER WATCH").cyberScreen()
+        .toolbar { NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") } }
         .task { app.refreshPosture() }
     }
     private func action(_ title: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {

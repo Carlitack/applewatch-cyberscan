@@ -43,6 +43,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 |---|---|
 | **Réseau** | Appareils présents, ports TCP ouverts, annonces Bonjour, radar coloré selon les services exposés, comparaison entre deux analyses, export JSON et CSV |
 | **Audit de services** | TLS, certificats, SSH, SMB, RDP, VNC, HTTP, accès anonymes… avec gravité, preuve et correction conseillée |
+| **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
 | **Wi-Fi** | Connexion, passerelle, DNS, latence, gigue et pertes |
 | **Radar Bluetooth** | Appareils BLE proches, type et marque probables, balises de localisation supposées, guide « chaud / froid » |
 | **OSINT** | DNS, RDAP, certificat et en-têtes d'un domaine ou d'une IP, à partir de sources publiques |
@@ -58,7 +59,7 @@ Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est 
 
 | Sécurité | Terrain | Mesures |
 |---|---|---|
-| Radar et guide chaud / froid | Retour au point (GPS) | Niveau à bulle |
+| Radar et guide chaud / froid | Carte, guidage vers vos points, retour au point (GPS) | Niveau à bulle |
 | Balayage Bluetooth d'une pièce | Boussole | Magnétomètre |
 | Suivi de 12 sites : état, certificat | Podomètre | Baromètre et tendance |
 | Recherche de CVE, catalogue CISA | Chronomètre, lampe | Sonomètre (approximatif), secousses |
@@ -120,7 +121,7 @@ GitHub construit une IPA non signée, qu'[AltStore-Watch](https://github.com/Gam
 2. Touchez un appareil orange ou rouge : la fiche explique le risque, la correction et comment s'y connecter normalement.
 3. **Outils › Vulnérabilités** › ajoutez vos logiciels pour être averti des failles connues.
 4. **Outils › Serveurs** › ajoutez un serveur, copiez la clé publique dans `~/.ssh/authorized_keys`, puis comparez l'empreinte.
-5. **Réglages** › activez Face ID et les notifications.
+5. **Centre** › engrenage › activez Face ID et les notifications.
 
 ## Sécurité et vie privée
 
@@ -128,7 +129,7 @@ GitHub construit une IPA non signée, qu'[AltStore-Watch](https://github.com/Gam
 - **Secrets dans le trousseau** : clés SSH et clés d'API ne sont ni dans la base, ni envoyées à la montre.
 - **Actions sensibles confirmées**, avec Face ID sur l'iPhone, et désactivées par défaut depuis la montre.
 - **Journal vérifiable** : chaque opération est enregistrée dans une chaîne SHA-256.
-- **Services contactés** : résolveur DNS choisi (Cloudflare ou Google), RDAP, NVD, CISA et FIRST pour les recherches ; Apple et Cloudflare pour le test de connexion ; et les sites que vous choisissez de vérifier.
+- **Services contactés** : résolveur DNS choisi (Cloudflare ou Google), RDAP, NVD, CISA et FIRST pour les recherches ; Plans d'Apple, et Wikipédia après votre accord, pour la carte ; Apple et Cloudflare pour le test de connexion ; et les sites que vous choisissez de vérifier.
 
 Mesures et limites assumées : [SECURITY.md](SECURITY.md).
 

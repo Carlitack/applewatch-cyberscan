@@ -33,7 +33,35 @@ final class SmokeTests: XCTestCase {
             shot("1\(i)-\(tool)")
             app.navigationBars.buttons.firstMatch.tap()
         }
-        open("Réglages"); shot("20-reglages")
+        open("Centre")
+        app.navigationBars.buttons["Réglages"].tap()
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5)); shot("20-reglages")
+    }
+
+    func testMapPointIsPlacedAndEdited() {
+        open("Carte")
+        let add = app.buttons["Ajouter un point"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        shot("50-carte")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["Touchez la carte pour poser le point"].waitForExistence(timeout: 5))
+        app.maps.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.45)).tap()
+        let name = app.textFields["Nom du point"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "toucher la carte doit poser le point")
+        name.tap(); name.typeText("Cabane")
+        app.buttons["Point de vue"].firstMatch.tap()
+        shot("51-point")
+        app.buttons["Enregistrer"].firstMatch.tap()
+        app.buttons["Mes points et trajets"].tap()
+        XCTAssertTrue(app.staticTexts["Cabane"].waitForExistence(timeout: 5)); shot("52-mes-points")
+        app.buttons["Fermer"].firstMatch.tap()
+        // Vue satellite, puis une vraie recherche : dépend du service d'Apple, donc capturée sans être exigée.
+        app.buttons["Vue de la carte"].tap()
+        app.buttons["Satellite et rues"].firstMatch.tap()
+        let field = app.searchFields.firstMatch
+        field.tap(); field.typeText("Place du Capitole Toulouse\n")
+        _ = app.buttons["Itinéraire"].waitForExistence(timeout: 20)
+        sleep(3); shot("53-recherche")
     }
 
     func testScopeIsRequiredThenDeclared() {

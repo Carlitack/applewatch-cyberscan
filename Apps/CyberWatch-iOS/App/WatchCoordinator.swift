@@ -14,14 +14,14 @@ import WatchBridge
 final class WatchCoordinator {
     let link = WatchLink()
     private let services: AppServices
-    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel
+    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel
     @ObservationIgnored private var ledger: CommandLedger
     @ObservationIgnored private var fromWatch: Set<UUID> = []
     @ObservationIgnored private var lastPosture: Posture?
     private static let ledgerKey = "watch.ledger"
 
-    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel) {
-        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers
+    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel) {
+        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers; self.map = map
         ledger = UserDefaults.standard.data(forKey: Self.ledgerKey).flatMap { try? JSONDecoder().decode(CommandLedger.self, from: $0) } ?? CommandLedger()
     }
 
@@ -118,7 +118,7 @@ final class WatchCoordinator {
     }
 
     func publish(_ posture: Posture) { lastPosture = posture; republish() }
-    private func republish() { if let s = snapshot() { link.publish(s) } }
+    func republish() { if let s = snapshot() { link.publish(s) } }
 
     private func snapshot() -> DashboardSnapshot? {
         do {
@@ -166,6 +166,8 @@ final class WatchCoordinator {
             s.networkRiskCount = risk.count
             s.networkRisk = risk.isEmpty ? nil : NetworkRisk.level(risk)
             s.flipper = FlipperStatus.load()?.item
+            s.places = map.watchPlaces
+            s.destination = map.watchDestination
             let sensitive = try r.settings().allowSensitiveFromWatch
             s.commands = ServerCommand.catalog.filter { !$0.takesService && ($0.risk == .readOnly || sensitive) }.map {
                 .init(id: $0.id, title: $0.title, symbol: $0.symbol, sensitive: $0.risk == .sensitive)

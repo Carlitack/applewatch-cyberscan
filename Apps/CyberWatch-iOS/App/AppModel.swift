@@ -20,6 +20,7 @@ final class AppModel {
     let services: AppServices
     let network: NetworkModel
     let wifi: WiFiModel
+    let map: MapModel
     let bluetooth: BluetoothModel
     let audit: AuditModel
     let appAudit: AppAuditModel
@@ -41,6 +42,7 @@ final class AppModel {
         let settings = try services.repository.settings()
         network = NetworkModel(services)
         wifi = WiFiModel(services)
+        map = MapModel(services, testing: testing)
         bluetooth = BluetoothModel(services)
         audit = AuditModel(services)
         appAudit = AppAuditModel(services)
@@ -49,7 +51,7 @@ final class AppModel {
         osint = OSINTModel(services)
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)
-        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers)
+        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers, map: map)
         isLocked = settings.appLock
     }
 
@@ -65,6 +67,7 @@ final class AppModel {
         watch.start()
         wifi.onConnect = { [weak self] s in self?.network.connected(s) }
         wifi.start()
+        map.onPlacesChange = { [weak self] in self?.watch.republish() }
         services.attempt { try services.repository.purge() }
     }
 

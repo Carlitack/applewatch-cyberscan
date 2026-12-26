@@ -154,7 +154,7 @@ public struct HeartStats: Sendable, Equatable {
     public func isLive(at date: Date) -> Bool { samples.last.map { date.timeIntervalSince($0.date) < 20 } ?? false }
 }
 
-public struct GeoPoint: Codable, Sendable, Equatable {
+public struct GeoPoint: Codable, Sendable, Hashable {
     public let latitude: Double, longitude: Double
     public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }
 

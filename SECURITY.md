@@ -42,6 +42,7 @@ Le lien iPhone–Watch est chiffré par le système ; aucun chiffrement maison n
 - `AfterFirstUnlock` est nécessaire pour que la montre interroge un serveur alors que l'iPhone est verrouillé. En contrepartie, ces clés sont lisibles par l'app verrouillée.
 - La chaîne du journal détecte une modification partielle, pas une réécriture complète par quelqu'un qui contrôle l'appareil.
 - La mesure de latence et le test de connexion ouvrent quelques connexions TCP ordinaires vers Internet sans entrée dans la liste blanche. Sur le réseau local, seules la passerelle et les cibles déclarées sont acceptées.
+- La carte transmet les recherches et la zone affichée à Apple. « À découvrir » envoie une position arrondie à une centaine de mètres à Wikipédia, après accord. Points et trajets ne quittent l'iPhone que vers la montre jumelée ou par un export demandé.
 - Les domaines recherchés sont visibles du résolveur DNS choisi et des registres ; les produits déclarés sont visibles du NVD.
 - La découverte Bonjour ouvre une brève connexion vers chaque service annoncé sur le réseau local pour en connaître l'adresse ; les réponses hors périmètre sont ensuite ignorées.
 - La CI utilise les actions GitHub officielles par version (`@v4`), pas par empreinte de commit.

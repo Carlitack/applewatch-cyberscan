@@ -570,7 +570,7 @@
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "iOS exige la localisation pour communiquer le nom du réseau Wi-Fi. Votre position n’est ni lue ni enregistrée.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
 			};
 		};
@@ -600,7 +600,7 @@
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "iOS exige la localisation pour communiquer le nom du réseau Wi-Fi. Votre position n’est ni lue ni enregistrée.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
 			};
 		};

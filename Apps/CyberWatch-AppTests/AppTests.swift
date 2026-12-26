@@ -107,6 +107,22 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(s.networkName, "Maison"); XCTAssertEqual(s.deviceCount, 40); XCTAssertEqual(s.unknownDevices, 1)
         XCTAssertNotNil(s.devices.first?.severity, "l'inconnu d'abord")
     }
+    func testMapPointsReachTheWatch() async throws {
+        let a = try app(), m = a.map
+        m.beginPlacing()
+        m.drop(at: .init(latitude: 43.6, longitude: 1.44))
+        guard case .edit(var p, isNew: true)? = m.sheet else { return XCTFail("un nouveau point s'édite") }
+        p.name = "  "; p.icon = .car
+        m.store(p)
+        XCTAssertEqual(m.atlas.places.map(\.name), ["Voiture"], "sans nom, l'icône sert de nom")
+        m.beginPlacing(m.atlas.places[0]); m.drop(at: .init(latitude: 44, longitude: 2))
+        XCTAssertEqual(m.atlas.places.count, 1, "déplacé, pas dupliqué")
+        m.sendToWatch(MapSpot(m.atlas.places[0]))
+        guard case .snapshot(let s)? = await a.watch.handle(.command(.refresh))?.payload else { return XCTFail() }
+        XCTAssertEqual(s.places?.first?.latitude, 44); XCTAssertEqual(s.destination?.name, "Voiture")
+        m.delete(m.atlas.places[0])
+        XCTAssertTrue(m.watchPlaces.isEmpty)
+    }
     func testPDFPaginates() {
         let d = PDFDocument(data: PDFExport.render("# Titre\n" + String(repeating: "ligne accentuée é\n", count: 300)))
         XCTAssertGreaterThan(d?.pageCount ?? 0, 2)

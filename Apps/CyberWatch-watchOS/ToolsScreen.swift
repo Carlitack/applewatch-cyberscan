@@ -188,6 +188,21 @@ struct SoundScreen: View {
     }
 }
 
+/// Flèche vers un cap géographique.
+struct BearingArrow: View {
+    let bearing: Double, compass: CompassTool, size: Double
+    var body: some View {
+        if let north = compass.trueHeading {
+            Image(systemName: "location.north.fill").font(.system(size: size)).foregroundStyle(CW.green)
+                .rotationEffect(.degrees(bearing - north)).accessibilityLabel("Vers \(GeoPoint.cardinal(bearing))")
+        } else {
+            // Sans cap fiable, une flèche enverrait dans une mauvaise direction.
+            Text("Vers \(GeoPoint.cardinal(bearing)) (\(Int(bearing))°)").font(.headline)
+            Text(compass.accuracy < 0 ? compass.status : "Nord géographique pas encore connu").font(.caption2).foregroundStyle(CW.orange).multilineTextAlignment(.center)
+        }
+    }
+}
+
 struct WaypointScreen: View {
     @State private var tool = WaypointTool()
     @State private var compass = CompassTool()
@@ -197,14 +212,7 @@ struct WaypointScreen: View {
                 if let here = tool.here {
                     let d = here.distance(to: m.point), bearing = here.bearing(to: m.point)
                     VStack(spacing: 4) {
-                        if let north = compass.trueHeading {
-                            Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(CW.green)
-                                .rotationEffect(.degrees(bearing - north))
-                        } else {
-                            // Sans cap fiable, une flèche enverrait dans une mauvaise direction.
-                            Text("Vers \(GeoPoint.cardinal(bearing)) (\(Int(bearing))°)").font(.headline)
-                            Text(compass.accuracy < 0 ? compass.status : "Nord géographique pas encore connu").font(.caption2).foregroundStyle(CW.orange).multilineTextAlignment(.center)
-                        }
+                        BearingArrow(bearing: bearing, compass: compass, size: 44)
                         Text(d < 1000 ? String(format: "%.0f m", d) : String(format: "%.2f km", d / 1000)).font(.title3.bold())
                         if d <= max(tool.accuracy, 5) { Text("Vous y êtes, à la précision du GPS").font(.caption2).foregroundStyle(CW.secondary) }
                     }.frame(maxWidth: .infinity).listRowBackground(Color.clear)

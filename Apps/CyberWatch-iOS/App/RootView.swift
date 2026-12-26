@@ -18,10 +18,10 @@ struct RootView: View {
     private var tabs: some View {
         TabView {
             Tab("Centre", systemImage: "shield.lefthalf.filled") { NavigationStack { DashboardView() } }
+            Tab("Carte", systemImage: "map") { NavigationStack { MapView() } }
             Tab("Réseau", systemImage: "network") { NavigationStack { NetworkView() } }
             Tab("Radar", systemImage: "dot.radiowaves.left.and.right") { NavigationStack { BluetoothView() } }
             Tab("Outils", systemImage: "wrench.and.screwdriver") { NavigationStack { ToolsView() } }
-            Tab("Réglages", systemImage: "gearshape") { NavigationStack { SettingsView() } }
         }
     }
 }

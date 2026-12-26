@@ -16,6 +16,7 @@ Packages/
   AppAudit                    Analyse statique d'une app .ipa
   CaptureAnalyzer             Captures Wi-Fi et fichiers du Flipper, hors ligne
   SensorKit                   Calculs des outils capteurs de la montre
+  Atlas                       Points, trajets GPX, guidage et lieux à découvrir de la carte
   WatchBridge                 Protocole typé et enveloppe WatchConnectivity
   Database                    Schéma SwiftData et Repository
   CResolver                   Accès C à la liste des serveurs DNS du système

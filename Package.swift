@@ -14,10 +14,10 @@ let package = Package(
         .library(name: "CyberWatchKit", targets: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit",
+            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas",
         ]),
         // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
-        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor", "SensorKit"]),
+        .library(name: "CyberWatchRemote", targets: ["CyberCore", "WatchBridge", "CyberDesign", "BluetoothAnalyzer", "OSINT", "VulnerabilityMonitor", "SensorKit", "Atlas"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
@@ -49,15 +49,16 @@ let package = Package(
         .target(name: "ServiceAudit", dependencies: ["CyberCore", "OSINT", "PentestManager"], path: "Packages/ServiceAudit"),
         .target(name: "SecurityEngine", dependencies: ["CyberCore"], path: "Packages/SecurityEngine"),
         .target(name: "SensorKit", path: "Packages/SensorKit"),
+        .target(name: "Atlas", dependencies: ["CyberCore", "SensorKit"], path: "Packages/Atlas"),
         .target(name: "WatchBridge", dependencies: ["CyberCore"], path: "Packages/WatchBridge"),
         .target(name: "Database", dependencies: ["CyberCore", "CryptoSecurity", "NetworkScanner", "OSINT", "SSHManager", "SecurityEngine", "VulnerabilityMonitor"], path: "Packages/Database"),
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "NetworkScanner", "SensorKit",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "NetworkScanner", "SensorKit", "Atlas",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
-            "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit",
+            "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit", "Atlas", "SensorKit",
         ], path: "Tests/IntegrationTests"),
         .testTarget(name: "SecurityTests", dependencies: [
             "CyberCore", "NetworkScanner", "SSHManager", "CryptoSecurity", "WatchBridge", "Database",

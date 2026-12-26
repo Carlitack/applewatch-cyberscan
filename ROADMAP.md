@@ -39,7 +39,7 @@ Chaque lot est livré avec ses tests, sa documentation et une app installable. D
 |---|---|---|
 | 1. Fiabilité | Plantages, faux « rien trouvé », périmètre, arrêt d'urgence | Fait, à valider sur appareil |
 | 2. Justesse | Audit de services, captures, apps, CVE, journal, montre | Fait, à valider sur appareil |
-| 3. Carte | Points, modes d'affichage, lieux d'intérêt, montre | Écrite, à assembler et tester |
+| 3. Carte | Points, modes d'affichage, lieux d'intérêt, montre | Assemblée, en cours de test |
 | 4. Centre de sécurité | Événements communs, historique du score, courbes, référence du réseau, corrélation, notifications | À faire |
 | 5. Cyber Field | Session terrain sur la montre, synchronisation, rapport, bouton Action, vibrations réglables | À faire |
 | 6. Vulnérabilités | SBOM CycloneDX et SPDX, correctifs, changements | À faire |

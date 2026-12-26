@@ -111,6 +111,19 @@ Limité au périmètre autorisé et journalisé. Aucun exploit, aucun essai de m
 
 Contrôle : `Scripts/audit-integration.sh` lance de vrais services mal configurés sur 127.0.0.1.
 
+## Carte
+
+Carte d'Apple en plan, satellite ou satellite et rues, avec relief, circulation et lieux au choix.
+
+- **Points** : posés d'un toucher, nommés, avec icône, couleur et note ; déplaçables. Export GPX.
+- **Recherche** : adresse, ville, ou douze familles de lieux autour de la zone affichée.
+- **À découvrir** : lieux remarquables tirés de Wikipédia, les plus cités d'abord. Demande un accord, puis envoie le centre de la carte arrondi à une centaine de mètres.
+- **Itinéraires** : à pied, à vélo, en voiture, jusqu'à trois choix, guidage vocal, recalcul après trois relevés hors du trajet.
+- **Trajet enregistré** : continue écran éteint ; iOS affiche alors son indicateur de localisation.
+- **Montre** : carte, points de l'iPhone, flèche et distance à vol d'oiseau. La flèche exige un nord géographique fiable.
+
+Limites : connexion nécessaire pour le fond de carte et les itinéraires, transports en commun ouverts dans Plans. Points et trajets restent dans un fichier de l'iPhone ; un fichier illisible n'est jamais remplacé.
+
 ## Montre seule
 
 Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, certificat, délai, en-têtes), DNS et RDAP, recherche CVE et catalogue CISA. Raccourcis Siri et bouton Action : radar, connexion, sites.

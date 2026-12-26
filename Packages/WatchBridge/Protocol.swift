@@ -112,7 +112,15 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
         public var id: String, title: String, symbol: String, sensitive: Bool
         public init(id: String, title: String, symbol: String, sensitive: Bool) { self.id = id; self.title = title; self.symbol = symbol; self.sensitive = sensitive }
     }
+    /// Point de la carte. Icône et couleur en texte : une montre pas encore à jour garde le reste de l'instantané.
+    public struct PlaceItem: Codable, Sendable, Hashable, Identifiable {
+        public var id: UUID, name: String, latitude: Double, longitude: Double, icon: String, tint: String
+        public init(id: UUID, name: String, latitude: Double, longitude: Double, icon: String, tint: String) {
+            self.id = id; self.name = name; self.latitude = latitude; self.longitude = longitude; self.icon = icon; self.tint = tint
+        }
+    }
     public static let listLimit = 15
+    public static let placeLimit = 60
 
     public var date = Date.distantPast
     public var score: Int?
@@ -138,6 +146,9 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
     public var networkDate: Date?
     /// Nombre total d'inconnus, alors que `devices` est tronquée.
     public var unknownDevices: Int?
+    public var places: [PlaceItem]?
+    /// Destination choisie sur l'iPhone.
+    public var destination: PlaceItem?
     public init() {}
 
     public var serversWithIssues: Int { servers.count { $0.issue != nil } }
@@ -163,6 +174,8 @@ public struct DashboardSnapshot: Codable, Sendable, Equatable {
         s.projects = items(projects); s.lookups = items(lookups)
         s.scopes = Array(scopes.prefix(Self.listLimit)); s.servers = Array(servers.prefix(Self.listLimit))
         s.alerts = alerts.prefix(Self.listLimit).map { WatchAlert(id: $0.id, date: $0.date, module: $0.module, severity: $0.severity, title: cut($0.title), detail: cut($0.detail)) }
+        s.places = places.map { $0.prefix(Self.placeLimit).map { var p = $0; p.name = cut(p.name); return p } }
+        s.destination?.name = cut(destination?.name ?? "")
         return s
     }
 }
