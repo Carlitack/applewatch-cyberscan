@@ -37,6 +37,14 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(h.issues.map(\.severity), [.critical, .high, .high])
         XCTAssertThrowsError(try ServerHealth(parsing: "sh: command not found"))
     }
+    /// Régression : une valeur absurde envoyée par le serveur arrêtait l'app.
+    func testAbsurdMeasuresAreDiscarded() throws {
+        for v in ["1e30", "inf", "nan", "-5", "1e400"] {
+            let h = try ServerHealth(parsing: "#mem\nMemTotal: \(v) kB\nMemAvailable: \(v) kB\n#uptime\n\(v) 1\n#load\n\(v) 0 0\n")
+            XCTAssertNil(h.memoryTotalMB, v); XCTAssertNil(h.memoryPercent, v); XCTAssertNil(h.uptimeSeconds, v); XCTAssertNil(h.load1, v)
+        }
+        XCTAssertEqual(try ServerHealth(parsing: "#mem\nMemTotal: 100 kB\nMemAvailable: 900 kB\n").memoryPercent, 0)
+    }
     func testNoSystemdIsUnknownNotHealthy() throws {
         XCTAssertNil(try ServerHealth(parsing: "#mem\nMemTotal: 10 kB\n").failedUnits)
         XCTAssertEqual(try ServerHealth(parsing: "#mem\nMemTotal: 10 kB\n#units\n").failedUnits, [])

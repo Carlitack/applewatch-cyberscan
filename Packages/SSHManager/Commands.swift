@@ -74,14 +74,16 @@ public struct ServerHealth: Codable, Sendable, Equatable {
             if line.hasPrefix("#") { current = String(line.dropFirst()); sections[current] = [] } else { sections[current, default: []].append(line) }
         }
         func fields(_ s: String?) -> [Substring] { s?.split(separator: " ", omittingEmptySubsequences: true) ?? [] }
+        /// Mesure annoncée par le serveur : écartée si elle est négative, infinie ou démesurée.
+        func number(_ s: Substring?, limit: Double = 1e15) -> Double? { s.flatMap { Double($0) }.flatMap { (0...limit).contains($0) ? $0 : nil } }
         guard sections["mem"]?.isEmpty == false || sections["cpu1"]?.isEmpty == false else {
             throw CyberError.malformedResponse("serveur (Linux avec /proc requis)")
         }
         hostname = sections["host"]?.first
 
         // user nice system idle iowait irq softirq steal
-        let a = fields(sections["cpu1"]?.first).dropFirst().prefix(8).compactMap { Double($0) }
-        let b = fields(sections["cpu2"]?.first).dropFirst().prefix(8).compactMap { Double($0) }
+        let a = fields(sections["cpu1"]?.first).dropFirst().prefix(8).compactMap { number($0) }
+        let b = fields(sections["cpu2"]?.first).dropFirst().prefix(8).compactMap { number($0) }
         if a.count >= 5, a.count == b.count {
             let total = b.reduce(0, +) - a.reduce(0, +), idle = (b[3] + b[4]) - (a[3] + a[4])
             if total > 0 { cpuPercent = min(max((total - idle) / total * 100, 0), 100) }
@@ -89,14 +91,14 @@ public struct ServerHealth: Codable, Sendable, Equatable {
         var mem: [String: Double] = [:]
         for l in sections["mem"] ?? [] {
             let f = fields(l)
-            if f.count >= 2, let v = Double(f[1]) { mem[String(f[0].dropLast())] = v }
+            if f.count >= 2, let v = number(f[1]) { mem[String(f[0].dropLast())] = v }
         }
         if let t = mem["MemTotal"], t > 0 {
             memoryTotalMB = Int(t / 1024)
-            if let av = mem["MemAvailable"] { memoryPercent = (t - av) / t * 100 }
+            if let av = mem["MemAvailable"] { memoryPercent = min(max((t - av) / t * 100, 0), 100) }
         }
-        load1 = fields(sections["load"]?.first).first.flatMap { Double($0) }
-        uptimeSeconds = fields(sections["uptime"]?.first).first.flatMap { Double($0) }
+        load1 = number(fields(sections["load"]?.first).first)
+        uptimeSeconds = number(fields(sections["uptime"]?.first).first, limit: 1e10)
         disks = (sections["disk"] ?? []).compactMap { l in
             let f = fields(l)
             guard f.count >= 6, f[0].hasPrefix("/"), let total = Int(f[1]), let p = Int(f[4].dropLast()) else { return nil }

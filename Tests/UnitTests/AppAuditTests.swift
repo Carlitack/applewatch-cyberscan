@@ -54,6 +54,27 @@ final class AppAuditTests: XCTestCase {
         XCTAssertEqual(weak?.isPIE, false); XCTAssertEqual(weak?.hasStackProtection, false)
         XCTAssertEqual(weak?.usesARC, false); XCTAssertEqual(weak?.isEncrypted, true); XCTAssertEqual(weak?.isCodeSigned, false)
     }
+    private func be(_ v: UInt64, _ n: Int) -> [UInt8] { (0..<n).reversed().map { UInt8(truncatingIfNeeded: v >> (UInt64($0) * 8)) } }
+    /// Binaire universel 64 bits : ses champs sont gros-boutistes, contrairement aux tranches.
+    private func fat64(_ slice: [UInt8], offset: UInt64? = nil, size: UInt64? = nil) -> [UInt8] {
+        let start = 8 + 32
+        return be(0xCAFE_BABF, 4) + be(1, 4) + be(0x0100_000C, 4) + be(0, 4) + be(offset ?? UInt64(start), 8) + be(size ?? UInt64(slice.count), 8) + be(0, 8) + slice
+    }
+    func testUniversal64BinaryIsRead() {
+        XCTAssertEqual(MachO.images(fat64(macho())).first?.architecture, "arm64")
+    }
+    /// Régression : ces deux fichiers arrêtaient l'app.
+    func testHostileFilesAreRefused() {
+        for v in [UInt64.max, UInt64(Int.max), UInt64(Int.max) - 10] {
+            XCTAssertTrue(MachO.images(fat64(macho(), offset: v)).isEmpty)
+            XCTAssertTrue(MachO.images(fat64(macho(), size: v)).isEmpty)
+            XCTAssertTrue(MachO.images(fat64(macho(), offset: v, size: v)).isEmpty)
+        }
+        XCTAssertNil(IPA.provisioningPlist(Data("</plist> <plist".utf8)))
+        XCTAssertNil(IPA.provisioningPlist(Data("<plist".utf8)))
+        let ok = "</plist><plist version=\"1.0\"><dict><key>a</key><string>b</string></dict></plist>xx"
+        XCTAssertEqual(IPA.provisioningPlist(Data(ok.utf8))?["a"] as? String, "b")
+    }
     func testDetectsEmbeddedInstrumentation() {
         let m = MachO.images(macho(dylibs: ["/usr/lib/libSystem.B.dylib", "@rpath/FridaGadget.dylib"])).first
         XCTAssertEqual(m?.instrumentation, ["frida"])

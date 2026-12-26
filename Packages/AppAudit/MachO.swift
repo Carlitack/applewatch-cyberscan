@@ -11,7 +11,11 @@ struct Reader {
         let n = v.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
         return big ? n : n.byteSwapped
     }
-    mutating func u64() -> UInt64? { take(8).map { v in v.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }.byteSwapped } }
+    mutating func u64(_ big: Bool = false) -> UInt64? {
+        guard let v = take(8) else { return nil }
+        let n = v.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return big ? n : n.byteSwapped
+    }
     mutating func skip(_ n: Int) { at = min(b.count, at + max(0, n)) }
     mutating func take(_ n: Int) -> ArraySlice<UInt8>? {
         guard n >= 0, remaining >= n else { return nil }
@@ -71,10 +75,12 @@ public enum MachO {
             var out: [MachOImage] = []
             for _ in 0..<count {
                 head.skip(8) // cputype, cpusubtype
-                guard let offset = is64 ? head.u64().map(Int.init) : head.u32(true).map(Int.init),
-                      let size = is64 ? head.u64().map(Int.init) : head.u32(true).map(Int.init) else { break }
+                guard let offset = is64 ? head.u64(true) : head.u32(true).map(UInt64.init),
+                      let size = is64 ? head.u64(true) : head.u32(true).map(UInt64.init) else { break }
                 head.skip(is64 ? 8 : 4) // align (+ reserved en 64)
-                if offset >= 0, size > 0, offset + size <= data.count, let img = slice(Array(data[offset..<(offset + size)])) { out.append(img) }
+                // Décalage et taille viennent du fichier : comparés avant toute conversion, ils ne peuvent pas déborder.
+                let total = UInt64(data.count)
+                if size > 0, offset <= total, size <= total - offset, let img = slice(Array(data[Int(offset)..<Int(offset + size)])) { out.append(img) }
             }
             return out
         }

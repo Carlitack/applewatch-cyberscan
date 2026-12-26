@@ -121,17 +121,17 @@ public enum IPA {
     /// Le plist en clair enveloppé dans un profil de provisionnement (CMS). On ne vérifie pas la signature.
     public static func provisioningPlist(_ data: Data) -> [String: Any]? {
         let bytes = Array(data)
-        guard let start = ZipArchive.find0(bytes, Array("<plist".utf8)), let end = ZipArchive.find0(bytes, Array("</plist>".utf8)) else { return nil }
-        let slice = Data(bytes[start..<min(bytes.count, end + 8)])
+        guard let start = ZipArchive.find0(bytes, Array("<plist".utf8)), let end = ZipArchive.find0(bytes, Array("</plist>".utf8), from: start) else { return nil }
+        let slice = Data(bytes[start..<(end + 8)])
         return (try? PropertyListSerialization.propertyList(from: slice, format: nil)) as? [String: Any]
     }
 }
 
 extension ZipArchive {
-    /// Première occurrence (recherche vers l'avant).
-    static func find0(_ d: [UInt8], _ sig: [UInt8]) -> Int? {
-        guard d.count >= sig.count else { return nil }
-        for i in 0...(d.count - sig.count) where Array(d[i..<(i + sig.count)]) == sig { return i }
+    /// Première occurrence à partir de `from` (recherche vers l'avant).
+    static func find0(_ d: [UInt8], _ sig: [UInt8], from: Int = 0) -> Int? {
+        guard from >= 0, d.count - from >= sig.count else { return nil }
+        for i in from...(d.count - sig.count) where Array(d[i..<(i + sig.count)]) == sig { return i }
         return nil
     }
 }

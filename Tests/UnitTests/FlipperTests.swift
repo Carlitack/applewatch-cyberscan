@@ -68,6 +68,24 @@ final class FlipperTests: XCTestCase {
         let (total, free) = FlipperRPC.storage(inner)!
         XCTAssertEqual(total, 1024); XCTAssertEqual(free, 512)
     }
+    /// Régression : une longueur démesurée, envoyée par un faux Flipper, arrêtait l'app.
+    func testHostileLengthsAreRefused() {
+        let huge: [UInt8] = [UInt8](repeating: 0xFF, count: 9) + [0x01]          // 2^64 − 1
+        var a = FlipperFrameDecoder()
+        XCTAssertTrue(a.feed(huge).isEmpty); XCTAssertTrue(a.isCorrupted)
+        XCTAssertTrue(a.feed(deviceInfoResponse("a", "b", hasNext: false)).isEmpty, "un flux corrompu n'est plus décodé")
+        var b = FlipperFrameDecoder()
+        XCTAssertTrue(b.feed(FlipperRPC.varint(5_000_000_000)).isEmpty); XCTAssertTrue(b.isCorrupted, "aucune attente de 5 Go")
+        var c = FlipperFrameDecoder()
+        XCTAssertTrue(c.feed([UInt8](repeating: 0xFF, count: 40)).isEmpty); XCTAssertTrue(c.isCorrupted, "longueur sans fin")
+        // Longueurs hostiles à l'intérieur d'un message de taille correcte.
+        for field in [1, 2, 4] {
+            let inner = FlipperRPC.tag(field, 2) + huge
+            XCTAssertTrue(FlipperRPC.files(inner).isEmpty); XCTAssertTrue(FlipperRPC.readChunk(inner).isEmpty)
+            XCTAssertNil(FlipperRPC.keyValue(inner)); XCTAssertNil(FlipperRPC.storage(inner)); XCTAssertNil(FlipperRPC.parse(inner))
+        }
+        XCTAssertEqual(FlipperRPC.file(FlipperRPC.string(2, "x") + FlipperRPC.tag(3, 0) + huge)?.size, .max)
+    }
     func testGarbageDoesNotCrashDecoder() {
         var dec = FlipperFrameDecoder()
         var g = SystemRandomNumberGenerator()

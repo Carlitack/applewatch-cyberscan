@@ -45,7 +45,7 @@ public enum FlipperRPC {
         var r = Reader(listResponseInner), out: [FileEntry] = []
         while !r.atEnd {
             guard let k = r.varint() else { break }
-            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(Int(n)) {
+            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(n) {
                 if let f = file(sub) { out.append(f) }
             } else if !r.skip(UInt8(k & 7)) { break }
         }
@@ -58,8 +58,8 @@ public enum FlipperRPC {
             let field = Int(k >> 3), wire = UInt8(k & 7)
             switch (field, wire) {
             case (1, 0): if let v = r.varint() { isDir = v == 1 }
-            case (2, 2): if let n = r.varint(), let b = r.bytes(Int(n)) { name = String(decoding: b, as: UTF8.self) }
-            case (3, 0): if let v = r.varint() { size = Int(v) }
+            case (2, 2): if let n = r.varint(), let b = r.bytes(n) { name = String(decoding: b, as: UTF8.self) }
+            case (3, 0): if let v = r.varint() { size = Int(clamping: v) }
             default: if !r.skip(wire) { return nil }
             }
         }
@@ -71,7 +71,7 @@ public enum FlipperRPC {
         var r = Reader(readResponseInner)
         while !r.atEnd {
             guard let k = r.varint() else { break }
-            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(Int(n)) { return fileData(sub) }
+            if Int(k >> 3) == 1, k & 7 == 2, let n = r.varint(), let sub = r.bytes(n) { return fileData(sub) }
             else if !r.skip(UInt8(k & 7)) { break }
         }
         return []
@@ -81,7 +81,7 @@ public enum FlipperRPC {
         while !r.atEnd {
             guard let k = r.varint() else { break }
             let field = Int(k >> 3), wire = UInt8(k & 7)
-            if field == 4, wire == 2, let n = r.varint(), let b = r.bytes(Int(n)) { return b }
+            if field == 4, wire == 2, let n = r.varint(), let b = r.bytes(n) { return b }
             else if !r.skip(wire) { break }
         }
         return []
@@ -103,12 +103,18 @@ public enum FlipperRPC {
             }
             return nil
         }
-        mutating func bytes(_ n: Int) -> [UInt8]? { guard n >= 0, i + n <= b.count else { return nil }; defer { i += n }; return Array(b[i..<i + n]) }
+        /// La longueur vient de l'appareil d'en face : comparée avant toute conversion, elle ne peut pas déborder.
+        mutating func bytes(_ length: UInt64) -> [UInt8]? {
+            guard length <= UInt64(b.count - i) else { return nil }
+            let n = Int(length)
+            defer { i += n }
+            return Array(b[i..<i + n])
+        }
         /// Saute un champ dont on ne veut pas la valeur, selon son type de fil.
         mutating func skip(_ wire: UInt8) -> Bool {
             switch wire {
             case 0: return varint() != nil
-            case 2: guard let n = varint() else { return false }; return bytes(Int(n)) != nil
+            case 2: guard let n = varint() else { return false }; return bytes(n) != nil
             case 5: return bytes(4) != nil
             case 1: return bytes(8) != nil
             default: return false
@@ -133,10 +139,10 @@ public enum FlipperRPC {
             let field = Int(key >> 3), wire = UInt8(key & 7)
             switch (field, wire) {
             case (1, 0): guard let v = r.varint() else { return nil }; m.commandID = UInt32(truncatingIfNeeded: v)
-            case (2, 0): guard let v = r.varint() else { return nil }; m.status = Int(v)
+            case (2, 0): guard let v = r.varint() else { return nil }; m.status = Int(clamping: v)
             case (3, 0): guard let v = r.varint() else { return nil }; m.hasNext = v != 0
             case (_, 2):
-                guard let n = r.varint(), let payload = r.bytes(Int(n)) else { return nil }
+                guard let n = r.varint(), let payload = r.bytes(n) else { return nil }
                 m.contentField = field; m.contentBytes = payload
             default: guard r.skip(wire) else { return nil }
             }
@@ -150,7 +156,7 @@ public enum FlipperRPC {
         while !r.atEnd {
             guard let k = r.varint() else { return nil }
             let field = Int(k >> 3), wire = UInt8(k & 7)
-            if wire == 2, let n = r.varint(), let bytes = r.bytes(Int(n)) {
+            if wire == 2, let n = r.varint(), let bytes = r.bytes(n) {
                 let s = String(decoding: bytes, as: UTF8.self)
                 if field == 1 { key = s } else if field == 2 { value = s }
             } else if !r.skip(wire) { return nil }
@@ -173,23 +179,29 @@ public enum FlipperRPC {
 
 /// Reconstitue les messages PB.Main depuis un flux d'octets (notifications TX), en lisant le préfixe de longueur.
 public struct FlipperFrameDecoder {
+    /// Un vrai Flipper découpe ses réponses en messages bien plus courts.
+    static let maximumLength: UInt64 = 1 << 20
     private var buffer: [UInt8] = []
+    /// Le flux n'est pas celui d'un Flipper : plus rien n'est décodé.
+    public private(set) var isCorrupted = false
     public init() {}
     /// Ajoute des octets reçus et renvoie les messages désormais complets.
     public mutating func feed(_ data: [UInt8]) -> [FlipperRPC.Message] {
+        guard !isCorrupted else { return [] }
         buffer += data
         var out: [FlipperRPC.Message] = []
         while true {
             var r = FlipperRPC.Reader(buffer)
-            guard let len = r.varint() else { break }           // longueur incomplète
-            let header = r.i
-            guard buffer.count - header >= Int(len) else { break } // message incomplet
-            let body = Array(buffer[header..<header + Int(len)])
-            buffer.removeFirst(header + Int(len))
+            // Un varint tient sur 10 octets : au-delà, il n'est pas incomplet mais invalide.
+            guard let length = r.varint() else { if buffer.count >= 10 { corrupt() }; break }
+            guard length <= Self.maximumLength else { corrupt(); break }
+            guard let body = r.bytes(length) else { break }       // message incomplet
+            buffer.removeFirst(r.i)
             if let m = FlipperRPC.parse(body) { out.append(m) }
         }
         return out
     }
+    private mutating func corrupt() { isCorrupted = true; buffer = [] }
 }
 
 /// Résultat lisible d'une interrogation du Flipper.
