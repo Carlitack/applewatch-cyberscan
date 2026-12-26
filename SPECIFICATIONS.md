@@ -130,6 +130,22 @@ Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, ce
 
 HTTPS uniquement : watchOS bloque Network.framework et les sockets pour les apps ordinaires, mais le simulateur les autorise (Apple TN3135). Scan de ports et SSH passent donc par l'iPhone.
 
+## Labo
+
+Facultatif : un serveur CYBER WATCH X et ses agents Linux, dont le code est dans un dépôt privé. Rien n'est contacté tant que vous n'avez relié aucun serveur.
+
+| | iPhone | Montre |
+|---|---|---|
+| Voir | Machines, constats, menaces, périmètres, agents, preuves, rapports, réseau, historique | Constats graves, agents hors ligne, opérations à décider |
+| Décider | Demander, approuver, refuser ou annuler une opération ; traiter un constat | Refuser, annuler, mettre une règle en pause |
+| Garder | Relevé Bluetooth, captures analysées | Relevé Bluetooth, par l'iPhone |
+| Arrêt d'urgence | Avec un motif | Deux gestes, ou bouton Action puis confirmation |
+
+- Un ordre du poignet est exécuté une fois, dans la minute, sinon jamais.
+- Hors ligne, les 400 dernières réponses restent lisibles avec leur date ; les fichiers attendent le retour du serveur.
+- Les réponses de l'analyste IA sont des avis : il ne peut rien lancer, approuver ni modifier.
+- iOS arrête l'app en arrière-plan : une alerte du labo n'arrive que lorsque l'app est ouverte.
+
 ## Impossible sous iOS / watchOS
 
 | Demande | Raison | Alternative retenue |

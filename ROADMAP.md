@@ -14,9 +14,10 @@
 | Wi-Fi (SSID, sécurité) | Écran seulement | iPhone réel, entitlement signé |
 | Radar BLE, iPhone et montre | Suivi, filtrage, durée de vie du scanner (panne constatée sur appareil réel, corrigée) | Réception réelle, guide chaud/froid, lecture détaillée |
 | Lien iPhone–Watch | Données reçues par une Ultra 2 simulée jumelée ; traitement des commandes testé côté iPhone | Commandes touchées sur la montre, déconnexion et reprise réelles |
-| Écrans Watch | 16 écrans ouverts sur simulateur, sans plantage ni gel | Mesures des capteurs, sonomètre et cœur compris, sur une vraie montre |
+| Écrans Watch | 19 écrans ouverts sur simulateur, sans plantage ni gel | Mesures des capteurs, sonomètre et cœur compris, sur une vraie montre |
 | Mise à jour de l'app | Deux anciennes versions mises à jour sur simulateur, données conservées | Appareil réel |
 | Réseau reconnu par IPv6 | Règles testées, réseaux simulés | Wi-Fi réel |
+| Section Labo | Client contre un vrai serveur et un vrai agent (Linux) ; écrans de l'iPhone sur simulateur, avec les réponses enregistrées d'un vrai serveur sur un labo inventé | iPhone et montre réels : code QR, Face ID, arrêt d'urgence au poignet, coupure du réseau |
 | Complications | Compilation | Affichage sur un cadran |
 | Face ID, notifications, actualisation en arrière-plan | Compilation | iPhone réel |
 | IPA non signée | Construite sur macOS ; variante sans complications installée par AltStore-Watch | Complications sur appareil réel |
