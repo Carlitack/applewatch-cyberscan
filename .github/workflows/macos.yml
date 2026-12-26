@@ -15,6 +15,11 @@ on:
         type: choice
         options: [macos-26, macos-26-intel]
         default: macos-26
+      essais:
+        description: Nombre de passages des tests sur simulateur, pour trouver un échec rare
+        type: choice
+        options: ["1", "3", "5"]
+        default: "1"
 permissions:
   contents: read
 concurrency:
@@ -66,11 +71,14 @@ jobs:
         timeout-minutes: 24
         run: |
           set -o pipefail
+          mkdir -p shots
+          Scripts/sample-when-busy.sh CyberWatch shots &
+          trap "kill $!" EXIT
           xcodebuild test-without-building -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
             -destination "$DEST" -derivedDataPath dd -only-testing:${{ matrix.suite }} \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 180 \
-            -parallel-testing-enabled NO -resultBundlePath result.xcresult 2>&1 \
-            | tee test.log | grep --line-buffered -E "error:|Test Case|Executed|\*\* TEST" || { tail -60 test.log; exit 1; }
+            -parallel-testing-enabled NO ${{ (inputs.essais || '1') != '1' && format('-test-iterations {0} ', inputs.essais) || '' }}-resultBundlePath result.xcresult 2>&1 \
+            | tee shots/test.log | grep --line-buffered -E "error:|Test Case|Executed|\*\* TEST" || { tail -60 shots/test.log; exit 1; }
       - name: Apps iPhone et Watch sur simulateurs jumelés
         if: matrix.suite == 'simulateurs-jumeles'
         timeout-minutes: 24

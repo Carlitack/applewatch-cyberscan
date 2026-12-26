@@ -104,9 +104,13 @@ private struct NewFindings: View {
         var day: String, severity: Severity, count: Int
         var id: String { day + severity.rawValue }
     }
+    /// « 26/12 » for 2026-12-26.
+    private static func label(_ day: String) -> String { day.split(separator: "-").dropFirst().reversed().joined(separator: "/") }
+    /// Today and a few days before: one label for each day would not fit.
+    private var marks: [String] { stride(from: days.count - 1, through: 0, by: -max(1, days.count / 4)).map { Self.label(days[$0].day) } }
     private var bars: [Bar] {
         days.flatMap { d in
-            [(Severity.critical, d.critical), (.high, d.high), (.medium, d.medium), (.low, d.low), (.info, d.info)].map { Bar(day: d.day, severity: $0.0, count: $0.1) }
+            [(Severity.critical, d.critical), (.high, d.high), (.medium, d.medium), (.low, d.low), (.info, d.info)].map { Bar(day: Self.label(d.day), severity: $0.0, count: $0.1) }
         }
     }
 
@@ -115,10 +119,10 @@ private struct NewFindings: View {
             Text("Aucun ces derniers jours.").foregroundStyle(.secondary)
         } else {
             Chart(bars) { b in
-                BarMark(x: .value("Jour", String(b.day.suffix(5))), y: .value("Constats", b.count)).foregroundStyle(by: .value("Gravité", b.severity.word))
+                BarMark(x: .value("Jour", b.day), y: .value("Constats", b.count)).foregroundStyle(by: .value("Gravité", b.severity.word))
             }
             .chartForegroundStyleScale(domain: Severity.shown.map(\.word), range: Severity.shown.map(\.color))
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) }
+            .chartXAxis { AxisMarks(values: marks) }
         }
     }
 }

@@ -56,9 +56,9 @@ final class LabTests: XCTestCase {
         secret.tap(); secret.typeText("demonstration")
         shot("63-connexion")
         app.buttons["Se connecter"].tap()
-        // iOS peut proposer d'enregistrer le mot de passe.
-        let later = app.buttons["Plus tard"]
-        if later.waitForExistence(timeout: 3) { later.tap() }
+        // iOS peut proposer d'enregistrer le mot de passe, dans la langue du simulateur.
+        let later = app.buttons.matching(NSPredicate(format: "label IN {'Not Now', 'Plus tard', 'Pas maintenant'}")).firstMatch
+        if later.waitForExistence(timeout: 6) { later.tap() }
         see(app.navigationBars["Labo de démonstration"], "vue d'ensemble")
     }
 
