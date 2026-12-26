@@ -23,14 +23,17 @@ enum FlipperFile {
 
 enum SubGhz {
     /// Protocoles à code fixe (rejouable) vs code tournant (anti-rejeu). Source : docs Flipper SubGHz.
-    static let fixedCode: Set<String> = [
-        "princeton", "came", "came_twee", "nice_flo", "holtek", "holtek_ht12x", "chamberlain",
-        "linear", "ansonic", "hormann_hsm", "clemsa", "doitrand", "gate_tx", "intertechno_v3", "bett", "magellan",
-    ]
-    static let rollingCode: Set<String> = [
-        "keeloq", "security+_2.0", "security+_1.0", "star_line", "alutech_at_4n", "somfy_telis",
-        "somfy_keytis", "nice_flor_s", "faac_slh", "hormann_bisecur",
-    ]
+    static let fixedCode = Set([
+        "Princeton", "CAME", "CAME TWEE", "Nice FLO", "Holtek", "Holtek_HT12X", "Chamberlain", "Cham_Code",
+        "Linear", "Ansonic", "Hormann HSM", "Clemsa", "Doitrand", "GateTX", "IntertechnoV3", "BETT", "Magellan",
+    ].map(normalized))
+    static let rollingCode = Set([
+        "KeeLoq", "Security+ 2.0", "Security+ 1.0", "Star Line", "Alutech AT-4N", "Somfy Telis",
+        "Somfy Keytis", "Nice FloR-S", "Faac SLH", "Hormann BiSecur", "CAME Atomo",
+    ].map(normalized))
+
+    /// « Nice FLO », « nice_flo » et « NiceFlo » désignent le même protocole ; « Security+ 1.0 » et « 2.0 » non.
+    static func normalized(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
 
     static func analyze(_ fields: [(String, String)]) -> CaptureReport {
         var r = CaptureReport(kind: .subghz)
@@ -43,11 +46,11 @@ enum SubGhz {
         if let bit = FlipperFile.first(fields, "Bit") { r.summary["Bits"] = bit }
         if let key = FlipperFile.first(fields, "Key") { r.summary["Clé"] = key }
 
-        let low = proto.lowercased()
+        let low = normalized(proto)
         if low == "raw" {
-            r.findings.append(.init("subghz-raw", "Signal brut (RAW) rejouable", .high,
-                "Une capture RAW peut être retransmise telle quelle. Si la cible agit sur une simple retransmission, elle est vulnérable au rejeu.",
-                "Pour une télécommande que vous possédez : passez à un système à code tournant (KeeLoq, Security+ 2.0)."))
+            r.findings.append(.init("subghz-raw", "Signal brut (RAW), protocole non décodé", .low,
+                "Le fichier ne dit pas si le code est fixe, donc rejouable, ou tournant. Rien ne peut en être conclu.",
+                "Pour une télécommande que vous possédez : relisez-la avec « Sub-GHz › Read », qui identifie le protocole."))
         } else if rollingCode.contains(low) {
             r.findings.append(.init("subghz-rolling", "Code tournant (anti-rejeu)", .info,
                 "Protocole \(proto) : chaque appui change le code. Une capture ne se rejoue pas telle quelle.",
@@ -77,6 +80,18 @@ enum NFC {
         "4d3a99c351dd", "1a982c7e459a", "aabbccddeeff", "714c5c886e97", "587ee5f9350f",
         "a0478cc39091", "533cb6c723f6", "8fd0a4f256e9",
     ]
+
+    /// Clés A et B de chaque secteur. Elles encadrent les droits d'accès dans son dernier bloc : « FF…FF 07 80 69 xx FF…FF ».
+    /// Le Flipper écrit « ?? » pour ce qu'il n'a pas pu lire.
+    static func sectorKeys(_ fields: [(String, String)]) -> [(a: String, b: String)] {
+        fields.compactMap { name, value in
+            let part = name.split(separator: " ")
+            guard part.count == 2, part[0].lowercased() == "block", let n = Int(part[1]), n >= 0, n < 128 ? n % 4 == 3 : n % 16 == 15 else { return nil }
+            let bytes = value.lowercased().split(separator: " ")
+            guard bytes.count == 16, bytes.allSatisfy({ $0.count == 2 }) else { return nil }
+            return (bytes[0..<6].joined(), bytes[10..<16].joined())
+        }
+    }
     static func analyze(_ fields: [(String, String)]) -> CaptureReport {
         var r = CaptureReport(kind: .nfc)
         let type = FlipperFile.first(fields, "Device type") ?? "Inconnu"
@@ -90,17 +105,21 @@ enum NFC {
         let keys = (FlipperFile.all(fields, "Key A") + FlipperFile.all(fields, "Key B")
             + fields.filter { $0.0.lowercased().hasPrefix("key a") || $0.0.lowercased().hasPrefix("key b") }.map(\.1))
             .map { $0.replacingOccurrences(of: " ", with: "").lowercased() }
-        let weak = Set(keys).intersection(defaultKeys)
-        let low = type.lowercased()
+        let low = type.lowercased(), sectors = low.contains("mifare classic") ? sectorKeys(fields) : []
+        let weak = Set(keys + sectors.flatMap { [$0.a, $0.b] }).intersection(defaultKeys)
+        let exposed = sectors.filter { defaultKeys.contains($0.a) || defaultKeys.contains($0.b) }
 
         if low.contains("mifare classic") {
             r.findings.append(.init("nfc-classic", "Mifare Classic (CRYPTO1)", .medium,
                 "Mifare Classic utilise CRYPTO1, cassé depuis 2008 (attaques nested/darkside/hardnested).",
                 "Pour un contrôle d'accès que vous gérez : migrez vers DESFire EV2/EV3 ou un badge à cryptographie forte."))
             if !weak.isEmpty {
+                let count = sectors.isEmpty ? "" : " sur \(exposed.count) secteur(s) parmi \(sectors.count)"
                 r.findings.append(.init("nfc-default-keys", "Clés par défaut présentes", .high,
-                    "La carte utilise des clés connues (\(weak.sorted().joined(separator: ", "))). Elle est lisible et clonable sans aucune attaque.",
+                    "Clés connues de tous\(count) : \(weak.sorted().joined(separator: ", ")). Ce qu'elles protègent se lit et se copie sans aucune attaque.",
                     "Changez toutes les clés de secteur ; n'utilisez jamais les clés d'usine."))
+            } else if !sectors.isEmpty, sectors.allSatisfy({ $0.a.contains("?") && $0.b.contains("?") }) {
+                r.findings.append(.init("nfc-keys-unread", "Clés non lues", .info, "Aucune clé de secteur n'est dans le fichier : l'usage de clés par défaut n'a pas pu être vérifié.", "—"))
             }
         } else if low.contains("ultralight") || low.contains("ntag") {
             r.findings.append(.init("nfc-ultralight", "Mifare Ultralight / NTAG", .low,

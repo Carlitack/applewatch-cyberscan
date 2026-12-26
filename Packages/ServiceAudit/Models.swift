@@ -38,6 +38,8 @@ public struct AuditedService: Codable, Sendable, Identifiable, Equatable {
     public var certificate: CertificateInfo?
     /// Faux si aucune connexion n'a abouti ; nil si le port n'a volontairement pas été sollicité.
     public var reached: Bool?
+    /// Vrai si un contrôle n'a pas reçu de réponse exploitable : l'absence d'un constat ne prouve alors rien.
+    public var incomplete: Bool?
     public init(port: UInt16) { self.port = port }
 }
 
@@ -91,7 +93,7 @@ public struct AuditDiff: Codable, Sendable, Equatable {
 
     public init(from old: AuditReport, to new: AuditReport) {
         let before = Set(old.findings.map(\.id)), after = Set(new.findings.map(\.id))
-        let answered = Set(new.services.filter { $0.name != nil }.map(\.port))
+        let answered = Set(new.services.filter { $0.name != nil && $0.incomplete != true }.map(\.port))
         appeared = new.findings.filter { !before.contains($0.id) }
         let gone = old.findings.filter { !after.contains($0.id) }
         // Un audit moins complet, ou un service qui se tait, ne prouve pas une correction.

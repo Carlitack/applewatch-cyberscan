@@ -29,6 +29,21 @@ enum TLSProbe {
     /// NULL, export, anonyme, RC4, DES, 3DES.
     static let weak = [0x0001, 0x0002, 0x003B, 0x0003, 0x0006, 0x0008, 0x0011, 0x0014, 0x0018, 0x001B, 0x0034, 0x003A, 0x0004, 0x0005, 0xC007, 0xC011, 0x0009, 0x0015, 0x000A, 0x0016, 0xC008, 0xC012]
 
+    /// TLS 1.3 ne s'annonce que par extension (RFC 8446). Aucune clé n'est proposée : le serveur répond par une demande
+    /// de nouvel essai qui prouve la version, et rien n'est négocié.
+    static func hello13(host: String) -> Data {
+        var ext: [UInt8] = []
+        if !host.isEmpty, host.contains(where: \.isLetter), !host.contains(":") {
+            ext += [0, 0] + block16(block16([0] + block16(Array(host.utf8))))
+        }
+        ext += [0, 10] + block16(block16([0, 0x1D, 0, 0x17, 0, 0x18]))
+        ext += [0, 13] + block16(block16([4, 3, 5, 3, 6, 3, 8, 7, 8, 4, 8, 5, 8, 6, 4, 1, 5, 1, 6, 1]))
+        ext += [0, 43, 0, 3, 2, 3, 4] + [0, 51, 0, 2, 0, 0]
+        var body = be16(0x0303) + (0..<32).map { _ in UInt8.random(in: 0...255) } + [32] + (0..<32).map { _ in UInt8.random(in: 0...255) }
+        body += block16([0x1301, 0x1302, 0x1303].flatMap(be16)) + [1, 0] + block16(ext)
+        return Data([22] + be16(0x0301) + block16([1] + be24(body.count) + body))
+    }
+
     static func hello(version: Int, ciphers: [Int], host: String) -> Data {
         var ext: [UInt8] = [0xFF, 0x01, 0, 1, 0]
         if !host.isEmpty, host.contains(where: \.isLetter), !host.contains(":") {
@@ -45,6 +60,8 @@ enum TLSProbe {
 
     struct Reply {
         var version: Int?
+        /// Version choisie par extension : seule preuve de TLS 1.3, dont l'en-tête annonce toujours 1.2.
+        var selected: Int?
         var cipher: Int?
         var certificate: Data?
         var alert = false
@@ -67,6 +84,11 @@ enum TLSProbe {
             case 2:
                 guard let v = m.u16(), m.take(32) != nil, let s = m.u8(), m.take(s) != nil, let c = m.u16() else { return out }
                 out.version = v; out.cipher = c
+                guard m.u8() != nil, let size = m.u16(), let list = m.take(size) else { break }
+                var x = ByteReader(list)
+                while let id = x.u16(), let length = x.u16(), let value = x.take(length) {
+                    if id == 43, value.count == 2 { out.selected = Int(value[0]) << 8 | Int(value[1]) }
+                }
             case 11:
                 guard m.u24() != nil, let size = m.u24(), let der = m.take(size) else { return out }
                 out.certificate = Data(der)

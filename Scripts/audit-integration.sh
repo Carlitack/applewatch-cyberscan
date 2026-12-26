@@ -12,6 +12,12 @@ export PATH="$PATH:/usr/sbin"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$D/k.pem" -out "$D/c.pem" -days 10 -subj /CN=banc.test 2>/dev/null
 start openssl s_server -accept 127.0.0.1:21443 -key "$D/k.pem" -cert "$D/c.pem" -www -cipher 'ALL:@SECLEVEL=0' -no_tls1_3 -legacy_renegotiation
 spec+=" 21443=tls-old,cert-self,cert-soon"
+if openssl s_server -help 2>&1 | grep -q -- -tls1_3; then start openssl s_server -accept 127.0.0.1:21444 -key "$D/k.pem" -cert "$D/c.pem" -www -tls1_3; spec+=" 21444="; fi
+if has nginx; then
+  mkdir -p "$D/nginx"
+  printf 'daemon off;\nmaster_process off;\npid %s/nginx/pid;\nerror_log %s/nginx/log;\nevents {}\nhttp {\naccess_log off;\nclient_body_temp_path %s/nginx/a;\nproxy_temp_path %s/nginx/b;\nfastcgi_temp_path %s/nginx/c;\nuwsgi_temp_path %s/nginx/d;\nscgi_temp_path %s/nginx/e;\nserver { listen 127.0.0.1:21445 ssl; ssl_certificate %s/c.pem; ssl_certificate_key %s/k.pem; return 200 ok; }\n}\n' "$D" "$D" "$D" "$D" "$D" "$D" "$D" "$D" "$D" >"$D/n.conf"
+  start nginx -c "$D/n.conf"; spec+=" 21445=cert-self"
+fi
 mkdir -p "$D/www/.git"; echo "ref: refs/heads/main" >"$D/www/.git/HEAD"
 start python3 -m http.server 21080 --bind 127.0.0.1 --directory "$D/www"; spec+=" 21080=http-listing,http-git"
 if has sshd; then

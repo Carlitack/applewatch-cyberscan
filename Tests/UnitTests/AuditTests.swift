@@ -58,6 +58,25 @@ final class AuditTests: XCTestCase {
         let open = try await check([1, 1]), weak = try await check([1, 2]), modern = try await check([1, 30])
         XCTAssertEqual(open, ["vnc-open"]); XCTAssertEqual(weak, ["vnc-weak"]); XCTAssertEqual(modern, [])
     }
+    /// Un service qui se tait à la deuxième question ne prouve ni un défaut ni une correction.
+    func testSilenceIsNeitherAFlawNorAFix() async throws {
+        let banner = Data("220 (vsFTPd 3.0.3)\r\n".utf8), no = Data("530 non\r\n".utf8)
+        let (clear, _) = try await run([21]) { _, _, sent in sent == nil ? banner : no }
+        XCTAssertEqual(clear.findings.map(\.check), ["ftp-clear"])
+        let (silent, _) = try await run([21]) { _, _, sent in sent == nil ? banner : Data() }
+        XCTAssertFalse(silent.findings.contains { $0.check == "ftp-clear" }); XCTAssertEqual(silent.services[0].incomplete, true)
+        let diff = AuditDiff(from: clear, to: silent)
+        XCTAssertTrue(diff.resolved.isEmpty); XCTAssertEqual(diff.unverified.count, 1)
+    }
+    func testTLS13IsProvenNotAssumed() {
+        func hello(_ ext: [UInt8]) -> Data {
+            let body = [3, 3] + [UInt8](repeating: 7, count: 32) + [0, 0x13, 0x01, 0, 0, UInt8(ext.count)] + ext
+            return Data([22, 3, 3, 0, UInt8(body.count + 4), 2, 0, 0, UInt8(body.count)] + body)
+        }
+        XCTAssertEqual(TLSProbe.parse(hello([0, 43, 0, 2, 3, 4])).selected, 0x0304)
+        XCTAssertNil(TLSProbe.parse(hello([])).selected)
+        XCTAssertNil(TLSProbe.parse(Data([21, 3, 3, 0, 2, 2, 40])).selected, "un refus ne prouve aucune version")
+    }
     func testDiffOnlyClaimsAFixWhenTheServiceAnswered() {
         func report(_ access: Bool, _ named: Bool, _ checks: [String]) -> AuditReport {
             var s = AuditedService(port: 21); s.name = named ? "FTP" : nil

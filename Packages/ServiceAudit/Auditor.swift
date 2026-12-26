@@ -121,6 +121,7 @@ private struct Session {
     private mutating func talk(_ steps: [Step], tls: Bool = false) async -> [Data] {
         guard !Task.isCancelled else { return [] }
         guard let r = try? await auditor.transport.exchange(host: host, port: port, tls: tls, steps: steps, timeout: auditor.timeout) else {
+            if service.reached == true { service.incomplete = true }
             service.reached = service.reached ?? false
             return []
         }
@@ -155,7 +156,7 @@ private struct Session {
         if ident?.hasPrefix("SSH-1.") == true, ident?.hasPrefix("SSH-1.99") == false {
             add("ssh-v1", "Protocole SSH 1 obsolète", .configuration, .high, Fingerprint.printable(Data((ident ?? "").utf8)), "Imposer SSH 2.", "CWE-327")
         }
-        guard let a = SSHProbe.algorithms(d) else { return }
+        guard let a = SSHProbe.algorithms(d) else { service.incomplete = true; return }
         if SSHProbe.terrapin(a) {
             add("ssh-terrapin", "SSH sans protection Terrapin", .configuration, .medium, "« kex-strict-s-v00@openssh.com » absent avec un chiffrement concerné (CVE-2023-48795)", "Mettre à jour le serveur SSH, ou retirer ChaCha20-Poly1305 et les couples CBC avec MAC « etm ».", "CWE-354")
         }
@@ -172,7 +173,7 @@ private struct Session {
         let r = await talk([Step { Self.line($0) }, Step(old ? "RFB 003.003\n" : "RFB 003.008\n") { d in
             old ? d.count >= 4 : d.first.map { d.count > Int($0) } ?? false
         }])
-        guard r.count > 1, let first = r[1].first else { return }
+        guard r.count > 1, let first = r[1].first else { service.incomplete = true; return }
         let b = Array(r[1])
         // On lit les méthodes proposées sans en choisir aucune.
         let types = old ? (b.count >= 4 ? [b[3]] : []) : Array(b.dropFirst().prefix(Int(first)))
@@ -187,12 +188,15 @@ private struct Session {
         service.name = "FTP"
         var steps = [Step(until: Self.reply), Step("AUTH TLS\r\n", until: Self.reply)]
         let secure = await talk(steps)
-        if !(secure.last.map { $0.starts(with: Data("234".utf8)) } ?? false) {
-            add("ftp-clear", "FTP sans chiffrement", .networkExposure, .medium, "AUTH TLS : " + Fingerprint.printable(secure.last ?? Data()), "Remplacer par SFTP, ou activer FTPS et refuser les connexions en clair.", "CWE-319")
+        // Sans réponse à AUTH TLS, rien ne permet de conclure dans un sens ni dans l'autre.
+        if secure.count < 2 || !Self.reply(secure[1]) { service.incomplete = true }
+        else if !secure[1].starts(with: Data("234".utf8)) {
+            add("ftp-clear", "FTP sans chiffrement", .networkExposure, .medium, "AUTH TLS : " + Fingerprint.printable(secure[1]), "Remplacer par SFTP, ou activer FTPS et refuser les connexions en clair.", "CWE-319")
         }
         guard accessChecks else { return }
         steps = [Step(until: Self.reply), Step("USER anonymous\r\n", until: Self.reply), Step("PASS audit@example.invalid\r\n", until: Self.reply), Step("QUIT\r\n", until: Self.reply)]
         let r = await talk(steps)
+        if r.count < 2 { service.incomplete = true }
         if r.dropFirst().prefix(2).contains(where: { $0.starts(with: Data("230".utf8)) }) {
             add("ftp-anon", "Accès FTP anonyme", .authentication, .high, "Connexion « anonymous » acceptée (230). Aucun fichier listé.", "Désactiver le compte anonyme, ou vérifier que le contenu est public et en lecture seule.", "CWE-306")
         }
@@ -201,7 +205,7 @@ private struct Session {
     private mutating func smtp() async {
         service.name = "SMTP"
         let r = await talk([Step(until: Self.reply), Step("EHLO audit.invalid\r\n", until: Self.reply), Step("QUIT\r\n", until: Self.reply)])
-        guard r.count > 1, r[1].starts(with: Data("250".utf8)) else { return }
+        guard r.count > 1, r[1].starts(with: Data("250".utf8)) else { service.incomplete = true; return }
         let caps = String(decoding: r[1], as: UTF8.self).uppercased()
         if !caps.contains("STARTTLS") {
             add("smtp-clear", "Messagerie sans chiffrement", .networkExposure, caps.contains("AUTH ") ? .high : .medium, "STARTTLS absent des capacités EHLO", "Activer STARTTLS et le rendre obligatoire avant authentification.", "CWE-319")
@@ -211,7 +215,7 @@ private struct Session {
     private mutating func mail(_ name: String, ask: String, end: String, upgrade: String) async {
         service.name = name
         let r = await talk([Step { Self.line($0) }, Step(ask) { String(decoding: $0, as: UTF8.self).contains(end) }])
-        guard r.count > 1, !r[1].isEmpty else { return }
+        guard r.count > 1, !r[1].isEmpty else { service.incomplete = true; return }
         if !String(decoding: r[1], as: UTF8.self).uppercased().contains(upgrade) {
             add("mail-clear", "\(name) sans chiffrement", .networkExposure, .medium, "\(upgrade) absent des capacités annoncées", "Activer \(upgrade) ou n'exposer que la version TLS.", "CWE-319")
         }
@@ -309,9 +313,13 @@ private struct Session {
                 if let c = r.certificate.flatMap({ try? CertificateInfo(der: $0) }) { service.certificate = c }
             }
         }
-        guard answered else { return false }
+        let modern = TLSProbe.parse(await talk([Step(TLSProbe.hello13(host: host)) { let p = TLSProbe.parse($0); return p.alert || p.version != nil }]).first ?? Data())
+        if modern.selected == 0x0304 { service.tls.append("TLS 1.3") }
+        guard answered || modern.isTLS else { return false }
         service.name = "TLS"
-        let old = service.tls.filter { $0 != "TLS 1.2" }
+        // Que des refus : c'est bien du TLS, mais aucune version n'est prouvée.
+        if service.tls.isEmpty { service.incomplete = true }
+        let old = service.tls.filter { $0 != "TLS 1.2" && $0 != "TLS 1.3" }
         if !old.isEmpty {
             add("tls-old", "Versions TLS obsolètes acceptées", .configuration, old.contains("SSL 3.0") ? .high : .medium, "Négociées : " + old.joined(separator: ", "), "N'autoriser que TLS 1.2 et 1.3 (RFC 8996).", "CWE-327")
         }
@@ -325,13 +333,14 @@ private struct Session {
             else if days < 30 { add("cert-soon", "Certificat bientôt expiré", .configuration, .low, "\(days) jour(s) restants", "Automatiser le renouvellement.", "CWE-298") }
             if c.subject == c.issuer { add("cert-self", "Certificat auto-signé", .configuration, .low, Fingerprint.printable(Data(c.subject.utf8)), "Utiliser une autorité reconnue ou interne déployée sur les postes.", "CWE-295") }
         }
-        if service.tls.isEmpty { service.tls = ["TLS 1.3"] }
         if ![636, 993, 995].contains(port) { _ = await http(tls: true) }
         return true
     }
 
     private mutating func http(tls: Bool) async -> Bool {
         guard let d = await talk([HTTPReply.request(host, port)], tls: tls).first, let r = HTTPReply(d) else { return false }
+        // Un port HTTPS répond souvent « 400 » en clair à une requête HTTP : sans ce second essai, son TLS ne serait jamais audité.
+        if !tls, r.status == 400, await self.tls() { return true }
         service.name = tls ? "HTTPS" : "HTTP"
         let server = r.values("server") + r.values("x-powered-by")
         service.banner = Fingerprint.printable(Data((["HTTP \(r.status)"] + server + [r.title ?? ""]).filter { !$0.isEmpty }.joined(separator: " · ").utf8))
@@ -355,10 +364,12 @@ private struct Session {
             add("db-exposed", "Base de données joignable depuis le réseau", .networkExposure, .medium, "CouchDB répond à la racine", "Écouter sur 127.0.0.1 ou filtrer par pare-feu.", "CWE-668")
         }
         // Le contenu est vérifié : beaucoup d'applications répondent 200 à toute adresse.
-        if let g = await fetch("/.git/HEAD", tls), g.status == 200, g.body.hasPrefix("ref: refs/") {
+        let git = await fetch("/.git/HEAD", tls), status = await fetch("/server-status", tls)
+        if git == nil || status == nil { service.incomplete = true }
+        if let g = git, g.status == 200, g.body.hasPrefix("ref: refs/") {
             add("http-git", "Dépôt Git exposé", .configuration, .high, "GET /.git/HEAD : " + Fingerprint.printable(Data(g.body.utf8), limit: 80), "Bloquer l'accès à /.git et renouveler les secrets présents dans l'historique.", "CWE-527")
         }
-        if let s = await fetch("/server-status", tls), s.status == 200, s.body.contains("Apache Server Status") {
+        if let s = status, s.status == 200, s.body.contains("Apache Server Status") {
             add("http-status", "Page d'état Apache publique", .configuration, .medium, "GET /server-status accepté : requêtes et adresses des clients visibles", "Restreindre mod_status à l'administration (Require local).", "CWE-200")
         }
         let basic = r.values("www-authenticate").contains { $0.lowercased().hasPrefix("basic") }

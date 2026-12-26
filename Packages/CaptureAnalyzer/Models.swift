@@ -24,7 +24,11 @@ public struct AccessPoint: Codable, Sendable, Equatable, Identifiable {
     public var bssid: String
     public var ssid: String          // vide = caché
     public var channel: Int?
-    public var security: String      // Ouvert / WEP / WPA / WPA2 / WPA3 / WPA2-WPA3
+    public var security: String      // Ouvert, WEP, WPA, WPA2, WPA2/WPA3, WPA3, OWE… ou `undetermined`
+    /// Accepte l'ancien chiffrement TKIP, même s'il propose mieux.
+    public var acceptsTKIP: Bool?
+    /// Aucune balise complète reçue : rien ne permet de conclure.
+    public static let undetermined = "Indéterminée"
     public var beacons = 0
     public var hasHandshake = false  // EAPOL vu pour ce BSSID
 }
@@ -35,6 +39,8 @@ public struct CaptureReport: Codable, Sendable, Equatable {
     public var accessPoints: [AccessPoint] = []
     public var deauthFrames = 0
     public var eapolFrames = 0
+    /// Échanges de clés exploitables hors ligne, un par couple client-borne.
+    public var handshakes: Int?
     public var packets = 0
     public var findings: [CaptureFinding] = []
     public var category: PentestCategory {

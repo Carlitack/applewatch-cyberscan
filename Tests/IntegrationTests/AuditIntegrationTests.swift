@@ -63,7 +63,12 @@ final class AuditIntegrationTests: XCTestCase {
             for (port, checks) in expected {
                 let found = Set(r.findings.filter { $0.port == port }.map(\.check))
                 XCTAssertTrue(checks.isSubset(of: found), "\(type(of: t)) port \(port) : attendu \(checks.sorted()), obtenu \(found.sorted())")
-                XCTAssertNotNil(r.services.first { $0.port == port }?.name, "port \(port) non identifié")
+                let service = r.services.first { $0.port == port }
+                XCTAssertNotNil(service?.name, "port \(port) non identifié")
+                // 21443 refuse TLS 1.3, 21444 n'accepte que lui.
+                if port == 21443 { XCTAssertEqual(service?.tls.contains("TLS 1.3"), false, "\(service?.tls ?? [])"); XCTAssertEqual(service?.tls.contains("TLS 1.2"), true) }
+                if port == 21444 { XCTAssertEqual(service?.tls, ["TLS 1.3"]) }
+                if port == 21445 { XCTAssertEqual(service?.tls.isEmpty, false, "HTTPS sur un port inhabituel pris pour du HTTP") }
             }
         }
     }

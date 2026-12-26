@@ -118,13 +118,13 @@ struct CaptureView: View {
         }
     }
     private func securityBadge(_ s: String) -> some View {
-        let color = s == "Ouvert" || s == "WEP" ? CW.red : s == "WPA" ? CW.orange : CW.green
+        let color = s == "Ouvert" || s == "WEP" ? CW.red : s == "WPA" || s.hasPrefix("WPA/") ? CW.orange : s == AccessPoint.undetermined ? CW.secondary : CW.green
         return Text(s).font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.2)).foregroundStyle(color).clipShape(Capsule())
     }
 
-    /// Prompt IA construit uniquement depuis nos constats — aucune donnée brute de la capture n'est donnée au modèle.
+    /// Prompt IA construit uniquement depuis nos constats. Un nom de réseau est choisi par un tiers : il n'est jamais donné au modèle.
     static func prompt(_ r: CaptureReport) -> String {
-        let lines = r.findings.prefix(12).map { "- [\($0.severity.title)] \($0.title). \($0.recommendation)" }.joined(separator: "\n")
+        let lines = r.findings.prefix(12).map { "- [\($0.severity.title)] \($0.check.hasPrefix("wifi-twin") ? "SSID dupliqué" : $0.title). \($0.recommendation)" }.joined(separator: "\n")
         return "Rédige en français une courte synthèse (2 paragraphes) pour un rapport de pentest, à partir de cette analyse de capture \(r.kind.rawValue). Explique le risque principal et les priorités.\n\(lines)"
     }
 }
