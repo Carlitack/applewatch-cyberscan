@@ -53,10 +53,10 @@ import SwiftUI
     }
 }
 S
-xcrun -sdk iphonesimulator swiftc -swift-version 6 -parse-as-library -target "$(uname -m)-apple-ios26.0-simulator" \
+xcrun -sdk iphonesimulator swiftc -swift-version 6 -parse-as-library -target "$(uname -m)-apple-ios18.0-simulator" \
   Packages/Lab/LabClient/Server.swift Packages/Lab/LabClient/Transport.swift "$work/Probe.swift" -o "$app/LabTLS"
 echo '{}' | plutil -convert xml1 -o "$app/Info.plist" -
-for pair in CFBundleIdentifier=$id CFBundleExecutable=LabTLS CFBundleName=LabTLS CFBundlePackageType=APPL CFBundleVersion=1 CFBundleShortVersionString=1 MinimumOSVersion=26.0; do
+for pair in CFBundleIdentifier=$id CFBundleExecutable=LabTLS CFBundleName=LabTLS CFBundlePackageType=APPL CFBundleVersion=1 CFBundleShortVersionString=1 MinimumOSVersion=18.0; do
   plutil -insert "${pair%%=*}" -string "${pair#*=}" "$app/Info.plist"
 done
 plutil -insert LSRequiresIPhoneOS -bool YES "$app/Info.plist"
@@ -67,7 +67,7 @@ codesign -f -s - "$app" 2>/dev/null
 
 device=$(xcrun simctl list devices booted -j | plutil -extract devices json -o - - | grep -oE '"udid" ?: ?"[0-9A-F-]+"' | head -1 | grep -oE '[0-9A-F-]{36}' || true)
 if [ -z "$device" ]; then
-  device=$(xcrun simctl create labo-tls "iPhone 17 Pro Max"); xcrun simctl bootstatus "$device" -b >/dev/null
+  device=$(xcrun simctl create labo-tls "iPhone 17 Pro Max" || xcrun simctl create labo-tls "iPhone 16"); xcrun simctl bootstatus "$device" -b >/dev/null
 fi
 xcrun simctl install "$device" "$app"
 asked=(); for h in "${hosts4[@]}" "[$host6]"; do asked+=("https://$h:18444=200"); done

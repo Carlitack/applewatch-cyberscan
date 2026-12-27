@@ -17,6 +17,22 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- Le serveur du labo a une adresse IP et un certificat de sa propre autorité, dont NetworkTransport vérifie
+		     l'empreinte. Sans cette déclaration, iOS 17 et suivants refusent la connexion quoi que décide notre code.
+		     Les noms de domaine gardent toutes les exigences d'iOS. Voir Scripts/lab-tls-test.sh. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>0.0.0.0/0</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+			<key>::/0</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
