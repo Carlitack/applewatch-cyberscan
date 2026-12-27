@@ -38,6 +38,11 @@ import SwiftUI
     func run() async {
         let mark = CommandLine.arguments[1]
         var failures = 0
+        var said = ""
+        func say(_ line: String) {
+            said += line + "\n"
+            try? Data(said.utf8).write(to: .documentsDirectory.appending(path: "said"))
+        }
         for (address, authority, wanted) in CommandLine.arguments.dropFirst(2).map({ $0.split(separator: "=").map(String.init) }).map({ ($0[0], mark, $0[1]) }) {
             var got: String
             do {
@@ -46,10 +51,9 @@ import SwiftUI
                 got = "\(response.statusCode)"
             } catch ConnectionFailure.untrusted { got = "etranger" } catch { got = "\(error)" }
             if got != wanted { failures += 1 }
-            print(got == wanted ? "ok   " : "ECHEC", address, "->", got)
+            say("\(got == wanted ? "ok   " : "ECHEC") \(address) -> \(got)")
         }
-        print("RESULTAT \(failures)")
-        exit(failures == 0 ? 0 : 1)
+        say("RESULTAT \(failures)")
     }
 }
 S
@@ -65,11 +69,16 @@ plutil -insert NSAppTransportSecurity -xml "$(plutil -extract NSAppTransportSecu
 plutil -p "$app/Info.plist" | sed -n '/NSAppTransportSecurity/,/^  }/p'
 codesign -f -s - "$app" 2>/dev/null
 
+echo "$(date +%T) app compilée"
 device=$(xcrun simctl list devices booted -j | plutil -extract devices json -o - - | grep -oE '"udid" ?: ?"[0-9A-F-]+"' | head -1 | grep -oE '[0-9A-F-]{36}' || true)
 if [ -z "$device" ]; then
   device=$(xcrun simctl create labo-tls "iPhone 17 Pro Max" || xcrun simctl create labo-tls "iPhone 16"); xcrun simctl bootstatus "$device" -b >/dev/null
 fi
+echo "$(date +%T) simulateur prêt"
 xcrun simctl install "$device" "$app"
 asked=(); for h in "${hosts4[@]}" "[$host6]"; do asked+=("https://$h:18444=200"); done
-xcrun simctl launch --console-pty "$device" "$id" "$mark" "${asked[@]}" "https://${hosts4[0]}:18445=etranger" "https://${hosts4[3]}:18445=etranger" | tee "$work/out"
-grep -q '^RESULTAT 0' "$work/out"
+xcrun simctl launch --terminate-running-process "$device" "$id" "$mark" "${asked[@]}" "https://${hosts4[0]}:18445=etranger" "https://${hosts4[3]}:18445=etranger"
+said=$(xcrun simctl get_app_container "$device" "$id" data)/Documents/said
+for _ in $(seq 90); do ! grep -q '^RESULTAT' "$said" 2>/dev/null || break; sleep 1; done
+cat "$said"
+grep -q '^RESULTAT 0' "$said"
