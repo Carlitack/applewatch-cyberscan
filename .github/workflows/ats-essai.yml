@@ -1,0 +1,30 @@
+name: Essai ATS (temporaire)
+on:
+  push:
+    paths: [.github/workflows/ats-essai.yml, Scripts/lab-tls-test.sh]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regles actuelles
+        continue-on-error: true
+        run: Scripts/lab-tls-test.sh
+      - name: Toutes les adresses IP declarees
+        if: always()
+        continue-on-error: true
+        run: |
+          cp Apps/Config/iOS-Info.plist /tmp/tout.plist
+          plutil -insert NSAppTransportSecurity.NSExceptionDomains -json '{"0.0.0.0/0":{"NSExceptionAllowsInsecureHTTPLoads":true},"::/0":{"NSExceptionAllowsInsecureHTTPLoads":true}}' /tmp/tout.plist
+          Scripts/lab-tls-test.sh /tmp/tout.plist
+      - name: Seulement les reseaux prives
+        if: always()
+        continue-on-error: true
+        run: |
+          cp Apps/Config/iOS-Info.plist /tmp/prive.plist
+          y='{"NSExceptionAllowsInsecureHTTPLoads":true}'
+          plutil -insert NSAppTransportSecurity.NSExceptionDomains -json "{\"10.0.0.0/8\":$y,\"100.64.0.0/10\":$y,\"172.16.0.0/12\":$y,\"192.168.0.0/16\":$y,\"fc00::/7\":$y}" /tmp/prive.plist
+          Scripts/lab-tls-test.sh /tmp/prive.plist
