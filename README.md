@@ -178,6 +178,7 @@ Scripts/ssh-integration.sh       # client SSH contre un sshd local jetable
 Scripts/audit-integration.sh     # audit de vrais services mal configurés, en local
 Scripts/watch-smoke.sh radar     # ouvre un écran de la montre, détecte plantage et gel (Mac)
 Scripts/upgrade-test.sh <commit> # installe une ancienne version, puis met à jour (Mac)
+Scripts/lab-tls-test.sh           # connexion chiffrée au serveur du labo, avec les vraies règles réseau de l'app (Mac)
 ```
 
 ## Limites

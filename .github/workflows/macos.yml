@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, montre, mise-a-jour]
+        options: [tout, ipa, moteurs, apps, labo, montre, mise-a-jour]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -92,6 +92,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  labo:
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'labo' }}
+    name: Connexion au serveur du labo
+    runs-on: ${{ inputs.machine || 'macos-26' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: Scripts/lab-tls-test.sh
 
   montre:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'montre' }}
