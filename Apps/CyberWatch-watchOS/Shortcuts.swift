@@ -6,7 +6,7 @@ final class WatchRouter {
     enum Screen: String, Identifiable {
         case radar, internet, sites, cve
         case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart, map
-        case lab, labStop
+        case lab, labStop, settings
         var id: String { rawValue }
     }
     static let shared = WatchRouter()

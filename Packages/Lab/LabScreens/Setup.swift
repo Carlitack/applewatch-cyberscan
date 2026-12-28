@@ -1,4 +1,5 @@
 #if os(iOS)
+import CyberDesign
 import LabEngine
 import LabClient
 import LabCore
@@ -15,7 +16,7 @@ struct SetupView: View {
     var body: some View {
         List {
             if let setup {
-                Body(setup: setup, asking: $asking)
+                Inside(setup: setup, asking: $asking)
             } else {
                 HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
             }
@@ -28,7 +29,7 @@ struct SetupView: View {
         .sheet(isPresented: $asking) { if let setup { OwnershipForm(setup: setup) } }
     }
 
-    private struct Body: View {
+    private struct Inside: View {
         @Environment(LabModel.self) private var model
         let setup: AutoSetup
         @Binding var asking: Bool

@@ -77,7 +77,7 @@ struct DashboardScreen: View {
             case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
             case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen()
             case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen()
-            case .lab: LabScreen(); case .labStop: LabStopScreen() }
+            case .lab: LabScreen(); case .labStop: LabStopScreen(); case .settings: SettingsScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }
         .alert("Erreur", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }

@@ -30,12 +30,14 @@ struct MapScreen: View {
             if let d = s.destination { Marker(d.name, systemImage: "flag.checkered", coordinate: d.coordinate).tint(CW.red) }
         }
         .mapStyle(satellite ? .hybrid(elevation: .flat) : .standard(elevation: .flat))
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button("Vue", systemImage: satellite ? "map" : "globe.europe.africa.fill") { satellite.toggle() }
-                Button("Me localiser", systemImage: "location.fill") { camera = .userLocation(followsHeading: true, fallback: .automatic) }
-                Button("Mes points", systemImage: "list.bullet") { showsList = true }
+        // Les boutons flottent sur la carte : une barre « bottomBar » passe sous la carte plein écran sur watchOS et devient inatteignable.
+        .overlay(alignment: .bottomTrailing) {
+            VStack(spacing: 6) {
+                mapButton(satellite ? "map" : "globe.europe.africa.fill", "Changer la vue") { withAnimation { satellite.toggle() } }
+                mapButton("location.fill", "Me localiser") { withAnimation { camera = .userLocation(followsHeading: true, fallback: .automatic) } }
+                mapButton("list.bullet", "Mes points") { showsList = true }
             }
+            .padding(6)
         }
         .navigationTitle("Carte")
         .onAppear { location.requestWhenInUseAuthorization() }
@@ -53,6 +55,14 @@ struct MapScreen: View {
     }
     private func row(_ p: DashboardSnapshot.PlaceItem, _ symbol: String) -> some View {
         NavigationLink { GuideScreen(name: p.name, target: p.point) } label: { Label(p.name, systemImage: symbol).foregroundStyle(p.color) }
+    }
+    private func mapButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 34, height: 34)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(CW.green.opacity(0.5)))
+        }
+        .buttonStyle(.plain).foregroundStyle(CW.green).accessibilityLabel(label)
     }
 }
 
