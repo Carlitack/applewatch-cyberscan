@@ -18,7 +18,6 @@ private extension DashboardSnapshot.PlaceItem {
 
 struct MapScreen: View {
     @Environment(WatchModel.self) private var model
-    @AppStorage("map.satellite") private var satellite = false
     @State private var camera = MapCameraPosition.userLocation(fallback: .automatic)
     @State private var showsList = false
     @State private var location = CLLocationManager()
@@ -29,16 +28,15 @@ struct MapScreen: View {
             ForEach(s.places ?? []) { p in Marker(p.name, systemImage: p.symbol, coordinate: p.coordinate).tint(p.color) }
             if let d = s.destination { Marker(d.name, systemImage: "flag.checkered", coordinate: d.coordinate).tint(CW.red) }
         }
-        .mapStyle(satellite ? .hybrid(elevation: .flat) : .standard(elevation: .flat))
-        // Les boutons sont HORS de la carte : posés dessus (overlay ou barre d'outils), watchOS laisse la carte capter l'appui et ils ne répondent pas.
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 16) {
-                mapButton(satellite ? "map" : "globe.europe.africa.fill", "Changer la vue") { satellite.toggle() }
+        // watchOS n'affiche que la carte standard : la vue satellite/hybride est ignorée par MapKit sur la montre (elle reste disponible sur l'iPhone), donc pas de bouton satellite ici.
+        .mapStyle(.standard(elevation: .flat))
+        // Carte en plein écran ; deux boutons compacts posés dans le coin, qui gardent la carte entière.
+        .overlay(alignment: .bottomTrailing) {
+            VStack(spacing: 6) {
                 mapButton("location.fill", "Me localiser") { camera = .userLocation(followsHeading: true, fallback: .automatic) }
                 mapButton("list.bullet", "Mes points") { showsList = true }
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 6)
-            .background(.ultraThinMaterial)
+            .padding(8)
         }
         .navigationTitle("Carte")
         .onAppear { location.requestWhenInUseAuthorization() }
