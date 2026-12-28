@@ -27,3 +27,18 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 - 10 identifiants d'app par semaine ; CYBER WATCH en utilise 2 (iPhone et montre).
 - Renouvellement tous les 7 jours, depuis AltStore, montre déverrouillée.
 - Nom, point d'accès et sécurité du Wi-Fi indisponibles : l'entitlement exige un compte payant.
+
+## AltStore ne se connecte plus à Apple (erreurs -20970 et -29004)
+
+Depuis le 25 décembre 2026, Apple refuse la connexion des versions d'AltStore qui ne donnent pas leur nom (-20970, présenté à tort comme une erreur de mot de passe) et la plupart des nouvelles identités d'appareil sans numéro de série (-29004). `Scripts/altstore-watch` construit un AltStore-Watch corrigé : *Actions* › « macOS (à la demande) » › *Run workflow* › `altstore`, artefact **AltStore-Watch-ipa**.
+
+En attendant de l'installer : ne changez pas de mot de passe, ne vous déconnectez pas d'AltStore, ne supprimez aucune app, et n'acceptez pas la mise à jour officielle d'AltStore, qui n'installe pas les apps Watch.
+
+AltStore ne peut pas se mettre à jour sans connexion : il faut un ordinateur et un câble USB.
+
+1. Exportez le certificat depuis les réglages d'AltStore. Rien n'est révoqué, et les apps installées continuent de marcher.
+2. Signez l'IPA avec ce certificat et les profils déjà présents sur l'iPhone, par exemple avec `sidelight-cli sign --p12 … --provision … --register-and-install`. Aucune connexion à Apple n'est nécessaire tant que ces profils n'ont pas expiré.
+3. Avant de signer, reprenez dans `Info.plist` les valeurs `ALTAppGroups` et `ALTServerID` de la copie installée, et mettez l'UDID de l'iPhone dans `ALTDeviceID` : AltStore y retrouve son identité Apple. Changez aussi `CFBundleVersion`, sinon AltStore garde l'ancienne copie en réserve et peut la réinstaller en se renouvelant.
+4. Dans AltStore, renouvelez une seule app pour vérifier la connexion, puis les autres. S'il demande d'importer un certificat, n'annulez pas : annuler révoque le certificat actuel.
+
+Vérifié le 28 décembre 2026 sur un iPhone avec un compte gratuit : liste d'apps conservée, connexion rétablie, puis CYBER WATCH installée sur l'iPhone et la montre.
