@@ -214,6 +214,7 @@ struct Doors: View {
     @Environment(LabModel.self) private var model
 
     var body: some View {
+        NavigationLink { SetupView() } label: { Label("Tout régler", systemImage: "wand.and.stars") }
         NavigationLink { AssetsView() } label: { Label("Machines", systemImage: "desktopcomputer") }
         NavigationLink { FindingsView() } label: { Label("Constats", systemImage: "exclamationmark.shield") }
         NavigationLink { OperationsView() } label: { Label("Opérations", systemImage: "play.square.stack") }

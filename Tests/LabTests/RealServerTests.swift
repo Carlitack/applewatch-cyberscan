@@ -8,7 +8,7 @@ private let lab = ProcessInfo.processInfo.environment
 
 /// The phone and the watch against the real server and a real agent: make
 /// test-sdk. Every reading of the apps is decoded from what the server says.
-@MainActor @Suite(.enabled(if: lab["CWX_LAB_LOCAL"] != nil), .timeLimit(.minutes(2)))
+@MainActor @Suite(.serialized, .enabled(if: lab["CWX_LAB_LOCAL"] != nil), .timeLimit(.minutes(2)))
 struct LabTests {
     private let store = MemoryStore(), safe = Safe()
 
@@ -201,6 +201,84 @@ struct LabTests {
         #expect(model.message == nil)
         #expect(model.phase == .signedOut)
         await #expect(throws: Refusal.self) { try await client.call(api.summary) }
+    }
+
+    /// The button of the app, on a machine whose agent was installed without a policy.
+    @Test func oneTapPreparesAMachine() async throws {
+        let dir = lab["CWX_LAB_DIR"]!, model = LabModel(secrets: safe, store: store), setup = AutoSetup(model, pace: .milliseconds(100))
+        try await model.pair(with: Server(address: lab["CWX_LAB_LOCAL"]!, authority: nil))
+        try await model.signIn(username: "admin", password: lab["CWX_LAB_PASSWORD"]!, device: "iPhone de test")
+        struct New: Encodable { var slug, name: String }
+        let signed = try #require(model.client)
+        let made = try await signed.call(Endpoint<Workspace>("POST", "/workspaces", sending: New(slug: "auto", name: "Auto"), isOnce: true))
+        await model.start()
+        model.choose(model.workspaces.first { $0.id == made.id })
+        let client = try #require(model.client), api = try #require(model.api)
+        #expect(api.id == made.id)
+        await setup.refresh()
+        #expect(setup.isKnown && setup.machines.isEmpty)
+
+        // The readings that succeed in this container: it has no systemd for
+        // host.services, and may have no sensors for host.health. On a real
+        // machine the default policy offers all six.
+        let offered: [Capability] = [.hostInventory, .hostPackages, .networkInterfaceInventory, .securityConfigurationAudit]
+        let policy = "\(dir)/auto-policy.json"
+        try Data("{\"capabilities\":\(String(decoding: try Wire.encoder.encode(offered), as: UTF8.self))}".utf8).write(to: URL(filePath: policy))
+        if getuid() != 0 { // The agent only believes a file of root.
+            let own = try Process.run(URL(filePath: "/usr/bin/sudo"), arguments: ["-n", "chown", "0:0", policy]); own.waitUntilExit()
+        }
+        let invitation = try await client.call(api.invite(agent: "pc")), files = ["-state", "\(dir)/auto-agent", "-policy", policy]
+        _ = try run(["enroll", "-server", invitation.url, "-authority", invitation.authorityFingerprint] + files, input: invitation.token + "\n")
+        let running = try run(["run"] + files)
+        defer { running.terminate() }
+        try await until("the machine") {
+            await setup.refresh()
+            return setup.machines.first?.agent.state == .online
+        }
+        let machine = try #require(setup.machines.first)
+        // It asks for exactly the readings the agent offers, and nothing else.
+        #expect(machine.readings == offered)
+        #expect(!machine.isReady)
+
+        await setup.run(on: [machine.id], as: .mine)
+        #expect(setup.problem == nil)
+        #expect(setup.missing.isEmpty)
+        let result = try #require(setup.results.first)
+        guard case .done(let findings) = result.outcome else { Issue.record("outcome: \(result.outcome)"); return }
+        #expect(findings == (try await client.call(api.findings(asset: machine.agent.assetId)).items.count))
+        #expect(try await client.call(api.runs(of: result.operation)).items.count == offered.count)
+        let scope = try #require(try await client.call(api.scopes).items.first)
+        #expect(scope.mode == .readOnly && scope.version == 1)
+        // What it wrote allows nothing that touches a target.
+        #expect(try await client.call(api.evaluate(TaskInput(capability: .networkServiceObservation, host: "192.0.2.1"), in: scope.id)).outcome == .denied)
+        let rule = try #require(try await client.call(api.automations).items.first)
+        #expect(rule.enabled && rule.nextRunAt.map { $0 > Date().addingTimeInterval(23 * 3600) } == true)
+
+        // Reading again adds an operation, and nothing else.
+        await setup.readAgain()
+        #expect(setup.problem == nil)
+        #expect(try await client.call(api.operations()).items.count == 2)
+
+        // After an emergency stop, the same button starts the rule again.
+        _ = try await client.call(api.emergencyStop(reason: "Essai"))
+        await setup.refresh()
+        #expect(setup.missing.count == 1)
+        await setup.run(on: [machine.id], as: .mine)
+        #expect(setup.problem == nil && setup.missing.isEmpty)
+        let rules = try await client.call(api.automations).items, scopes = try await client.call(api.scopes).items
+        #expect(rules.count == 1 && rules.first?.enabled == true && rules.first?.pausedReason == nil)
+        #expect(scopes.count == 1 && scopes.first?.version == 1)
+
+        // A paper that ended allows nothing any more, and a new one does.
+        _ = try await client.call(api.revoke(scope: scope.id, reason: "Fini"))
+        await setup.refresh()
+        #expect(setup.machines.first?.isAllowed == false)
+        await setup.run(on: [machine.id], as: .written(reference: "Contrat n° 12", until: Date().addingTimeInterval(5 * 86400)))
+        #expect(setup.problem == nil && setup.missing.isEmpty)
+        #expect(try await client.call(api.scopes).items.first { !$0.revoked }?.authorizationReference == "Contrat n° 12")
+        #expect(try await client.call(api.automations).items.count == 1)
+        _ = try await client.call(api.revoke(agent: machine.agent.id, reason: "Fini"))
+        await model.signOut()
     }
 
     private func ask(_ model: LabModel, _ action: WristAction) async throws -> WristReply {

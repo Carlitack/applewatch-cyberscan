@@ -255,8 +255,10 @@ public struct WorkspaceAPI: Sendable, Hashable {
     // Automations
     public var automations: Endpoint<Page<Automation>> { Endpoint("GET", path("automations"), query: ["limit": "200"]) }
     public func automation(_ id: String) -> Endpoint<Automation> { Endpoint("GET", path("automations", id)) }
+    public func create(_ rule: AutomationInput) throws -> Endpoint<Automation> { try Endpoint("POST", path("automations"), sending: rule, isOnce: true) }
+    public func change(_ rule: String, to new: AutomationInput) throws -> Endpoint<Automation> { try Endpoint("PUT", path("automations", rule), sending: new) }
     public func set(_ a: Automation, enabled: Bool) throws -> Endpoint<Automation> {
-        try Endpoint("PUT", path("automations", a.id), sending: AutomationInput(name: a.name, enabled: enabled, trigger: a.trigger, action: a.action))
+        try change(a.id, to: AutomationInput(name: a.name, enabled: enabled, trigger: a.trigger, action: a.action))
     }
 
     // History

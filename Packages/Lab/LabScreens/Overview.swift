@@ -50,6 +50,7 @@ struct OverviewView: View {
                 }
             }
         } always: {
+            Section { SetupBanner() }
             Section("Ouvrir") { Doors() }
             Section { LinkState().font(.footnote) }
             if model.may(.operate) {
