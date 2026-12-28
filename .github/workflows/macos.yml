@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, labo, montre, mise-a-jour]
+        options: [tout, ipa, moteurs, apps, labo, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -139,3 +139,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: CyberWatch-ipa, path: "CyberWatch.ipa\nCyberWatch-coeur.ipa\nbuild/archive.log", retention-days: 30 }
+
+  # Seulement sur demande : AltStore ne change que lorsque Apple change sa connexion.
+  altstore:
+    if: ${{ inputs.quoi == 'altstore' }}
+    name: AltStore-Watch
+    runs-on: ${{ inputs.machine || 'macos-26' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: OUT=$PWD/AltStore-Watch.ipa WORK=$RUNNER_TEMP/altstore Scripts/altstore-watch/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: AltStore-Watch-ipa, path: AltStore-Watch.ipa, retention-days: 30 }
