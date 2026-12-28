@@ -43,7 +43,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 |---|---|
 | **Réseau** | Appareils présents, ports TCP ouverts, annonces Bonjour, radar coloré selon les services exposés, comparaison entre deux analyses, export JSON et CSV |
 | **Audit de services** | TLS, certificats, SSH, SMB, RDP, VNC, HTTP, accès anonymes… avec gravité, preuve et correction conseillée |
-| **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
+| **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre. Sur la montre : plan, ou photos aériennes de l'IGN (France) et de Sentinel-2 (ailleurs, moins détaillées) |
 | **Wi-Fi** | Connexion, passerelle, DNS, latence, gigue et pertes |
 | **Radar Bluetooth** | Appareils BLE proches, type et marque probables, balises de localisation supposées, guide « chaud / froid » |
 | **OSINT** | DNS, RDAP, certificat et en-têtes d'un domaine ou d'une IP, à partir de sources publiques |

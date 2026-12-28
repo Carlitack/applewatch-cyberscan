@@ -70,6 +70,8 @@ struct DashboardScreen: View {
             }
         }
         .navigationTitle("CYBER")
+        // Aussi en bas de la liste, mais il fallait tout dérouler pour l'atteindre.
+        .toolbar { ToolbarItem(placement: .topBarLeading) { NavigationLink { SettingsScreen() } label: { Image(systemName: "gearshape") }.accessibilityLabel("Ouvrir les réglages") } }
         // Retour au tableau de bord : le radar rend la radio.
         .onAppear { if router.screen == nil { radar.stop(); model.leaveLab() } }
         .navigationDestination(item: $router.screen) { s in

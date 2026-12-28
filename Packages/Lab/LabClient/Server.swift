@@ -56,6 +56,16 @@ public struct Server: Codable, Sendable, Hashable, Identifiable {
         try self.init(address: only("server"), authority: only("authority"))
     }
 
+    /// Whether the address only answers through Tailscale: 100.64.0.0/10,
+    /// fd7a:115c:a1e0::/48 or a name in ts.net.
+    public var isOnTailnet: Bool {
+        guard let host = url.host()?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
+        if host.hasSuffix(".ts.net") || host.hasPrefix("fd7a:115c:a1e0:") { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard parts.count == 4, !parts.contains(nil), parts[0] == 100, let second = parts[1] else { return false }
+        return (64...127).contains(second)
+    }
+
     /// The fingerprint in groups, to compare it with what a screen shows.
     public var readableAuthority: String? {
         authority.map { a in

@@ -32,6 +32,7 @@ struct Loaded<Value: Sendable, Content: View, Always: View>: View {
                     Label("Hors ligne : données du \(at.formatted(date: .abbreviated, time: .shortened))", systemImage: "wifi.slash").font(.footnote).foregroundStyle(.orange)
                 }
                 if let problem = loader.problem { ProblemRow(problem) }
+                if loader.problem != nil || loader.isOld { TailscaleHint() }
                 if let value = loader.value {
                     content(value)
                 } else if loader.isLoading {
@@ -61,6 +62,29 @@ struct ProblemRow: View {
     init(_ text: String) { self.text = text }
 
     var body: some View { Label(text, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) }
+}
+
+/// An iPhone runs one VPN at a time: installing an app with LocalDevVPN turns
+/// Tailscale off, and the server seems to be gone.
+struct TailscaleHint: View {
+    @Environment(LabModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if model.server?.isOnTailnet == true, model.link != .live {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Tailscale est peut-être éteint", systemImage: "network.slash").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                Text("Ce serveur ne répond qu’à travers Tailscale. L’iPhone n’accepte qu’un VPN à la fois : installer une app avec LocalDevVPN l’éteint. Rallumez-le, puis revenez ici.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Ouvrir Tailscale") {
+                    openURL(URL(string: "tailscale://")!) { opened in
+                        // Its page in the App Store has a button that opens it.
+                        if !opened { openURL(URL(string: "https://apps.apple.com/app/id1470499037")!) }
+                    }
+                }.buttonStyle(.bordered)
+            }
+        }
+    }
 }
 
 /// A form in a sheet, that closes when its action worked.

@@ -20,7 +20,8 @@ struct CyberWatchWatchApp: App {
                     let d = UserDefaults.standard
                     d.string(forKey: "cwSites")?.split(separator: ",").forEach { _ = tools.add(String($0)) }
                     router.screen = d.string(forKey: "cwScreen").flatMap(WatchRouter.Screen.init(rawValue:))
-                    if router.screen == .cve { await tools.loadExploited() }
+                    // À part : ce téléchargement retardait la preuve de vie, et l'écran passait pour figé.
+                    if router.screen == .cve { Task { await tools.loadExploited() } }
                     // Preuve de vie du fil principal, lue par Scripts/watch-smoke.sh : une app figée reste « vivante ».
                     while router.screen != nil || d.string(forKey: "cwScreen") != nil {
                         try? Data().write(to: URL.temporaryDirectory.appending(path: "battement"))

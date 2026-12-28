@@ -91,7 +91,7 @@ struct SignInView: View {
                 TextField("Nom", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Mot de passe", text: $password).textContentType(.password)
             } footer: { Text("\(model.server?.url.absoluteString ?? "")\nL’iPhone ne garde pas le mot de passe. La session dure 30 jours, et se ferme aussi depuis le dashboard.") }
-            if let problem { ProblemRow(problem) }
+            if let problem { ProblemRow(problem); TailscaleHint() }
             Button {
                 isTrying = true
                 problem = nil

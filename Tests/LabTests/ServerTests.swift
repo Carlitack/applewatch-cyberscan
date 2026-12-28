@@ -21,6 +21,10 @@ private let print64 = String(repeating: "0f", count: 32)
         "cyberwatchx://pair?server=file%3A%2F%2F%2Fetc&authority=\(print64)",
     ]) func refusesOtherCodes(link: String) { #expect(throws: Server.Refusal.self) { try Server(pairing: link) } }
 
+    @Test(arguments: [("https://100.64.0.10:8444", true), ("https://100.127.255.1", true), ("https://[fd7a:115c:a1e0:99::2]:8444", true), ("https://lab.example.ts.net", true),
+                      ("https://100.128.0.1", false), ("https://100.63.0.1", false), ("https://192.0.2.10:8444", false), ("https://nas.local", false), ("https://100.64.example.org", false)])
+    func knowsWhatNeedsTailscale(address: String, needed: Bool) throws { #expect(try Server(address: address, authority: nil).isOnTailnet == needed) }
+
     @Test func readsWhatPeopleType() throws {
         #expect(try Server(address: " https://nas.local:8444/ ", authority: nil).url.absoluteString == "https://nas.local:8444")
         let groups = stride(from: 0, to: 64, by: 4).map { _ in "0F0F" }.joined(separator: " ")

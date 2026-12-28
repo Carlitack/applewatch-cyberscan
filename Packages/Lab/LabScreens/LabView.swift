@@ -154,7 +154,7 @@ public struct LabRow: View {
             case .unpaired: return "Relier mon serveur"
             case .signedOut: return "Connexion nécessaire"
             case .ready:
-                guard let s = summary.value else { return summary.problem == nil ? "Lecture…" : "Serveur injoignable" }
+                guard let s = summary.value else { return summary.problem == nil ? "Lecture…" : model.server?.isOnTailnet == true ? "Serveur injoignable : Tailscale est allumé ?" : "Serveur injoignable" }
                 var parts = [grave == 0 ? "aucun constat grave" : plural(grave, "constat grave", "constats graves")]
                 if s.operations.awaitingApproval > 0 { parts.append("\(s.operations.awaitingApproval) à approuver") }
                 if s.agents.offline > 0 { parts.append(plural(s.agents.offline, "agent hors ligne", "agents hors ligne")) }

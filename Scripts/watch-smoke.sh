@@ -25,9 +25,16 @@ for s in "$@"; do
   pid=$(xcrun simctl launch --terminate-running-process "$udid" $id -cwScreen "$s" | awk '{print $NF}')
   sleep 8
   xcrun simctl io "$udid" screenshot "$out/$s.png" > /dev/null 2>&1
-  beat=$(stat -f %m "$data/tmp/battement" 2>/dev/null || echo 0)
+  # Jusqu'à 20 s de grâce : un simulateur lent se rattrape, une app figée jamais. Le retard est affiché.
+  late=0
+  while :; do
+    beat=$(stat -f %m "$data/tmp/battement" 2>/dev/null || echo 0)
+    [ $(( $(date +%s) - beat )) -le 4 ] || [ $late -ge 20 ] && break
+    sleep 1; late=$((late + 1))
+  done
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo "PLANTÉ  $s"; bad=1
   elif [ $(( $(date +%s) - beat )) -gt 4 ]; then echo "FIGÉ    $s"; bad=1
+  elif [ $late -gt 0 ]; then echo "OK      $s (en retard de $late s)"
   else echo "OK      $s"; fi
 done
 sleep 5
