@@ -30,14 +30,15 @@ struct MapScreen: View {
             if let d = s.destination { Marker(d.name, systemImage: "flag.checkered", coordinate: d.coordinate).tint(CW.red) }
         }
         .mapStyle(satellite ? .hybrid(elevation: .flat) : .standard(elevation: .flat))
-        // Les boutons flottent sur la carte : une barre « bottomBar » passe sous la carte plein écran sur watchOS et devient inatteignable.
-        .overlay(alignment: .bottomTrailing) {
-            VStack(spacing: 6) {
-                mapButton(satellite ? "map" : "globe.europe.africa.fill", "Changer la vue") { withAnimation { satellite.toggle() } }
-                mapButton("location.fill", "Me localiser") { withAnimation { camera = .userLocation(followsHeading: true, fallback: .automatic) } }
+        // Les boutons sont HORS de la carte : posés dessus (overlay ou barre d'outils), watchOS laisse la carte capter l'appui et ils ne répondent pas.
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 16) {
+                mapButton(satellite ? "map" : "globe.europe.africa.fill", "Changer la vue") { satellite.toggle() }
+                mapButton("location.fill", "Me localiser") { camera = .userLocation(followsHeading: true, fallback: .automatic) }
                 mapButton("list.bullet", "Mes points") { showsList = true }
             }
-            .padding(6)
+            .frame(maxWidth: .infinity).padding(.vertical, 6)
+            .background(.ultraThinMaterial)
         }
         .navigationTitle("Carte")
         .onAppear { location.requestWhenInUseAuthorization() }

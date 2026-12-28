@@ -92,20 +92,47 @@ public struct RadarView: View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: !isActive || reduceMotion)) { timeline in
             Canvas { g, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2), r = min(size.width, size.height) / 2 - 4
+                // Anneaux de distance et axes : repères d'un vrai radar.
                 for f in [0.33, 0.66, 1.0] {
-                    g.stroke(Path(ellipseIn: CGRect(x: c.x - r * f, y: c.y - r * f, width: 2 * r * f, height: 2 * r * f)), with: .color(CW.green.opacity(0.25)))
+                    g.stroke(Path(ellipseIn: CGRect(x: c.x - r * f, y: c.y - r * f, width: 2 * r * f, height: 2 * r * f)), with: .color(CW.green.opacity(0.22)), lineWidth: 1)
                 }
-                if isActive && !reduceMotion {
-                    let a = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4 * 360
-                    var sweep = Path()
-                    sweep.move(to: c)
-                    sweep.addArc(center: c, radius: r, startAngle: .degrees(a - 40), endAngle: .degrees(a), clockwise: false)
-                    g.fill(sweep, with: .color(CW.green.opacity(0.12)))
+                var axes = Path()
+                axes.move(to: CGPoint(x: c.x - r, y: c.y)); axes.addLine(to: CGPoint(x: c.x + r, y: c.y))
+                axes.move(to: CGPoint(x: c.x, y: c.y - r)); axes.addLine(to: CGPoint(x: c.x, y: c.y + r))
+                g.stroke(axes, with: .color(CW.green.opacity(0.12)), lineWidth: 1)
+
+                let sweeping = isActive && !reduceMotion
+                let a = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3) / 3 * 2 * .pi
+                if sweeping {
+                    // Traînée de balayage en dégradé : brillante au bord d'attaque, elle s'efface derrière.
+                    let trail = 70.0 * .pi / 180, steps = 12
+                    for i in 0..<steps {
+                        let t0 = a - trail * Double(i + 1) / Double(steps), t1 = a - trail * Double(i) / Double(steps)
+                        var w = Path(); w.move(to: c)
+                        w.addArc(center: c, radius: r, startAngle: .radians(t0), endAngle: .radians(t1), clockwise: false)
+                        w.closeSubpath()
+                        g.fill(w, with: .color(CW.green.opacity(0.18 * (1 - Double(i) / Double(steps)))))
+                    }
+                    var lead = Path(); lead.move(to: c)
+                    lead.addLine(to: CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r))
+                    g.stroke(lead, with: .color(CW.green.opacity(0.85)), lineWidth: 1.5)
                 }
+                g.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(CW.green))
+
+                let now = timeline.date.timeIntervalSinceReferenceDate
                 for b in blips {
-                    let d = r * (1 - b.strength * 0.9), s: CGFloat = b.highlighted ? 12 : 7
+                    let d = r * (1 - b.strength * 0.9)
                     let p = CGPoint(x: c.x + cos(b.angle) * d, y: c.y + sin(b.angle) * d)
-                    g.fill(Path(ellipseIn: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s)), with: .color(b.highlighted ? .white : b.color))
+                    // Ping : l'appareil s'allume au passage du balayage, puis s'estompe.
+                    var ping = 1.0
+                    if sweeping {
+                        var da = (a - b.angle).truncatingRemainder(dividingBy: 2 * .pi); if da < 0 { da += 2 * .pi }
+                        ping = max(0.45, 0.45 + 0.55 * max(0, 1 - da / (50 * .pi / 180)))
+                    }
+                    let pulse = b.highlighted ? 1 + 0.25 * sin(now * 4) : 1
+                    let s = (b.highlighted ? 11 : 7) * pulse
+                    g.fill(Path(ellipseIn: CGRect(x: p.x - s, y: p.y - s, width: 2 * s, height: 2 * s)), with: .color(b.color.opacity(0.18 * ping)))
+                    g.fill(Path(ellipseIn: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s)), with: .color(b.color.opacity(ping)))
                 }
             }
         }
