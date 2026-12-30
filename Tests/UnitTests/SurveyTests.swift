@@ -161,6 +161,8 @@ final class SurveyTests: XCTestCase {
         XCTAssertEqual(area(.doors), doors, accuracy: 1e-6)
         XCTAssertEqual(area(.windows), windows, accuracy: 1e-6)
         XCTAssertEqual(area(.items), 2 * (1.6 * 0.9 + 1.6 * 0.74 + 0.9 * 0.74), accuracy: 1e-6)
+        XCTAssertLessThan(norm(m.bounds.min - .zero), 1e-6)
+        XCTAssertLessThan(norm(m.bounds.max - V3(8.1, 5.3, 4)), 1e-6)
         XCTAssertEqual(try XCTUnwrap(Mesh(p, storey: 1).triangles[.floors]).count, 6)
     }
     func testObjFacesPointToExistingVertices() {

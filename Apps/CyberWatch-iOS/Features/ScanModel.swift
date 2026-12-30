@@ -263,7 +263,7 @@ extension Pose {
 #if canImport(RoomPlan) && !targetEnvironment(simulator)
 /// Les rappels arrivent sur une file de RoomPlan. Tout ce qui est transmis est une copie.
 private nonisolated final class CaptureProxy: RoomCaptureSessionDelegate, @unchecked Sendable {
-    enum Event: Sendable { case update(CapturedRoom), instruction(String?, isUrgent: Bool), ended(CapturedRoomData, (any Error)?) }
+    nonisolated enum Event: Sendable { case update(CapturedRoom), instruction(String?, isUrgent: Bool), ended(CapturedRoomData, (any Error)?) }
     private let send: @Sendable (Event) -> Void
     init(_ send: @escaping @Sendable (Event) -> Void) { self.send = send }
     private static func text(_ i: RoomCaptureSession.Instruction) -> (String, Bool)? {

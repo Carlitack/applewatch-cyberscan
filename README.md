@@ -44,6 +44,7 @@ Une app native iPhone + Apple Watch pour voir, comprendre et corriger ce qui est
 | **Réseau** | Appareils présents, ports TCP ouverts, annonces Bonjour, radar coloré selon les services exposés, comparaison entre deux analyses, export JSON et CSV |
 | **Audit de services** | TLS, certificats, SSH, SMB, RDP, VNC, HTTP, accès anonymes… avec gravité, preuve et correction conseillée |
 | **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre. Sur la montre : plan, ou photos aériennes de l'IGN (France) et de Sentinel-2 (ailleurs, moins détaillées) |
+| **Plan 3D** | Scan LiDAR d'un bâtiment, pièce par pièce : plan coté, vue 3D, PDF à l'échelle, DXF, OBJ, CSV et USDZ. Mètre : longueur, hauteur, surface, volume, angle, avec la marge d'erreur. iPhone Pro nécessaire, [guide](docs/PLAN3D.md) |
 | **Wi-Fi** | Connexion, passerelle, DNS, latence, gigue et pertes |
 | **Radar Bluetooth** | Appareils BLE proches, type et marque probables, balises de localisation supposées, guide « chaud / froid » |
 | **OSINT** | DNS, RDAP, certificat et en-têtes d'un domaine ou d'une IP, à partir de sources publiques |
@@ -67,7 +68,7 @@ Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est 
 | | | Fréquence cardiaque en direct |
 | | | Cymatique : figures de vibration, accords de six roses de cathédrales, avec le son |
 
-La montre lance aussi les analyses de l'iPhone, affiche ses alertes et peut **tout arrêter** d'un geste.
+La montre lance aussi les analyses de l'iPhone, affiche ses alertes et peut **tout arrêter** d'un geste. Pendant un scan 3D, elle sert de télécommande et vibre si vous allez trop vite.
 
 Reliée à un labo, elle en montre l'état et sait refuser, annuler, mettre une règle en pause ou déclencher l'**arrêt d'urgence**, aussi depuis le bouton Action. Elle n'approuve et ne lance rien.
 
@@ -167,6 +168,7 @@ Les moteurs sont des modules Swift indépendants de l'interface, testables sous 
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Modules, flux, décisions |
 | [SPECIFICATIONS.md](SPECIFICATIONS.md) | Détail des fonctions, calcul du score |
 | [DATABASE.md](DATABASE.md) | Schéma et migrations |
+| [docs/PLAN3D.md](docs/PLAN3D.md) | Scanner, mesurer, précision et limites |
 | [ROADMAP.md](ROADMAP.md) | Ce qui est testé, ce qui reste à valider |
 | [docs/AUDIT.md](docs/AUDIT.md) | Défauts trouvés, preuve et état de correction |
 
@@ -190,7 +192,7 @@ iOS et watchOS interdisent, et CYBER WATCH ne contourne pas :
 - le mode moniteur, l'injection et les paquets bruts ;
 - les analyses permanentes en arrière-plan.
 
-Un appareil silencieux peut rester invisible, et **une liste vide ne prouve pas l'absence de risque**. Les simulateurs n'ont ni Bluetooth, ni micro, ni vrai Wi-Fi : ces fonctions se valident sur de vrais appareils.
+Un appareil silencieux peut rester invisible, et **une liste vide ne prouve pas l'absence de risque**. Les simulateurs n'ont ni Bluetooth, ni micro, ni LiDAR, ni vrai Wi-Fi : ces fonctions se valident sur de vrais appareils.
 
 ## FAQ
 

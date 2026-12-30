@@ -145,7 +145,7 @@ final class MeterModel: SurveyStation {
         if aim != a { aim = a }
     }
 
-    private struct Reading { var point: V3, camera: V3, distance: Double, isOnEdge: Bool }
+    private nonisolated struct Reading { var point: V3, camera: V3, distance: Double, isOnEdge: Bool }
     /// Le centre de l'écran est le centre de l'image : pas de conversion d'orientation à faire.
     private nonisolated static func read(_ f: ARFrame) -> Reading? {
         guard let d = f.smoothedSceneDepth ?? f.sceneDepth, let sure = d.confidenceMap else { return nil }

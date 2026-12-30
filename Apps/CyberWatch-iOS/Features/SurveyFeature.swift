@@ -112,7 +112,7 @@ struct BuildingView: View {
                     }
                 }
             }.cyberRow()
-            Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(p) }.id(p) }.cyberRow()
+            Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(p) }.id(Assistant.figures(p)) }.cyberRow()
             Section("Partager") {
                 export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
                 export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(p.dxf.utf8)) }
@@ -192,8 +192,8 @@ struct RoomView: View {
             } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan.") }.listRowSeparatorTint(CW.stroke)
             let holes = p.openings.filter { $0.room == room }
             if !holes.isEmpty { Section("Ouvertures") { ForEach(holes) { LabeledContent($0.kind.title, value: "\(Units.metres($0.width)) × \(Units.metres($0.height))") } }.cyberRow() }
-            let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title).sorted { $0.key < $1.key }
-            if !items.isEmpty { Section("Reconnu par l'iPhone") { ForEach(items, id: \.key) { LabeledContent($0.key, value: "\($0.value.count)") } }.cyberRow() }
+            let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title), names = items.keys.sorted()
+            if !items.isEmpty { Section("Reconnu par l'iPhone") { ForEach(names, id: \.self) { LabeledContent($0, value: "\(items[$0]?.count ?? 0)") } }.cyberRow() }
         }
         .navigationTitle(r.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .onAppear { name = r.name }

@@ -42,6 +42,13 @@ public struct Mesh: Sendable {
         return abs(cross(u, d)) < 0.25 && along > 0 && along < w.length
     }
 
+    /// Coins opposés de la boîte qui contient tout.
+    public var bounds: (min: V3, max: V3) {
+        let p = triangles.values.joined()
+        guard let f = p.first else { return (.zero, V3(1, 1, 1)) }
+        return p.reduce((f, f)) { (V3(min($0.0.x, $1.x), min($0.0.y, $1.y), min($0.0.z, $1.z)), V3(max($0.1.x, $1.x), max($0.1.y, $1.y), max($0.1.z, $1.z))) }
+    }
+
     /// Format Wavefront, lu par la plupart des logiciels 3D. Unité : le mètre.
     public var obj: String {
         var out = "# CYBER WATCH, metres, y vers le haut\n", n = 1

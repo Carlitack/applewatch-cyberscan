@@ -165,14 +165,16 @@ struct PlanScene: UIViewRepresentable {
         let key = Key(plan: plan, storey: storey)
         guard context.coordinator.shown != key else { return }
         context.coordinator.shown = key
-        (v.scene, v.pointOfView) = Self.scene(plan, storey)
-        v.defaultCameraController.target = v.scene.map { let b = $0.rootNode.boundingBox; return SCNVector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2) } ?? SCNVector3Zero
+        let (scene, camera, middle) = Self.scene(plan, storey)
+        v.scene = scene
+        v.pointOfView = camera
+        v.defaultCameraController.target = middle
     }
     func makeCoordinator() -> Shown { Shown() }
     struct Key: Equatable { var plan: FloorPlan, storey: Int? }
     final class Shown { var shown: Key? }
 
-    static func scene(_ plan: FloorPlan, _ storey: Int?) -> (SCNScene, SCNNode) {
+    static func scene(_ plan: FloorPlan, _ storey: Int?) -> (SCNScene, SCNNode, SCNVector3) {
         let scene = SCNScene(), mesh = Mesh(plan, storey: storey)
         for (part, t) in mesh.triangles {
             let normals = stride(from: 0, to: t.count, by: 3).flatMap { i -> [SCNVector3] in
@@ -198,14 +200,13 @@ struct PlanScene: UIViewRepresentable {
             n.renderingOrder = look.1 > 0.8 ? 0 : 1
             scene.rootNode.addChildNode(n)
         }
-        let b = scene.rootNode.boundingBox, c = SCNVector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2)
-        let r = max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z, 1), camera = SCNNode()
+        let b = mesh.bounds, m = (b.min + b.max) / 2, c = SCNVector3(m.x, m.y, m.z), r = max((b.max - b.min).max(), 1), camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.05
-        camera.camera?.zFar = Double(r) * 20
-        camera.position = SCNVector3(c.x + r * 0.55, c.y + r * 1.15, c.z + r * 1.05)
+        camera.camera?.zFar = r * 20
+        camera.position = SCNVector3(m.x + r * 0.55, m.y + r * 1.15, m.z + r * 1.05)
         camera.look(at: c)
         scene.rootNode.addChildNode(camera)
-        return (scene, camera)
+        return (scene, camera, c)
     }
 }
