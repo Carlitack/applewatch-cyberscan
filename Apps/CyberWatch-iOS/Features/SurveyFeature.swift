@@ -21,9 +21,13 @@ struct ProjectsView: View {
                     }.padding(.vertical, 6).cyberRow()
                 } else if found.isEmpty { Text("Aucun plan ne porte ce nom.").foregroundStyle(CW.secondary).cyberRow() }
             }
+            let scans = search.isEmpty ? s.captures : s.captures.filter { $0.name.localizedStandardContains(search) }
+            if !scans.isEmpty {
+                Section("Mes scans 3D") { ForEach(scans) { c in NavigationLink { CaptureView(id: c.id) } label: { CaptureRow(capture: c, thumbnail: s.archive.thumbnail(c.id)) }.cyberRow() } }
+            }
             if !s.measures.isEmpty { measures(s) }
         }
-        .searchable(text: $search, prompt: "Nom d'un plan")
+        .searchable(text: $search, prompt: "Nom d'un plan ou d'un scan")
         .navigationTitle("Projets").cyberScreen()
         .toolbar { NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") } }
     }
@@ -71,6 +75,7 @@ struct ScannerView: View {
         ScrollView {
             VStack(spacing: 14) {
                 card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge") { ScanView(survey: app.survey) }
+                card("Scan 3D libre", "Pièce, meuble ou objet en couleurs, à regarder sous tous les angles", "cube.transparent") { FreeScanView(survey: app.survey) }
                 card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: app.survey) }
                 Text(ScanModel.isSupported ? "La marge d'erreur est toujours affichée : de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. Plans et mesures gardés se retrouvent dans Projets." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles dans Projets.")
                     .font(.caption).foregroundStyle(CW.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
@@ -320,7 +325,7 @@ struct RoomView: View {
 
 // MARK: Scan
 
-private struct Hosted<V: UIView>: UIViewRepresentable {
+struct Hosted<V: UIView>: UIViewRepresentable {
     let view: V
     func makeUIView(context: Context) -> V { view }
     func updateUIView(_ v: V, context: Context) {}
@@ -328,17 +333,17 @@ private struct Hosted<V: UIView>: UIViewRepresentable {
 
 /// Consigne en cours, au-dessus de l'image.
 /// L'image derrière est souvent un mur blanc éclairé : les textes restent lisibles dessus.
-private extension View {
+extension View {
     func overCamera(_ shape: some Shape) -> some View { background(.black.opacity(0.72), in: shape).background(.ultraThinMaterial, in: shape) }
 }
-private struct TopShade: View {
+struct TopShade: View {
     var body: some View {
         LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom).frame(height: 200)
             .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
-private struct AdviceBanner: View {
+struct AdviceBanner: View {
     let text: String?, isUrgent: Bool
     var body: some View {
         if let text {
@@ -413,7 +418,7 @@ struct ScanView: View {
     }
 }
 
-private struct NoLiDAR: View {
+struct NoLiDAR: View {
     let what: String
     var body: some View {
         ContentUnavailableView("LiDAR absent", systemImage: "viewfinder", description: Text("\(what) demande un iPhone Pro, avec son LiDAR.")).background(CW.background)

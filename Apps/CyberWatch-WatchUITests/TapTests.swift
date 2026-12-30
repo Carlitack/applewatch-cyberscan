@@ -30,7 +30,11 @@ final class TapTests: XCTestCase {
         let gear = app.buttons["Ouvrir les réglages"].firstMatch
         XCTAssertTrue(gear.waitForExistence(timeout: 30))
         gear.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Synchroniser"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 15))
+        // Plus bas dans la liste : la montre ne crée pas les lignes hors de l'écran.
+        let sync = app.descendants(matching: .any)["Synchroniser"].firstMatch
+        scroll { sync.exists }
+        XCTAssertTrue(sync.exists)
         shot("reglages")
     }
 
@@ -114,8 +118,9 @@ final class TapTests: XCTestCase {
     }
 
     func testOutingStartsFromTheHomeScreen() {
+        // La liste ne crée pas les lignes hors de l'écran : attendre la première, puis descendre.
+        XCTAssertTrue(app.buttons["Plan 3D"].firstMatch.waitForExistence(timeout: 30))
         let row = app.buttons["Sortie"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
         reveal(row)
         row.tap()
         XCTAssertTrue(app.buttons["Marche"].waitForExistence(timeout: 15))

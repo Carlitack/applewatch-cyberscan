@@ -66,6 +66,8 @@ public struct SurveyArchive: Sendable {
 
     private var captures: URL { directory.appending(path: "Scans") }
     public func skin(_ id: UUID) -> URL { captures.appending(path: id.uuidString).appending(path: "scan.ply") }
+    public func thumbnail(_ id: UUID) -> URL { captures.appending(path: id.uuidString).appending(path: "apercu.jpg") }
+    public func save(thumbnail: Data, for id: UUID) throws { try write(thumbnail, to: self.thumbnail(id)) }
     /// La surface d'abord : la fiche n'existe que si le scan est entier.
     public func save(_ c: Capture, _ skin: Skin) throws {
         try FileManager.default.createDirectory(at: captures.appending(path: c.id.uuidString), withIntermediateDirectories: true)

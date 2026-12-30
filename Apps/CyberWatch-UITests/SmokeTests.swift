@@ -144,6 +144,41 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
     }
 
+    /// Scan 3D libre : une pièce inventée passe par le vrai moteur, est gardée, regardée, mesurée, puis partagée.
+    func testFreeScanIsBuiltKeptAndMeasured() {
+        open("Scanner")
+        button("Scan 3D libre").tap()
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 10)); shot("80-scan3d-pret")
+        app.buttons["Commencer"].tap()
+        XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 10))
+        let seen = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch
+        XCTAssertTrue(seen.waitForExistence(timeout: 60), "la surface ne grandit pas"); shot("81-scan3d-en-cours")
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 5))
+        app.buttons["Terminer"].tap()
+        let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
+        XCTAssertTrue(volume.waitForExistence(timeout: 60), "le scan ne s'ouvre pas")
+        for look in ["Couleurs", "Relief", "Points"] {
+            app.buttons[look].tap()
+            var isDrawn = false
+            for _ in 0..<8 where !isDrawn { sleep(1); isDrawn = isPainted(volume) }
+            shot("82-scan3d-\(look)"); XCTAssertTrue(isDrawn, look)
+        }
+        app.buttons["Couleurs"].tap()
+        volume.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["Touchez le second point"].waitForExistence(timeout: 5), "le premier point n'est pas pris")
+        volume.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Garder"].waitForExistence(timeout: 5), "aucune longueur"); shot("83-scan3d-mesure")
+        app.sliders["Hauteur de coupe"].adjust(toNormalizedSliderPosition: 0.4)
+        sleep(1); shot("84-scan3d-coupe")
+        app.buttons["Partager"].tap()
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STL'")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 5)); shot("85-scan3d-formats")
+        file.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
+        app.terminate()
+    }
+
     func testMapPointIsPlacedAndEdited() {
         open("Carte")
         let add = app.buttons["Ajouter un point"]

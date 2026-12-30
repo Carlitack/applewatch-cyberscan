@@ -17,6 +17,7 @@ final class SurveyModel {
     let isTesting: Bool
     private(set) var buildings: [Building] = [] { didSet { onBuildingsChange?() } }
     private(set) var measures: [KeptMeasure] = []
+    private(set) var captures: [Capture] = []
     @ObservationIgnored var onBuildingsChange: (() -> Void)?
     @ObservationIgnored var onStatus: ((SurveyStatus) -> Void)?
     @ObservationIgnored private weak var station: (any SurveyStation)?
@@ -58,7 +59,7 @@ final class SurveyModel {
     #endif
 
     func reload() {
-        do { buildings = try archive.load(); measures = try archive.measures() }
+        do { buildings = try archive.load(); measures = try archive.measures(); captures = try archive.loadCaptures() }
         catch { services.message = error.localizedDescription }
     }
     /// Erreur d'échelle de cet iPhone, apprise des murs déjà vérifiés au mètre.
@@ -78,6 +79,32 @@ final class SurveyModel {
     func delete(_ id: UUID) {
         services.attempt { try archive.delete(id); buildings.removeAll { $0.id == id } }
     }
+    // MARK: Scans 3D
+
+    func capture(_ id: UUID) -> Capture? { captures.first { $0.id == id } }
+    /// Vrai une fois le scan entier sur le disque. L'image d'aperçu est facultative.
+    func store(_ c: Capture, _ skin: Skin, thumbnail: Data?) async -> Bool {
+        let archive = archive
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try archive.save(c, skin)
+                if let thumbnail { try? archive.save(thumbnail: thumbnail, for: c.id) }
+            }.value
+        } catch { report("Le scan n'a pas pu être gardé : \(error.localizedDescription)"); return false }
+        captures.insert(c, at: 0)
+        return true
+    }
+    func renameCapture(_ id: UUID, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = captures.firstIndex(where: { $0.id == id }) else { return }
+        var c = captures[i]
+        c.name = String(n.prefix(60))
+        services.attempt { try archive.save(c); captures[i] = c }
+    }
+    func deleteCapture(_ id: UUID) { services.attempt { try archive.deleteCapture(id); captures.removeAll { $0.id == id } } }
+
+    // MARK: Mesures
+
     func keep(_ m: Measure, name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         set([KeptMeasure(name: n.isEmpty ? m.kind.title : String(n.prefix(60)), measure: m)] + measures)

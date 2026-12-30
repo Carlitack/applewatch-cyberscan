@@ -60,7 +60,7 @@ final class ScanModel: SurveyStation {
         case .startRoom: Task { await startRoom() }
         case .finishRoom: finishRoom()
         case .finishBuilding: Task { await finishBuilding() }
-        case .status, .point, .undo, .reset: break
+        default: break
         }
     }
     var summary: String {

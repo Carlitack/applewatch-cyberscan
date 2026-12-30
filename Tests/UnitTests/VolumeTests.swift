@@ -2,46 +2,14 @@ import Foundation
 @testable import Survey
 import XCTest
 
-/// Boîte vue de l'intérieur, et une balle : tout est calculé, donc connu au millimètre.
-private struct Box {
-    var size = V3(3, 2.4, 2.6), ball: (V3, Double)? = (V3(2, 0.4, 1.3), 0.4)
-
-    /// Distance le long du rayon, et couleur : sol rouge, plafond bleu, murs verts, balle blanche.
-    func hit(_ o: V3, _ d: V3) -> (Double, [UInt8]) {
-        var best = (Double.infinity, [UInt8](repeating: 0, count: 3))
-        for k in 0..<3 where abs(d[k]) > 1e-9 {
-            let t = ((d[k] > 0 ? size[k] : 0) - o[k]) / d[k]
-            if t > 0, t < best.0 { best = (t, k == 1 ? (d[k] > 0 ? [20, 40, 220] : [220, 30, 20]) : [30, 200, 40]) }
-        }
-        if let (c, r) = ball {
-            let q = o - c, a = dot(d, d), b = dot(q, d), e = b * b - a * (dot(q, q) - r * r)
-            if e > 0 { let t = (-b - e.squareRoot()) / a; if t > 0, t < best.0 { best = (t, [240, 240, 240]) } }
-        }
-        return best
-    }
-    func frame(from o: V3, yaw: Double, pitch: Double, noise: Double = 0, seed: Int = 0) -> DepthFrame {
-        let forward = V3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)), right = V3(-sin(yaw), 0, cos(yaw)), up = cross(right, forward), w = 128, h = 96
-        let c = DepthCamera(fx: 105, fy: 105, cx: 63.5, cy: 47.5, pose: Pose(x: right, y: up, z: -forward, center: o))
-        var depth: [Float] = [], colour: [UInt8] = []
-        for v in 0..<h { for u in 0..<w {
-            let ray = forward + right * ((Double(u) - c.cx) / c.fx) - up * ((Double(v) - c.cy) / c.fy), r = hit(o, ray), k = Double((u * 7919 + v * 104_729 + seed * 1299) % 1000) / 500 - 1
-            depth.append(Float(r.0 + k * noise)); colour += r.1
-        } }
-        return DepthFrame(camera: c, width: w, height: h, depth: depth, confidence: [UInt8](repeating: 2, count: w * h), colour: colour, colourWidth: w, colourHeight: h)
-    }
-    func scan(into v: Volume, noise: Double = 0.006) {
-        for i in 0..<36 { v.add(frame(from: V3(1 + 0.2 * sin(Double(i)), 1.3, 1.3), yaw: Double(i) / 36 * 4 * .pi, pitch: i % 3 == 0 ? -0.8 : i % 3 == 1 ? 0 : 0.7, noise: noise, seed: i)) }
-    }
-}
-
 final class VolumeTests: XCTestCase {
-    private func gap(_ p: F3, _ b: Box) -> Double {
+    private func gap(_ p: F3, _ b: ExampleRoom) -> Double {
         let q = V3(Double(p.x), Double(p.y), Double(p.z)), walls = (0..<3).flatMap { [abs(q[$0]), abs(q[$0] - b.size[$0])] }.min()!
         return b.ball.map { min(walls, abs(norm(q - $0.0) - $0.1)) } ?? walls
     }
 
     func testRoomIsRebuiltToTheMillimetreWithItsColours() throws {
-        let box = Box(), v = Volume(voxel: 0.03)
+        let box = ExampleRoom(), v = Volume(voxel: 0.03)
         box.scan(into: v)
         let s = v.skin().cleaned(), gaps = s.positions.map { gap($0, box) }.sorted()
         XCTAssertGreaterThan(s.triangles.count / 3, 10_000)
@@ -64,7 +32,7 @@ final class VolumeTests: XCTestCase {
     }
 
     func testAnObjectTakenAwayDisappears() {
-        var box = Box()
+        var box = ExampleRoom()
         let v = Volume(voxel: 0.03)
         for i in 0..<4 { v.add(box.frame(from: V3(0.6, 1, 1.3), yaw: 0, pitch: -0.3, seed: i)) }
         func ball() -> Int { v.skin().positions.count { p in norm(V3(Double(p.x), Double(p.y), Double(p.z)) - V3(2, 0.4, 1.3)) < 0.45 && p.y > 0.1 } }
@@ -75,7 +43,7 @@ final class VolumeTests: XCTestCase {
     }
 
     func testLivePreviewShowsOnlyWhatChangedAndMatchesTheWhole() {
-        let box = Box(), v = Volume(voxel: 0.03)
+        let box = ExampleRoom(), v = Volume(voxel: 0.03)
         box.scan(into: v)
         let live = v.updates()
         XCTAssertEqual(live.reduce(0) { $0 + $1.skin.triangles.count }, v.skin().triangles.count)
@@ -86,7 +54,7 @@ final class VolumeTests: XCTestCase {
     }
 
     func testVolumeStopsGrowingAtItsLimitAndIgnoresABrokenImage() {
-        let box = Box(), v = Volume(voxel: 0.03, limit: 200)
+        let box = ExampleRoom(), v = Volume(voxel: 0.03, limit: 200)
         box.scan(into: v)
         XCTAssertTrue(v.isFull); XCTAssertEqual(v.footprint, 200 * 512 * 12)
         var f = box.frame(from: V3(1, 1, 1), yaw: 0, pitch: 0)
@@ -96,6 +64,35 @@ final class VolumeTests: XCTestCase {
         for i in f.depth.indices { f.depth[i] = .nan }
         f.depth.append(.infinity); v.add(f)
         XCTAssertFalse(v.skin().positions.contains { !$0.x.isFinite })
+    }
+
+    /// Une plaque de 2 cm d'épaisseur, vue des deux côtés de près : elle garde ses deux faces en réglage fin.
+    func testThinBoardKeepsBothSidesWhenScannedFinely() {
+        func frame(from z: Double) -> DepthFrame {
+            let w = 128, h = 96, s = z > 0 ? 1.0 : -1.0, c = DepthCamera(fx: 105, fy: 105, cx: 63.5, cy: 47.5, pose: Pose(x: V3(s, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, s), center: V3(0, 0, z)))
+            return DepthFrame(camera: c, width: w, height: h, depth: [Float](repeating: Float(abs(z) - 0.01), count: w * h), confidence: [UInt8](repeating: 2, count: w * h))
+        }
+        let v = Volume(voxel: 0.005, reach: 2)
+        for _ in 0..<10 { v.add(frame(from: 0.4)); v.add(frame(from: -0.4)) }
+        let z = v.skin().positions.filter { abs($0.x) < 0.1 && abs($0.y) < 0.1 }.map(\.z), front = z.filter { $0 > 0 }, back = z.filter { $0 < 0 }
+        XCTAssertGreaterThan(front.count, 500); XCTAssertGreaterThan(back.count, 500)
+        XCTAssertEqual(front.reduce(0, +) / Float(front.count), 0.01, accuracy: 0.002); XCTAssertEqual(back.reduce(0, +) / Float(back.count), -0.01, accuracy: 0.002)
+    }
+
+    func testTouchingTheSurfaceGivesTheRightPoint() throws {
+        let box = ExampleRoom(), v = Volume(voxel: 0.03)
+        box.scan(into: v)
+        let s = v.skin().cleaned()
+        let floor = try XCTUnwrap(s.hit(from: F3(1, 1.2, 0.45), towards: F3(0, -1, 0)))
+        XCTAssertEqual(floor.y, 0, accuracy: 0.006); XCTAssertEqual(floor.x, 1, accuracy: 1e-4)
+        // Juste sous l'appareil, le sol n'a jamais été dans l'image : rien n'est inventé.
+        XCTAssertNil(s.hit(from: F3(1, 1.2, 1.3), towards: F3(0, -1, 0)))
+        // D'au-dessus, le plafond vu de dos ne gêne pas : on touche la balle, à 15 cm de son sommet, du côté vu.
+        let ball = try XCTUnwrap(s.hit(from: F3(1.85, 6, 1.3), towards: F3(0, -2, 0)))
+        XCTAssertEqual(ball.y, 0.4 + (0.16 as Float - 0.0225).squareRoot(), accuracy: 0.01)
+        // Coupé à 70 cm, le haut de la balle ne compte plus.
+        XCTAssertLessThan(s.hit(from: F3(1.85, 6, 1.3), towards: F3(0, -1, 0), below: 0.7)?.y ?? 0, 0.7)
+        XCTAssertNil(s.hit(from: F3(10, 1, 1), towards: F3(1, 0, 0)))
     }
 
     func testFloatingCrumbsAreRemoved() {
@@ -146,7 +143,7 @@ final class VolumeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: a.directory) }
         XCTAssertEqual(try a.loadCaptures(), [])
         let v = Volume(voxel: 0.05)
-        Box().scan(into: v)
+        ExampleRoom().scan(into: v)
         let s = v.skin(), old = Capture(name: "Cave", createdAt: Date(timeIntervalSince1970: 1000), skin: s, voxel: 0.05)
         var new = Capture(name: "Salon", createdAt: Date(timeIntervalSince1970: 2000), skin: s, voxel: 0.05)
         try a.save(old, s); try a.save(new, s); try a.save(Building(name: "Maison", plan: .example))

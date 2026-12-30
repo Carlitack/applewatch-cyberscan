@@ -41,6 +41,25 @@ public struct Skin: Sendable, Equatable {
         return kept { i in let r = Int(root(Int32(i))); return Double(size[r]) >= share * Double(most) || (high[r] - low[r]).max() >= 0.2 }
     }
 
+    /// Premier point touché par un rayon, du côté visible et sous la hauteur `below`.
+    public func hit(from o: F3, towards d: F3, below: Float = .infinity) -> F3? {
+        var best = Float.infinity
+        positions.withUnsafeBufferPointer { p in triangles.withUnsafeBufferPointer { t in
+            for i in stride(from: 0, to: t.count, by: 3) {
+                let a = p[Int(t[i])], u = p[Int(t[i + 1])] - a, v = p[Int(t[i + 2])] - a, q = crossed(d, v), det = dotted(u, q)
+                // Négatif : la face tourne le dos, elle n'est pas dessinée.
+                guard det > 1e-12 else { continue }
+                let s = o - a, x = dotted(s, q)
+                guard x >= 0, x <= det else { continue }
+                let r = crossed(s, u), y = dotted(d, r)
+                guard y >= 0, x + y <= det else { continue }
+                let k = dotted(v, r) / det
+                if k > 0, k < best, o.y + d.y * k <= below { best = k }
+            }
+        } }
+        return best < .infinity ? o + d * best : nil
+    }
+
     /// Ne garde que les triangles dont les trois sommets passent.
     public func kept(_ keep: (Int) -> Bool) -> Skin {
         var out = Skin(), place = [Int32](repeating: -1, count: positions.count), good = [Bool](repeating: false, count: positions.count)

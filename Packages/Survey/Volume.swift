@@ -34,7 +34,8 @@ public final class Volume: @unchecked Sendable {
 
     /// `voxel` : 1 cm pour une pièce ou un objet, 2 cm pour un logement.
     public init(voxel: Float = 0.01, reach: Float = 4.5, limit: Int = 250_000) {
-        self.voxel = voxel; band = max(0.03, voxel * 3); self.reach = reach; self.limit = limit
+        // Un objet se scanne de près, où le LiDAR hésite moins : une bande plus mince garde les parois fines.
+        self.voxel = voxel; band = max(voxel < 0.008 ? 0.015 : 0.03, voxel * 3); self.reach = reach; self.limit = limit
     }
     deinit { for b in blocks { b.deallocate() } }
     public var isFull: Bool { blocks.count >= limit }

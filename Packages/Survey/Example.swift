@@ -39,4 +39,40 @@ extension FloorPlan {
                                                  scans[0].id: dented(V2(5, 4), at: V2(1.6, 2.6), -0.014)])
     }
 }
+
+/// Pièce inventée vue de l'intérieur, avec une balle au sol : tout est calculé, donc connu au millimètre.
+public struct ExampleRoom: Sendable {
+    public var size = V3(3, 2.4, 2.6), ball: (centre: V3, radius: Double)? = (V3(2, 0.4, 1.3), 0.4)
+    public init() {}
+
+    /// Distance le long du rayon, et couleur : sol rouge, plafond bleu, murs verts, balle blanche.
+    func hit(_ o: V3, _ d: V3) -> (Double, [UInt8]) {
+        var best = (Double.infinity, [UInt8](repeating: 0, count: 3))
+        for k in 0..<3 where abs(d[k]) > 1e-9 {
+            let t = ((d[k] > 0 ? size[k] : 0) - o[k]) / d[k]
+            if t > 0, t < best.0 { best = (t, k == 1 ? (d[k] > 0 ? [20, 40, 220] : [220, 30, 20]) : [30, 200, 40]) }
+        }
+        if let (c, r) = ball {
+            let q = o - c, a = dot(d, d), b = dot(q, d), e = b * b - a * (dot(q, q) - r * r)
+            if e > 0 { let t = (-b - e.squareRoot()) / a; if t > 0, t < best.0 { best = (t, [240, 240, 240]) } }
+        }
+        return best
+    }
+    func frame(from o: V3, yaw: Double, pitch: Double, noise: Double = 0, seed: Int = 0) -> DepthFrame {
+        let forward = V3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)), right = V3(-sin(yaw), 0, cos(yaw)), up = cross(right, forward), w = 128, h = 96
+        let c = DepthCamera(fx: 105, fy: 105, cx: 63.5, cy: 47.5, pose: Pose(x: right, y: up, z: -forward, center: o))
+        var depth: [Float] = [], colour: [UInt8] = []
+        for v in 0..<h { for u in 0..<w {
+            let x = (Double(u) - c.cx) / c.fx, y = (Double(v) - c.cy) / c.fy, r = hit(o, forward + right * x - up * y), k = Double((u * 7919 + v * 104_729 + seed * 1299) % 1000) / 500 - 1
+            depth.append(Float(r.0 + k * noise)); colour += r.1
+        } }
+        return DepthFrame(camera: c, width: w, height: h, depth: depth, confidence: [UInt8](repeating: 2, count: w * h), colour: colour, colourWidth: w, colourHeight: h)
+    }
+    /// Deux tours de la pièce, en regardant le sol, les murs puis le plafond.
+    public static let count = 36
+    public func frame(_ i: Int, noise: Double = 0.006) -> DepthFrame {
+        frame(from: V3(1 + 0.2 * sin(Double(i)), 1.3, 1.3), yaw: Double(i) / 36 * 4 * .pi, pitch: i % 3 == 0 ? -0.8 : i % 3 == 1 ? 0 : 0.7, noise: noise, seed: i)
+    }
+    func scan(into v: Volume, noise: Double = 0.006) { for i in 0..<Self.count { v.add(frame(i, noise: noise)) } }
+}
 #endif

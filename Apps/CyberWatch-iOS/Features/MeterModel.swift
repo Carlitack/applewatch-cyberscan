@@ -185,14 +185,14 @@ final class MeterModel: SurveyStation {
         m.readsFromDepthBuffer = false
         return m
     }
-    private static func ball(_ p: V3, _ c: UIColor) -> SCNNode {
+    static func ball(_ p: V3, _ c: UIColor) -> SCNNode {
         let g = SCNSphere(radius: 0.008)
         g.materials = [material(c)]
         let n = SCNNode(geometry: g)
         n.position = SCNVector3(p.x, p.y, p.z)
         return n
     }
-    private static func rod(_ a: V3, _ b: V3, _ c: UIColor) -> SCNNode {
+    static func rod(_ a: V3, _ b: V3, _ c: UIColor) -> SCNNode {
         let e = b - a, l = (e * e).sum().squareRoot(), g = SCNCylinder(radius: 0.002, height: l), n = SCNNode(geometry: g), m = (a + b) / 2
         g.materials = [material(c)]
         n.position = SCNVector3(m.x, m.y, m.z)
@@ -220,6 +220,9 @@ nonisolated struct DepthImage {
     func depth(_ u: Int, _ v: Int) -> Double { Double(depths.load(fromByteOffset: v * depthRow + u * 4, as: Float32.self)) }
     /// De 0 à 2, comme `ARConfidenceLevel`.
     func confidence(_ u: Int, _ v: Int) -> Int { Int(levels.load(fromByteOffset: v * levelRow + u, as: UInt8.self)) }
+
+    var metres: [Float] { (0..<height).flatMap { v in UnsafeRawBufferPointer(start: depths + v * depthRow, count: width * 4).bindMemory(to: Float32.self) } }
+    var trust: [UInt8] { (0..<height).flatMap { v in UnsafeRawBufferPointer(start: levels + v * levelRow, count: width) } }
 
     static func read<T>(_ d: ARDepthData?, _ c: ARCamera, _ body: (DepthImage) -> T?) -> T? {
         guard let d, let sure = d.confidenceMap else { return nil }

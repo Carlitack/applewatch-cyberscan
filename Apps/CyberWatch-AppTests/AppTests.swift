@@ -45,6 +45,61 @@ final class AppTests: XCTestCase {
         m.delete(m.atlas.places[0])
         XCTAssertTrue(m.watchPlaces.isEmpty)
     }
+    // MARK: Scan 3D
+
+    /// Une couleur relevée doit s'afficher telle quelle, et la coupe doit vraiment cacher le haut.
+    func testScanKeepsItsColoursAndTheCutHidesTheTop() throws {
+        var s = Skin()
+        // Deux carrés face à la caméra, l'un au-dessus de l'autre.
+        for (i, colour) in [SIMD4<UInt8>(128, 64, 200, 255), SIMD4(30, 180, 90, 255)].enumerated() {
+            let y = Float(i), n = UInt32(s.positions.count)
+            s.positions += [F3(0, y, 0), F3(1, y, 0), F3(1, y + 1, 0), F3(0, y + 1, 0)]
+            s.normals += Array(repeating: F3(0, 0, 1), count: 4); s.colours += Array(repeating: colour, count: 4)
+            s.triangles += [n, n + 1, n + 2, n, n + 2, n + 3]
+        }
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), scene = SCNScene(), camera = SCNNode(), r = SCNRenderer(device: gpu)
+        camera.camera = SCNCamera(); camera.camera?.usesOrthographicProjection = true; camera.camera?.orthographicScale = 1
+        camera.position = SCNVector3(0.5, 1, 3)
+        scene.background.contents = UIColor.black
+        scene.rootNode.addChildNode(camera)
+        r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true
+        func pixels(_ look: SkinScene.Look, cut: Float) throws -> [[Int]] {
+            let g = SkinScene.form(s, look), n = SCNNode(geometry: g)
+            g.firstMaterial?.setValue(NSNumber(value: cut), forKey: "cut")
+            scene.rootNode.addChildNode(n)
+            defer { n.removeFromParentNode() }
+            let image = try XCTUnwrap(r.snapshot(atTime: 0, with: CGSize(width: 64, height: 64), antialiasingMode: .none).cgImage)
+            var p = [UInt8](repeating: 0, count: 64 * 64 * 4)
+            p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64)) }
+            return [48, 16].map { row in (0..<3).map { Int(p[(row * 64 + 32) * 4 + $0]) } }
+        }
+        let whole = try pixels(.colours, cut: .greatestFiniteMagnitude), half = try pixels(.colours, cut: 1), relief = try pixels(.relief, cut: .greatestFiniteMagnitude)
+        for (seen, asked) in zip(whole, [[128, 64, 200], [30, 180, 90]]) { for (a, b) in zip(seen, asked) { XCTAssertEqual(a, b, accuracy: 6, "\(whole)") } }
+        XCTAssertEqual(half[0], whole[0], "\(half)"); XCTAssertLessThan(half[1].max() ?? 255, 8, "la moitié haute doit être cachée")
+        XCTAssertGreaterThan(relief[0][0], 40, "\(relief)")
+    }
+    /// Une pièce inventée passe par le moteur, le disque et la vue. L'image d'aperçu montre le sol rouge et les murs verts.
+    func testScanIsKeptAndShown() async throws {
+        let a = try app(), v = Volume(voxel: 0.05), room = ExampleRoom()
+        for i in 0..<ExampleRoom.count { v.add(room.frame(i)) }
+        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.05), image = SkinScene.image(s, side: 320)
+        let shown = XCTAttachment(image: image)
+        shown.name = "scan3d.png"; shown.lifetime = .keepAlways
+        add(shown)
+        var p = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        let source = try XCTUnwrap(image.cgImage)
+        p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(source, in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        let dots = stride(from: 0, to: p.count, by: 4).map { (Int(p[$0]), Int(p[$0 + 1]), Int(p[$0 + 2])) }
+        XCTAssertGreaterThan(dots.count { $0.0 > 150 && $0.1 < 100 }, 30, "le sol rouge manque"); XCTAssertGreaterThan(dots.count { $0.1 > 130 && $0.0 < 110 }, 30, "les murs verts manquent")
+        let isKept = await a.survey.store(c, s, thumbnail: SkinScene.thumbnail(s))
+        XCTAssertTrue(isKept); XCTAssertNotNil(UIImage(contentsOfFile: a.survey.archive.thumbnail(c.id).path))
+        a.survey.renameCapture(c.id, to: " Salon "); XCTAssertEqual(a.survey.captures.map(\.name), ["Salon"])
+        let view = SkinScene()
+        await view.load(a.survey.archive, c)
+        XCTAssertTrue(view.isReady, view.problem ?? "")
+        a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
+    }
+
     // MARK: Plan 3D
 
     /// Rendu hors écran : le bâtiment doit être dans le champ de la caméra, avec ses murs et ses fenêtres.
