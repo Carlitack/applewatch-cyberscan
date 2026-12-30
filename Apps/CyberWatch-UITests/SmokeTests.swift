@@ -6,6 +6,8 @@ final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
     override func setUp() async throws {
         continueAfterFailure = false
+        // Un simulateur fraîchement démarré peut mettre plus d'une minute à ouvrir l'app.
+        executionTimeAllowance = 300
         app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launch()
@@ -43,6 +45,9 @@ final class SmokeTests: XCTestCase {
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), tool)
             shot("1\(i)-\(title)")
             app.navigationBars.buttons.firstMatch.tap()
+            let isBack = app.navigationBars["Outils"].waitForExistence(timeout: 15)
+            if !isBack { shot("1\(i)-retour-impossible") }
+            XCTAssertTrue(isBack, "retour depuis \(tool)")
         }
     }
 
