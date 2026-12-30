@@ -2,17 +2,17 @@ import Foundation
 
 /// Gestes du poignet pendant un scan ou une mesure.
 public enum SurveyCommand: String, Codable, Sendable, CaseIterable {
-    case status, startRoom, finishRoom, finishBuilding, point, undo
+    case status, startRoom, finishRoom, finishBuilding, point, undo, reset
     public var title: String {
         switch self {
         case .status: "Actualiser"; case .startRoom: "Scanner la pièce"; case .finishRoom: "Pièce finie"
-        case .finishBuilding: "Terminer le plan"; case .point: "Prendre le point"; case .undo: "Annuler le point"
+        case .finishBuilding: "Terminer le plan"; case .point: "Prendre le point"; case .undo: "Annuler le point"; case .reset: "Nouvelle mesure"
         }
     }
     public var symbol: String {
         switch self {
         case .status: "arrow.clockwise"; case .startRoom: "viewfinder"; case .finishRoom: "checkmark"
-        case .finishBuilding: "flag.checkered"; case .point: "plus"; case .undo: "arrow.uturn.backward"
+        case .finishBuilding: "flag.checkered"; case .point: "plus"; case .undo: "arrow.uturn.backward"; case .reset: "arrow.counterclockwise"
         }
     }
 }

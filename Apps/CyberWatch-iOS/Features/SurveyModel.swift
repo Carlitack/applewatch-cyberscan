@@ -1,5 +1,3 @@
-import Atlas
-import CoreLocation
 import CoreMotion
 import CyberCore
 import Foundation

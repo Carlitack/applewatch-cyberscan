@@ -187,7 +187,7 @@ final class AppTests: XCTestCase {
         m.demonstrate()
         guard case .survey(let done)? = await remote(.status, a) else { return XCTFail("état attendu") }
         XCTAssertEqual(done.title, "2,43 m")
-        XCTAssertEqual(done.commands, [.undo])
+        XCTAssertEqual(done.commands, [.reset, .undo])
         // Un geste en retard ne fait rien.
         guard case .failure? = await remote(.undo, sentAt: Date(timeIntervalSinceNow: -30), a) else { return XCTFail("refus attendu") }
         XCTAssertEqual(m.shots.count, 2)

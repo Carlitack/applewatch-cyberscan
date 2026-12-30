@@ -33,7 +33,7 @@ struct SurveyScreen: View {
     }
     @ViewBuilder private func button(_ c: SurveyCommand, isMain: Bool) -> some View {
         let b = Button { model.ask(c) } label: { Label(c.title, systemImage: c.symbol).frame(maxWidth: .infinity) }.disabled(model.isAsking)
-        // Le double toucher des doigts ne prend que des points : une pièce ne doit pas se terminer par erreur.
-        if isMain { b.buttonStyle(.borderedProminent).foregroundStyle(.black).handGestureShortcut(.primaryAction, isEnabled: c == .point) } else { b.buttonStyle(.bordered) }
+        // Le double toucher des doigts ne sert qu'au mètre : une pièce ne doit pas se terminer par erreur.
+        if isMain { b.buttonStyle(.borderedProminent).foregroundStyle(.black).handGestureShortcut(.primaryAction, isEnabled: c == .point || c == .reset) } else { b.buttonStyle(.bordered) }
     }
 }

@@ -85,12 +85,13 @@ final class MeterModel: SurveyStation {
     var status: SurveyStatus {
         let m = result
         return SurveyStatus(stage: .measuring, title: m?.text ?? kind.title, detail: m?.marginText ?? "\(shots.count) point\(shots.count > 1 ? "s" : "") · \(kind.advice)",
-                            advice: problem ?? aim.advice, isUrgent: problem != nil || aim == .lost, commands: (isFull ? [] : [.point]) + (shots.isEmpty ? [] : [.undo]))
+                            advice: problem ?? aim.advice, isUrgent: problem != nil || aim == .lost, commands: [isFull ? .reset : .point] + (shots.isEmpty ? [] : [.undo]))
     }
     func perform(_ c: SurveyCommand) {
         switch c {
         case .point: take()
         case .undo: undo()
+        case .reset: reset()
         default: break
         }
     }

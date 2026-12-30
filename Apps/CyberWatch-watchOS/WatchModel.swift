@@ -110,7 +110,7 @@ final class WatchModel {
     /// États inventés, pour les captures d'écran.
     func demonstrateSurvey(_ kind: String) {
         isDemonstrating = true
-        show(kind == "mesure" ? SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.point, .undo])
+        show(kind == "mesure" ? SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.reset, .undo])
             : SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom]))
     }
     #endif
