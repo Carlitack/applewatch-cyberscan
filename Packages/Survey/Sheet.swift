@@ -21,7 +21,8 @@ extension FloorPlan {
         if let last = sure.last {
             out.append(Fact(title: "Marge d'un mur", value: "± " + Units.centimetres(margin(wall: sure[sure.count / 2].id)), detail: "la plus large : ± \(Units.centimetres(margin(wall: last.id))) (\(title(of: last.id)))"))
         }
-        out.append(Fact(title: "Surface", value: Units.squareMetres(area), detail: "± " + Units.squareMetres(areaMargin)))
+        out.append(Fact(title: "Surface", value: Units.squareMetres(area), detail: areaMarginText))
+        if !edits.isEmpty { out.append(Fact(title: "Retouches", value: "\(editCount)", detail: "faites à la main, par-dessus le relevé")) }
         if checks.isEmpty {
             out.append(Fact(title: "Vraies mesures", value: "aucune", detail: "une seule, au mètre, resserre toutes les marges"))
         } else {

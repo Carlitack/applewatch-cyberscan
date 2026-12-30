@@ -16,7 +16,8 @@ struct Shape: Codable, Sendable, Equatable {
 struct Frame {
     typealias Line = (point: V2, along: V2)
     let base: Shape
-    private var corners: [(start: Int?, end: Int?)] = [], sides: [[Int?]] = []
+    private(set) var corners: [(start: Int?, end: Int?)] = []
+    private var sides: [[Int?]] = []
     /// +1 si la pièce est à gauche du mur, du début vers la fin ; -1 à droite ; 0 si on ne sait pas.
     private(set) var inward: [Double] = []
     /// Bouts de mur qui ne touchent aucun autre mur : leur position vient seulement du scan d'Apple.
@@ -90,7 +91,9 @@ struct Frame {
             let edges = p.indices.map { k -> Line in sides[r][k].map { lines[$0] } ?? (p[k], (p[(k + 1) % n] - p[k]) / max(1e-9, norm(p[(k + 1) % n] - p[k]))) }
             out.rooms[r].outline = p.indices.map { k in
                 let before = edges[(k + n - 1) % n], after = edges[k]
-                if let x = Self.meet(before, after, 0.2), norm(x - p[k]) < 0.6 { return x }
+                // Un mur déplacé emmène ses coins aussi loin que lui.
+                let far = [sides[r][(k + n - 1) % n], sides[r][k]].reduce(0.6) { $0 + ($1.map { 2 * abs(moves[$0].offset) } ?? 0) }
+                if let x = Self.meet(before, after, 0.2), norm(x - p[k]) < far { return x }
                 return (onto(p[k], before) + onto(p[k], after)) / 2
             }
         }

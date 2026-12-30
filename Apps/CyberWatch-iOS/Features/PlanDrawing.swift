@@ -7,11 +7,13 @@ import UIKit
 /// Dessin du plan, le même à l'écran et dans le PDF. Le contexte UIKit doit être actif.
 enum PlanDrawing {
     struct Style {
-        var floor: UIColor, wall: UIColor, ink: UIColor, item: UIColor, door: UIColor, window: UIColor, line: CGFloat, text: CGFloat
-        static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
+        var floor: UIColor, wall: UIColor, ink: UIColor, item: UIColor, solid: UIColor, door: UIColor, window: UIColor, line: CGFloat, text: CGFloat
+        /// Équipements ajoutés à la main.
+        var fixture = UIColor.systemYellow
+        static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
         /// Vignette : la forme seule, un texte y serait illisible.
-        static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, door: UIColor(CW.green), window: .systemCyan, line: 1.8, text: 0)
-        static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5)
+        static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 1.8, text: 0)
+        static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), solid: UIColor(white: 0.55, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5, fixture: UIColor(red: 0.65, green: 0.2, blue: 0, alpha: 1))
     }
 
     /// Points par mètre pour que le niveau tienne dans la zone.
@@ -20,8 +22,8 @@ enum PlanDrawing {
         return min(size.width / max(b.max.x - b.min.x, 0.5), size.height / max(b.max.y - b.min.y, 0.5))
     }
 
-    static func draw(_ plan: FloorPlan, storey: Int, in area: CGRect, perMetre k: CGFloat, style s: Style, selected: UUID? = nil) {
-        let b = plan.bounds(storey: storey), middle = (b.min + b.max) / 2
+    static func draw(_ plan: FloorPlan, storey: Int, in area: CGRect, perMetre k: CGFloat, style s: Style, selected: UUID? = nil, around centre: V2? = nil) {
+        let b = plan.bounds(storey: storey), middle = centre ?? (b.min + b.max) / 2
         func at(_ p: V2) -> CGPoint { CGPoint(x: area.midX + (p.x - middle.x) * k, y: area.midY + (p.y - middle.y) * k) }
         func path(_ p: [V2], closed: Bool) -> UIBezierPath {
             let r = UIBezierPath()
@@ -32,7 +34,8 @@ enum PlanDrawing {
         func stroke(_ p: UIBezierPath, _ c: UIColor, _ width: CGFloat) { c.setStroke(); p.lineWidth = width; p.stroke() }
 
         for r in plan.rooms where r.storey == storey { s.floor.setFill(); path(r.outline, closed: true).fill() }
-        for i in plan.items where i.storey == storey { stroke(path(i.corners, closed: true), s.item, 1) }
+        for p in plan.solids(storey: storey) { s.solid.setFill(); path(p, closed: true).fill() }
+        for i in plan.items where i.storey == storey { stroke(path(i.corners, closed: true), i.id == selected ? s.door : s.item, i.id == selected ? 2.5 : 1) }
         for w in plan.walls where w.storey == storey {
             let p = path([w.start, w.end], closed: false)
             p.lineCapStyle = .square
@@ -44,6 +47,7 @@ enum PlanDrawing {
             let p = path([o.start, o.end], closed: false)
             stroke(p, s.floor, s.line + 2)
             let n = V2(-(o.end - o.start).y, (o.end - o.start).x) / o.width * Double(s.line / 2 / k)
+            if o.id == selected { stroke(p, UIColor(CW.orange), s.line * 2.4) }
             switch o.kind {
             // Fenêtre : double trait. Porte : trait plein. Passage : rien, le mur s'interrompt.
             case .window: for d in [n, -n] { stroke(path([o.start + d, o.end + d], closed: false), s.window, max(1, s.line * 0.3)) }
@@ -52,6 +56,7 @@ enum PlanDrawing {
             }
         }
         guard s.text > 0 else { return }
+        for f in plan.fixtures where f.storey == storey { symbol(f, plan, at: at(f.position), style: s, isSelected: f.id == selected) }
         for w in plan.walls where w.storey == storey {
             let text = Units.number(w.length, 2), font = UIFont.monospacedDigitSystemFont(ofSize: s.text, weight: .medium)
             guard text.size(withAttributes: [.font: font]).width + 6 < w.length * k else { continue }
@@ -60,6 +65,36 @@ enum PlanDrawing {
         }
         for r in plan.rooms where r.storey == storey && !r.outline.isEmpty {
             write([(r.name, .systemFont(ofSize: s.text * 1.15, weight: .semibold), s.wall), (Units.squareMetres(r.area) + (r.isComplete ? "" : " environ"), .monospacedDigitSystemFont(ofSize: s.text, weight: .regular), s.ink)], at: at(r.center), halo: s.floor)
+        }
+    }
+
+    /// Équipement : un rond pour l'éclairage, un demi-rond pour une prise, sinon son abréviation. Dessiné du côté de la pièce.
+    private static func symbol(_ f: FloorPlan.Fixture, _ plan: FloorPlan, at p: CGPoint, style s: Style, isSelected: Bool) {
+        let r = s.text * 0.62, ink = isSelected ? UIColor(CW.orange) : s.fixture
+        var n = CGVector.zero
+        if let w = plan.walls.first(where: { $0.id == f.wall }), w.length > 0 {
+            let l = plan.label(for: w, offset: 1).position - (w.start + w.end) / 2
+            n = CGVector(dx: l.x, dy: l.y)
+        }
+        let foot = CGPoint(x: p.x + n.dx * s.line / 2, y: p.y + n.dy * s.line / 2), c = f.wall == nil ? p : CGPoint(x: foot.x + n.dx * r * 1.5, y: foot.y + n.dy * r * 1.5)
+        func line(_ a: CGPoint, _ b: CGPoint) { let q = UIBezierPath(); q.move(to: a); q.addLine(to: b); q.lineWidth = isSelected ? 2 : 1.2; ink.setStroke(); q.stroke() }
+        func round(_ q: UIBezierPath, fill: Bool = true) { if fill { s.floor.setFill(); q.fill() }; q.lineWidth = isSelected ? 2 : 1.2; ink.setStroke(); q.stroke() }
+        switch f.kind {
+        case .light, .sconce:
+            if f.kind == .sconce { line(foot, c) }
+            round(UIBezierPath(arcCenter: c, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: true))
+            let d = r * 0.707
+            line(CGPoint(x: c.x - d, y: c.y - d), CGPoint(x: c.x + d, y: c.y + d)); line(CGPoint(x: c.x - d, y: c.y + d), CGPoint(x: c.x + d, y: c.y - d))
+        case .socket:
+            let a = atan2(n.dy, n.dx)
+            line(foot, CGPoint(x: c.x - n.dx * r, y: c.y - n.dy * r))
+            // Demi-rond ouvert vers la pièce.
+            round(UIBezierPath(arcCenter: c, radius: r, startAngle: a + .pi / 2, endAngle: a - .pi / 2, clockwise: true), fill: false)
+        case .lightSwitch:
+            line(c, CGPoint(x: c.x + (n.dx - n.dy) * r * 1.3, y: c.y + (n.dy + n.dx) * r * 1.3)); line(foot, c)
+            ink.setFill(); UIBezierPath(arcCenter: c, radius: r * 0.4, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+        default:
+            write([(f.kind.mark, .systemFont(ofSize: s.text * 0.8, weight: .bold), ink)], at: c, halo: s.floor)
         }
     }
 
@@ -107,7 +142,7 @@ enum PlanDrawing {
             bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
             UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
             put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
-            put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
+            put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain. Gris : épaisseur d'un mur.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
             put(note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
         }
         var y = CGFloat.infinity
@@ -121,7 +156,7 @@ enum PlanDrawing {
             for (t, x) in cells { put(t, f, CGPoint(x: x, y: y)) }
             y += 14
         }
-        row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.areaMargin), 280)], strong)
+        row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), (plan.areaMarginText, 280)], strong)
         for c in plan.checks { row([("Vérifié au mètre : \(plan.title(of: c.target))", 36), (Units.metres(c.actual), 280), ("scanné : \(Units.metres(c.measured))" + (c.isDoubtful ? ", à revérifier" : ""), 360)], body) }
         y += 8
         row([("Fiche de précision", 36)], strong)
@@ -130,10 +165,11 @@ enum PlanDrawing {
             // Le titre d'une pièce ne reste pas seul en bas de page.
             if y > 740 { y = .infinity } else { y += 8 }
             row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height) + " ± " + Units.centimetres(plan.margin(height: r.id)), 280), (Units.cubicMetres(r.volume), 375), (r.isComplete ? "" : "contour incomplet", 440)], strong)
-            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(wall: w.id)), 280), (((w.isCurved ? ["courbe (corde)"] : w.isSure ? [] : ["incertain"]) + plan.flaws(of: w.id)).joined(separator: ", "), 360)], body) }
+            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), (plan.marginText(wall: w.id), 280), (((w.isCurved ? ["courbe (corde)"] : w.isSure ? [] : ["incertain"]) + plan.flaws(of: w.id)).joined(separator: ", "), 360)], body) }
             let ground = plan.flaws(of: r.id)
             if !ground.isEmpty { row([("Sol", 50), (ground.joined(separator: ", "), 200)], body) }
-            for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
+            for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200), (plan.marginText(opening: o), 280)], body) }
+            for f in plan.fixtures where f.room == r.id { row([("\(f.kind.title) (\(f.kind.mark))", 50), ("à \(Units.metres(f.height)) du sol", 200), (plan.corner(of: f).map { "à \(Units.metres($0)) du coin" } ?? "", 280), (f.note, 375)], body) }
         }
         UIGraphicsEndPDFContext()
         return data as Data
@@ -144,12 +180,15 @@ struct PlanCanvas: View {
     let plan: FloorPlan, storey: Int
     var selected: UUID?
     var style = PlanDrawing.Style.screen
+    /// Vue figée pendant une retouche : le plan ne glisse pas sous le doigt.
+    var view: (centre: V2, perMetre: CGFloat, offset: CGSize)?
     var body: some View {
         Canvas { g, size in
             g.withCGContext { c in
                 UIGraphicsPushContext(c)
                 defer { UIGraphicsPopContext() }
                 let area = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
+                if let view { return PlanDrawing.draw(plan, storey: storey, in: area.offsetBy(dx: view.offset.width, dy: view.offset.height), perMetre: view.perMetre, style: style, selected: selected, around: view.centre) }
                 PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: style, selected: selected)
             }
         }

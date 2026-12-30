@@ -109,6 +109,39 @@ final class AppTests: XCTestCase {
     // MARK: Plan 3D
 
     /// Rendu hors écran : le bâtiment doit être dans le champ de la caméra, avec ses murs et ses fenêtres.
+    /// Tirer un mur au doigt, reculer d'une étape, y revenir : chaque glissement compte pour une seule retouche.
+    func testPlanIsEditedByFinger() throws {
+        let m = PlanEditModel(.example), salon = m.plan.rooms[0], wall = try XCTUnwrap(m.plan.walls(of: salon.id).max { $0.start.x + $0.end.x < $1.start.x + $1.end.x }), start = (wall.start + wall.end) / 2 + V2(0, 1.2)
+        m.touch(start, storey: 0, reach: 0.05)
+        XCTAssertEqual(m.choice, .wall(wall.id))
+        XCTAssertFalse(m.grab(salon.center, storey: 0, reach: 0.05), "loin du mur, c'est la vue qui bouge")
+        XCTAssertTrue(m.grab(start, storey: 0, reach: 0.05))
+        for x in stride(from: 0.02, through: 0.5, by: 0.02) { m.pull(to: start + V2(x, 0)) }
+        m.release()
+        XCTAssertEqual(m.plan.rooms[0].area, 22, accuracy: 0.05); XCTAssertEqual(m.plan.rooms[1].area, 10, accuracy: 0.05)
+        // Trop loin : le mur s'arrête au dernier endroit possible, avec une explication.
+        XCTAssertTrue(m.grab(start + V2(0.5, 0), storey: 0, reach: 0.05))
+        m.pull(to: start + V2(0.7, 0)); m.pull(to: start + V2(9, 0)); XCTAssertNotNil(m.problem)
+        m.release()
+        XCTAssertEqual(m.plan.rooms[0].area, 22.8, accuracy: 0.05)
+        m.undo(); XCTAssertEqual(m.plan.rooms[0].area, 22, accuracy: 0.05)
+        m.undo(); XCTAssertEqual(m.plan, .example); XCTAssertFalse(m.isChanged); XCTAssertFalse(m.canUndo)
+        m.redo(); XCTAssertEqual(m.plan.rooms[0].area, 22, accuracy: 0.05)
+
+        // Un équipement posé, glissé, effacé.
+        m.adding = .socket
+        m.touch(salon.center, storey: 0, reach: 0.05)
+        guard case .fixture(let id) = m.choice else { return XCTFail("la prise n'est pas choisie") }
+        let at = try XCTUnwrap(m.plan.fixtures.first).position
+        XCTAssertTrue(m.grab(at, storey: 0, reach: 0.05)); m.pull(to: at + V2(0.4, 0.4)); m.release()
+        XCTAssertGreaterThan(abs(try XCTUnwrap(m.plan.fixtures.first).position.x - at.x) + abs(try XCTUnwrap(m.plan.fixtures.first).position.y - at.y), 0.3)
+        m.undo(); XCTAssertEqual(m.plan.fixtures.first?.id, id)
+        m.undo(); XCTAssertTrue(m.plan.fixtures.isEmpty); XCTAssertNil(m.choice)
+        m.adding = .light
+        m.touch(V2(-5, -5), storey: 0, reach: 0.05)
+        XCTAssertNotNil(m.problem); XCTAssertNil(m.choice)
+    }
+
     func testSceneShowsTheBuilding() throws {
         let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), (scene, camera, _) = PlanScene.scene(.example, nil), r = SCNRenderer(device: gpu)
         r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true

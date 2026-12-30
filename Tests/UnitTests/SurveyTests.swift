@@ -270,7 +270,7 @@ final class SurveyTests: XCTestCase {
         XCTAssertEqual(pairs.count { $0.0 == 0 && $0.1 == "SECTION" }, pairs.count { $0.0 == 0 && $0.1 == "ENDSEC" })
         XCTAssertEqual(pairs.last?.1, "EOF")
         XCTAssertEqual(pairs.count { $0.0 == 0 && $0.1 == "EOF" }, 1)
-        XCTAssertEqual(pairs.count { $0.0 == 0 && $0.1 == "LINE" }, 12 + 4 + 4)
+        XCTAssertEqual(pairs.count { $0.0 == 0 && $0.1 == "LINE" }, 12 + 4 + 4 + 4, "murs, ouvertures, table, épaisseur de la cloison")
         XCTAssertTrue(p.dxf.allSatisfy(\.isASCII))
         XCTAssertTrue(pairs.contains { $0.0 == 1 && $0.1.hasPrefix("Sejour") && $0.1.hasSuffix("20,0 m2") })
     }

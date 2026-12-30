@@ -101,6 +101,13 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public private(set) var prior = Bias.unknown
     public private(set) var bias = Bias.unknown
 
+    /// Retouches faites à la main, appliquées par-dessus le relevé.
+    public internal(set) var edits = Edits()
+    public private(set) var fixtures: [Fixture] = []
+    /// Autres faces de chaque mur, et murs dont la longueur dépend d'un mur déplacé.
+    private(set) var backs: [UUID: [Back]] = [:]
+    private(set) var stretched: Set<UUID> = []
+
     public var walls: [Wall] { shape.walls }
     public var openings: [Opening] { shape.openings }
     public var items: [Item] { shape.items }
@@ -202,13 +209,14 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Fichiers
 
-    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior }
+    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior, edits }
     /// Plans enregistrés avant les vraies mesures multiples.
     private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
     /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
     public func encode(to e: any Encoder) throws {
         var c = e.container(keyedBy: Key.self)
         try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(reliefs, forKey: .reliefs); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
+        if !edits.isEmpty { try c.encode(edits, forKey: .edits) }
     }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
@@ -218,6 +226,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             // Absents des plans d'avant ; un relief abîmé ne fait pas perdre le plan.
             reliefs = ((try? c.decodeIfPresent([UUID: Relief].self, forKey: .reliefs)) ?? [:]).filter { $0.value.isValid }
             checks = try c.decode([Check].self, forKey: .checks); prior = try c.decode(Bias.self, forKey: .prior)
+            edits = (try? c.decodeIfPresent(Edits.self, forKey: .edits)) ?? Edits()
         } else {
             let o = try d.container(keyedBy: OldKey.self)
             surveyed = Shape(walls: try o.decode([Wall].self, forKey: .walls), openings: try o.decode([Opening].self, forKey: .openings), items: try o.decode([Item].self, forKey: .items), rooms: try o.decode([Room].self, forKey: .rooms))
@@ -244,6 +253,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     }
     /// Ajuste tout le plan à une vraie mesure. L'écart se répartit selon ce qui est le moins sûr : l'échelle de l'iPhone d'abord, puis les murs mal vus.
     public mutating func check(_ target: UUID, actual: Double, at date: Date = Date()) throws {
+        if try fit(target, to: actual) { return }
         let hole = surveyed.openings.first { $0.id == target }?.width
         guard let scanned = hole ?? surveyed.walls.first(where: { $0.id == target })?.length ?? surveyed.rooms.first(where: { $0.id == target })?.height, scanned > 0 else { return }
         // Une porte est courte : l'erreur de ses bords y pèse plus que sur un mur.
@@ -259,8 +269,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     private static let hidden = 0.006, inset = 0.004, tape = 0.003
 
     /// Inconnues : angle et décalage de chaque mur, recul commun, échelle. Repart toujours du plan scanné.
-    private mutating func adjust() {
-        let frame = Frame(surveyed), w = surveyed.walls, n = w.count * 2 + 2, known = precision
+    mutating func adjust() {
+        let frame = Frame(surveyed), w = surveyed.walls, pushes = w.indices.map { (edits.pushes[w[$0].id] ?? 0) * (frame.inward[$0] == 0 ? 1 : frame.inward[$0]) }, n = w.count * 2 + 2, known = precision
         var covariance = [Double](repeating: 0, count: n * n), pivots = w.map { ($0.start + $0.end) / 2 }
         let index = Dictionary(zip((known?.walls ?? []).map(\.id), 0...), uniquingKeysWith: { a, _ in a }), rows = w.map { x in index[x.id].flatMap { known!.walls[$0].views > 0 ? $0 : nil } }
         for i in w.indices {
@@ -281,7 +291,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         covariance[(n - 2) * n + n - 2] = Self.inset * Self.inset
         // Sans remesure, l'échelle est moins sûre : les surfaces de RoomPlan sont publiées 5 à 6 % trop petites.
         covariance[(n - 1) * n + n - 1] = pow(known == nil && prior == .unknown ? 0.0125 : prior.sigma, 2)
-        func built(_ x: [Double]) -> Shape { frame.shape(w.indices.map { (pivots[$0], x[2 * $0], x[2 * $0 + 1]) }, inset: x[n - 2], scale: 1 + x[n - 1]) }
+        // Les vraies mesures ont été prises sur les murs tels qu'ils sont : elles se comparent au plan sans les murs déplacés à la main.
+        var isPushed = false
+        func built(_ x: [Double]) -> Shape { frame.shape(w.indices.map { (pivots[$0], x[2 * $0], x[2 * $0 + 1] - (isPushed ? pushes[$0] / (1 + x[n - 1]) : 0)) }, inset: x[n - 2], scale: 1 + x[n - 1]) }
         /// Toutes les longueurs, surfaces et hauteurs du plan, dans un ordre fixe.
         func values(_ s: Shape) -> [Double] { s.walls.map(\.length) + s.rooms.map(\.area) + s.rooms.map(\.height) + [s.rooms.reduce(0) { $0 + $1.area }] }
         var x = [Double](repeating: 0, count: n); x[n - 1] = prior.scale
@@ -306,14 +318,20 @@ public struct FloorPlan: Codable, Sendable, Equatable {
                 for (i, k) in used.enumerated() { checks[k].isDoubtful = abs(gaps[i]) > 4 * (Update.variance(covariance, j[targets[k]!]) + sigmas[i] * sigmas[i]).squareRoot() }
             }
         }
+        let asScanned = checks.isEmpty ? [] : values(built(x))
+        isPushed = true
         shape = built(x)
         // Une porte mesurée prend sa vraie largeur. Trop courte pour dire quoi que ce soit du reste du plan.
         for c in checks { if let i = shape.openings.firstIndex(where: { $0.id == c.target }), shape.openings[i].width > 0 {
             let o = shape.openings[i], middle = (o.start + o.end) / 2, half = (o.end - o.start) / o.width * (c.actual / 2)
             shape.openings[i].start = middle - half; shape.openings[i].end = middle + half
         } }
+        fixtures = Self.dress(&shape, edits, scale: 1 + x[n - 1])
+        stretched = Set(w.indices.filter { i in [frame.corners[i].start, frame.corners[i].end].contains { $0.map { pushes[$0] != 0 } == true } }.map { w[$0].id })
+        backs = [:]
+        backs = pairs()
         let v = values(shape), j = slopes(v), sd = j.map { Update.variance(left, $0) }, r = rooms.count
-        for k in checks.indices { if let t = targets[k] { checks[k].gap = v[t] - checks[k].actual } }
+        for k in checks.indices { if let t = targets[k] { checks[k].gap = asScanned[t] - checks[k].actual } }
         margins = Margins()
         for i in w.indices { margins.walls[w[i].id] = 2 * (sd[i] + Double(frame.loose[i]) * 0.03 * 0.03 + (w[i].isSure ? 0 : 0.03 * 0.03)).squareRoot() }
         for i in 0..<r {

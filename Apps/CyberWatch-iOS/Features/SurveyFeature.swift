@@ -115,6 +115,7 @@ struct BuildingView: View {
     @State private var name = ""
     @State private var isRenaming = false
     @State private var isDeleting = false
+    @State private var isEditing = false
 
     var body: some View {
         if let b = app.survey.building(id) { content(b) } else { ContentUnavailableView("Plan supprimé", systemImage: "square.dashed").background(CW.background) }
@@ -131,6 +132,7 @@ struct BuildingView: View {
         }
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .sheet(item: $file) { ShareSheet(file: $0) }
+        .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
         .quickLookPreview($preview)
         .alert("Nom du bâtiment", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
@@ -145,12 +147,13 @@ struct BuildingView: View {
         Section {
             Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
             if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
-            Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340)
+            Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
+            Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }.buttonStyle(.bordered).controlSize(.large)
         }
     }
     private func summary(_ p: FloorPlan) -> some View {
         Section {
-            fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.areaMargin))
+            fact("Surface", Units.squareMetres(p.area), p.areaMarginText)
             ForEach(p.storeys.dropFirst(), id: \.self) { s in
                 climb(p, to: s)
             }
@@ -247,8 +250,11 @@ struct RoomView: View {
         List {
             Section { PlanCanvas(plan: p, storey: r.storey, selected: selected).frame(height: 260) }.cyberRow()
             Section("Pièce") {
-                TextField("Nom", text: $name).onSubmit(rename)
-                LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) ± \(Units.squareMetres(p.margin(area: r.id)))")
+                HStack {
+                    TextField("Nom", text: $name).onSubmit(rename)
+                    Menu { ForEach(Self.names, id: \.self) { n in Button(n) { name = n; rename() } } } label: { Image(systemName: "list.bullet") }.accessibilityLabel("Choisir un nom")
+                }
+                LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) \(p.marginText(area: r.id))")
                 LabeledContent("Hauteur", value: "\(Units.metres(r.height)) ± \(Units.centimetres(p.margin(height: r.id)))")
                 LabeledContent("Périmètre", value: Units.metres(r.perimeter))
                 LabeledContent("Volume", value: Units.cubicMetres(r.volume))
@@ -265,7 +271,7 @@ struct RoomView: View {
                             if p.checks.contains(where: { $0.target == w.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
                             Spacer()
                             Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.green)
-                            Text("± " + Units.centimetres(p.margin(wall: w.id))).font(.caption).foregroundStyle(CW.secondary)
+                            Text(p.marginText(wall: w.id)).font(.caption).foregroundStyle(CW.secondary)
                         }
                     }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
                 }
@@ -279,6 +285,14 @@ struct RoomView: View {
                 } header: { Text("Sol") } footer: { Text("Creux et bosses d'au moins 1 cm, à confirmer avec une grande règle. Un meuble ou un tapis peut se voir comme une bosse.") }.cyberRow()
             }
             let holes = p.openings.filter { $0.room == room }
+            let fixtures = p.fixtures.filter { $0.room == room }
+            if !fixtures.isEmpty {
+                Section("Équipements") {
+                    ForEach(fixtures) { f in
+                        LabeledContent { Text("à \(Units.metres(f.height)) du sol").monospacedDigit() } label: { Text(f.kind.title); if !f.note.isEmpty { Text(f.note) } }
+                    }
+                }.cyberRow()
+            }
             if !holes.isEmpty {
                 Section {
                     ForEach(holes) { o in
@@ -288,7 +302,7 @@ struct RoomView: View {
                                 if p.checks.contains(where: { $0.target == o.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
                                 Spacer()
                                 Text("\(Units.metres(o.width)) × \(Units.metres(o.height))").monospacedDigit().foregroundStyle(CW.green)
-                                Text("± " + Units.centimetres(p.margin(opening: o))).font(.caption).foregroundStyle(CW.secondary)
+                                Text(p.marginText(opening: o)).font(.caption).foregroundStyle(CW.secondary)
                             }
                         }.accessibilityHint("Saisir sa vraie largeur")
                     }
@@ -306,6 +320,7 @@ struct RoomView: View {
             Button("Annuler", role: .cancel) {}
         } message: { Text(p.openings.contains { $0.id == target } ? "Mesurez la largeur de l'ouverture, d'un bord à l'autre. Seule cette ouverture change." : "Mesurez d'une face à l'autre, sans la plinthe. Tout le plan s'ajustera à cette longueur.") }
     }
+    private static let names = ["Entrée", "Salon", "Séjour", "Cuisine", "Salle à manger", "Chambre", "Bureau", "Salle de bain", "Salle d'eau", "WC", "Couloir", "Dressing", "Cellier", "Buanderie", "Garage", "Cave", "Combles", "Terrasse"]
     private func rename() {
         guard let old = app.survey.building(building)?.plan.rooms.first(where: { $0.id == room })?.name, old != name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         app.survey.change(building) { $0.plan.rename(room, to: name) }

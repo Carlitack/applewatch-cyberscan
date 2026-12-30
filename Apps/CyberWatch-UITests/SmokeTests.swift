@@ -124,6 +124,37 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<6 where !(ground.exists && ground.isHittable) { app.swipeUp(velocity: .slow) }
         shot("69-sol"); XCTAssertTrue(isPainted(ground))
     }
+    /// Une cloison poussée, une porte et une prise ajoutées : le plan gardé les contient, et tout s'annule.
+    func testPlanCanBeEdited() {
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        plan.tap()
+        let edit = app.buttons["Modifier le plan"]
+        for _ in 0..<4 where !(edit.exists && edit.isHittable) { app.swipeUp(velocity: .slow) }
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Modifier le plan"].waitForExistence(timeout: 10))
+        let drawing = app.descendants(matching: .any)["Plan du niveau 1"].firstMatch
+        XCTAssertTrue(drawing.waitForExistence(timeout: 5)); shot("90-modifier")
+        app.buttons["Choisir"].tap()
+        app.buttons["Salon"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 2, Salon'")).firstMatch.tap()
+        let more = app.buttons["Agrandir la pièce de 10 centimètres"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        for _ in 0..<5 { more.tap() }
+        XCTAssertEqual(drawing.value as? String, "Salon, 22,0 m². Chambre, 10,0 m²"); shot("91-mur-deplace")
+        app.buttons["Annuler la retouche"].tap()
+        XCTAssertEqual(drawing.value as? String, "Salon, 21,6 m². Chambre, 10,4 m²")
+        app.buttons["Rétablir"].tap()
+        app.buttons["Ajouter : porte"].tap()
+        XCTAssertTrue(app.textFields["Depuis le coin gauche"].waitForExistence(timeout: 5)); shot("92-porte")
+        app.buttons["Équipement"].tap()
+        app.buttons["Prise"].tap()
+        drawing.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(app.textFields["Hauteur du sol"].waitForExistence(timeout: 5)); shot("93-prise")
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.descendants(matching: .any)["Plan du niveau 1"].firstMatch.value as? String, "Salon, 22,0 m². Chambre, 10,0 m²"); shot("94-plan-modifie")
+    }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
         open("Scanner")
