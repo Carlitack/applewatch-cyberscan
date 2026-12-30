@@ -53,6 +53,7 @@ struct ToolsView: View {
     var body: some View {
         List {
             LabRow().cyberRow()
+            tool("Plan 3D", "Scan LiDAR, plan coté, mesures", "cube.transparent") { SurveyView() }
             tool("Wi-Fi", "Connexion, latence, DNS", "wifi") { WiFiView() }
             tool("OSINT", "DNS, RDAP, certificats", "globe") { OSINTView() }
             tool("Vulnérabilités", "NVD, CISA KEV, EPSS", "ladybug") { VulnerabilitiesView() }

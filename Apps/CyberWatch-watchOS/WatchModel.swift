@@ -18,6 +18,10 @@ final class WatchModel {
     private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
     private(set) var pending = PendingCommands()
     var message: String?
+    /// Plan 3D ouvert sur l'iPhone : son dernier état, tant qu'il est joignable.
+    private(set) var survey: SurveyStatus?
+    private(set) var isAsking = false
+    @ObservationIgnored private var isDemonstrating = false
     @ObservationIgnored private var ticker: Task<Void, Never>?
 
     var hasData: Bool { snapshot.date != .distantPast }
@@ -55,6 +59,7 @@ final class WatchModel {
     }
 
     private func connectionChanged() {
+        if !link.isReachable, !isDemonstrating { survey = nil }
         guard link.isReachable else { return }
         // Même identifiant : l'iPhone reconnaît un renvoi et ne l'exécute pas deux fois.
         for m in pending.resendable() { Task { await transmit(m) } }
@@ -80,6 +85,36 @@ final class WatchModel {
         return m.id
     }
 
+    /// Geste pour le Plan 3D. Envoyé une seule fois : en retard, il n'aurait plus de sens.
+    func ask(_ c: SurveyCommand) {
+        guard !isDemonstrating, !isAsking else { return }
+        guard link.isReachable else { survey = nil; return }
+        if c != .status { WKInterfaceDevice.current().play(.click) }
+        isAsking = true
+        Task {
+            defer { isAsking = false }
+            do { if let r = try await link.send(.command(.survey(c))) { receive(r) } }
+            catch { survey = nil }
+        }
+    }
+    private func show(_ s: SurveyStatus) {
+        let feel = s.feel(after: survey)
+        survey = s
+        switch feel {
+        case .warning: WKInterfaceDevice.current().play(.notification)
+        case .done: WKInterfaceDevice.current().play(.success)
+        case nil: break
+        }
+    }
+    #if DEBUG
+    /// États inventés, pour les captures d'écran.
+    func demonstrateSurvey(_ kind: String) {
+        isDemonstrating = true
+        show(kind == "mesure" ? SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.point, .undo])
+            : SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom]))
+    }
+    #endif
+
     private func transmit(_ m: WatchMessage) async {
         // Échec d'envoi : la commande est conservée et renvoyée à la reconnexion pendant deux minutes.
         if let r = try? await link.send(m) { receive(r) }
@@ -104,6 +139,7 @@ final class WatchModel {
             guard snapshot.receive(a) else { return }
             ComplicationStore.save(snapshot)
             if a.severity >= .high { WKInterfaceDevice.current().play(.notification) }
+        case .survey(let s): show(s)
         case .lab: if let news = try? m.lab() { lab.receive(news) }
         case .failure(let reason): message = reason
         case .action: break

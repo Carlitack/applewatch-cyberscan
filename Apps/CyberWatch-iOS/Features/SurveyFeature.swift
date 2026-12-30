@@ -1,0 +1,384 @@
+import ARKit
+import CyberCore
+import CyberDesign
+import QuickLook
+import Survey
+import SwiftUI
+
+/// Accueil de l'outil : scanner, mesurer, et tout ce qui a été gardé.
+struct SurveyView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let s = app.survey
+        List {
+            Section {
+                action("Scanner un bâtiment", "Plan coté, pièce par pièce", "viewfinder") { ScanView(survey: s) }
+                action("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: s) }
+            } footer: {
+                Text(ScanModel.isSupported ? "Précision de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. La marge est toujours affichée." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles.")
+            }
+            Section("Mes plans") {
+                ForEach(s.buildings) { b in
+                    NavigationLink { BuildingView(id: b.id) } label: {
+                        VStack(alignment: .leading) {
+                            Text(b.name).font(.headline)
+                            Text("\(Units.squareMetres(b.plan.area)) · \(b.plan.rooms.count) pièce\(b.plan.rooms.count > 1 ? "s" : "") · \(b.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(CW.secondary)
+                        }
+                    }.cyberRow()
+                }
+                if s.buildings.isEmpty { Text("Aucun plan pour l'instant.").foregroundStyle(CW.secondary).cyberRow() }
+            }
+            if !s.measures.isEmpty {
+                Section {
+                    ForEach(s.measures) { m in
+                        HStack {
+                            Label(m.name, systemImage: m.measure.kind.symbol)
+                            Spacer()
+                            VStack(alignment: .trailing) {
+                                Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                                Text(m.measure.marginText).font(.caption2).foregroundStyle(CW.secondary)
+                            }
+                        }.accessibilityElement(children: .combine).cyberRow()
+                    }.onDelete { s.deleteMeasures($0) }
+                } header: {
+                    HStack {
+                        Text("Mes mesures")
+                        Spacer()
+                        ShareLink(item: s.measures.map { "\($0.name) : \($0.measure.text) (\($0.measure.marginText))" }.joined(separator: "\n")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Partager les mesures")
+                    }
+                }
+            }
+        }
+        .navigationTitle("Plan 3D").cyberScreen()
+    }
+    private func action(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
+        NavigationLink(destination: destination) {
+            Label {
+                VStack(alignment: .leading) { Text(title).font(.headline); Text(detail).font(.caption).foregroundStyle(CW.secondary) }
+            } icon: { Image(systemName: symbol).foregroundStyle(CW.green) }
+        }.cyberRow()
+    }
+}
+
+// MARK: Bâtiment
+
+struct BuildingView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let id: UUID
+    @State private var storey = 0
+    @State private var is3D = false
+    @State private var file: ExportFile?
+    @State private var preview: URL?
+    @State private var name = ""
+    @State private var isRenaming = false
+    @State private var isDeleting = false
+
+    var body: some View {
+        if let b = app.survey.building(id) { content(b) } else { ContentUnavailableView("Plan supprimé", systemImage: "square.dashed").background(CW.background) }
+    }
+
+    private func content(_ b: Building) -> some View {
+        let p = b.plan
+        return List {
+            Section {
+                Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
+                if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
+                Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340)
+            }.cyberRow()
+            Section {
+                fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.margin(area: p.area)))
+                ForEach(p.storeys.dropFirst(), id: \.self) { s in
+                    if let c = p.climb(to: s) { fact("Du niveau \(s) au \(s + 1)", Units.metres(c.scan), c.barometer.map { "baromètre : \(Units.number($0, 1)) m" } ?? "± " + Units.centimetres(p.margin(length: c.scan))) }
+                }
+                if let r = p.reference {
+                    fact("Échelle corrigée", Units.metres(r.actual), "scanné : \(Units.metres(r.measured))")
+                    Button("Annuler la correction", systemImage: "arrow.uturn.backward") { app.survey.change(id) { $0.plan.removeCalibration() } }
+                }
+            } header: { Text("Ensemble") } footer: {
+                if p.reference == nil { Text("Pour plus de précision, mesurez un mur au laser ou au mètre, puis corrigez-le dans sa pièce : tout le plan se met à l'échelle.") }
+            }.cyberRow()
+            Section("Pièces") {
+                ForEach(p.rooms) { r in
+                    NavigationLink { RoomView(building: id, room: r.id) } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(r.name)
+                                if !r.isComplete { Label("Contour incomplet", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(CW.orange) }
+                            }
+                            Spacer()
+                            Text(Units.squareMetres(r.area)).monospacedDigit().foregroundStyle(CW.green)
+                        }
+                    }
+                }
+            }.cyberRow()
+            Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(p) }.id(p) }.cyberRow()
+            Section("Partager") {
+                export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
+                export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(p.dxf.utf8)) }
+                export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(p.csv)".utf8)) }
+                export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(p).obj.utf8)) }
+                if app.survey.archive.hasModel(id) {
+                    export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.export("\(b.name).usdz", try Data(contentsOf: app.survey.archive.model(id))) }
+                    Button("Voir le modèle chez vous, en vrai", systemImage: "arkit") { preview = app.survey.archive.model(id) }
+                }
+            }.cyberRow()
+            Section {
+                Button("Placer ici sur la carte", systemImage: "mappin.and.ellipse") { Task { await app.map.dropHere(name: b.name, note: "Plan 3D, \(Units.squareMetres(p.area))") } }
+                Button("Renommer", systemImage: "pencil") { name = b.name; isRenaming = true }
+                Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
+            } footer: { Text("Ce plan reste sur cet iPhone. Il décrit l'intérieur d'un lieu : ne le partagez qu'avec des personnes de confiance.") }.cyberRow()
+        }
+        .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
+        .sheet(item: $file) { ShareSheet(file: $0) }
+        .quickLookPreview($preview)
+        .alert("Nom du bâtiment", isPresented: $isRenaming) {
+            TextField("Nom", text: $name)
+            Button("Enregistrer") { let n = name.trimmingCharacters(in: .whitespacesAndNewlines); if !n.isEmpty { app.survey.change(id) { $0.name = String(n.prefix(60)) } } }
+            Button("Annuler", role: .cancel) {}
+        }
+        .confirmationDialog("Supprimer ce plan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) { app.survey.delete(id); dismiss() }
+        }
+    }
+    private func fact(_ title: String, _ value: String, _ detail: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            VStack(alignment: .trailing) {
+                Text(value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                Text(detail).font(.caption2).foregroundStyle(CW.secondary)
+            }
+        }.accessibilityElement(children: .combine)
+    }
+    private func export(_ title: String, _ symbol: String, _ make: @escaping () -> ExportFile?) -> some View { Button(title, systemImage: symbol) { file = make() } }
+}
+
+struct RoomView: View {
+    @Environment(AppModel.self) private var app
+    let building: UUID, room: UUID
+    @State private var selected: UUID?
+    @State private var name = ""
+    @State private var actual = ""
+    @State private var isCorrecting = false
+
+    var body: some View {
+        if let p = app.survey.building(building)?.plan, let r = p.rooms.first(where: { $0.id == room }) { content(p, r) }
+    }
+    private func content(_ p: FloorPlan, _ r: FloorPlan.Room) -> some View {
+        List {
+            Section { PlanCanvas(plan: p, storey: r.storey, selected: selected).frame(height: 260) }.cyberRow()
+            Section("Pièce") {
+                TextField("Nom", text: $name).onSubmit(rename)
+                LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) ± \(Units.squareMetres(p.margin(area: r.area)))")
+                LabeledContent("Hauteur", value: "\(Units.metres(r.height)) ± \(Units.centimetres(p.margin(length: r.height)))")
+                LabeledContent("Périmètre", value: Units.metres(r.perimeter))
+                LabeledContent("Volume", value: Units.cubicMetres(r.volume))
+                if !r.isComplete { Text("Il manque un mur : la surface est approchée. Rescannez la pièce pour un contour fermé.").font(.caption).foregroundStyle(CW.orange) }
+            }.cyberRow()
+            Section {
+                ForEach(Array(p.walls(of: room).enumerated()), id: \.element.id) { i, w in
+                    Button { selected = w.id } label: {
+                        HStack {
+                            Text("Mur \(i + 1)").foregroundStyle(.white)
+                            if !w.isSure { Text("incertain").font(.caption).foregroundStyle(CW.orange) }
+                            Spacer()
+                            Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.green)
+                            Text("± " + Units.centimetres(p.margin(length: w.length))).font(.caption).foregroundStyle(CW.secondary)
+                        }
+                    }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
+                }
+                if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { actual = ""; isCorrecting = true }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
+            } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan.") }.listRowSeparatorTint(CW.stroke)
+            let holes = p.openings.filter { $0.room == room }
+            if !holes.isEmpty { Section("Ouvertures") { ForEach(holes) { LabeledContent($0.kind.title, value: "\(Units.metres($0.width)) × \(Units.metres($0.height))") } }.cyberRow() }
+            let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title).sorted { $0.key < $1.key }
+            if !items.isEmpty { Section("Reconnu par l'iPhone") { ForEach(items, id: \.key) { LabeledContent($0.key, value: "\($0.value.count)") } }.cyberRow() }
+        }
+        .navigationTitle(r.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
+        .onAppear { name = r.name }
+        .onDisappear(perform: rename)
+        .alert("Longueur vérifiée", isPresented: $isCorrecting) {
+            TextField("En mètres, par exemple 4,25", text: $actual).keyboardType(.decimalPad)
+            Button("Corriger", action: correct)
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("Tout le plan sera mis à l'échelle de cette longueur.") }
+    }
+    private func rename() {
+        guard let old = app.survey.building(building)?.plan.rooms.first(where: { $0.id == room })?.name, old != name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        app.survey.change(building) { $0.plan.rename(room, to: name) }
+    }
+    private func correct() {
+        guard let selected else { return }
+        guard let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Longueur illisible. Écrivez-la en mètres, par exemple 4,25.") }
+        app.survey.change(building) { try $0.plan.calibrate(wall: selected, actual: v) }
+    }
+}
+
+// MARK: Scan
+
+private struct Hosted<V: UIView>: UIViewRepresentable {
+    let view: V
+    func makeUIView(context: Context) -> V { view }
+    func updateUIView(_ v: V, context: Context) {}
+}
+
+/// Consigne en cours, au-dessus de l'image.
+private struct AdviceBanner: View {
+    let text: String?, isUrgent: Bool
+    var body: some View {
+        if let text {
+            Label(text, systemImage: isUrgent ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                .font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
+                .foregroundStyle(isUrgent ? .black : .white).background(isUrgent ? AnyShapeStyle(CW.orange) : AnyShapeStyle(.ultraThinMaterial), in: .capsule)
+                .padding(.horizontal).transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}
+
+struct ScanView: View {
+    @State private var model: ScanModel
+    init(survey: SurveyModel) { _model = State(initialValue: ScanModel(survey)) }
+
+    var body: some View {
+        if let id = model.finished { BuildingView(id: id) }
+        else if ScanModel.isSupported || model.isDemonstration { camera }
+        else { NoLiDAR(what: "Le scan") }
+    }
+    private var isWorking: Bool { if case .working = model.phase { true } else { false } }
+    private var camera: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            #if canImport(RoomPlan) && !targetEnvironment(simulator)
+            Hosted(view: model.view).ignoresSafeArea()
+            #endif
+            VStack {
+                AdviceBanner(text: model.advice?.text, isUrgent: model.advice?.isUrgent ?? false)
+                Spacer()
+                panel
+            }.animation(.snappy, value: model.advice?.text)
+        }
+        .navigationTitle("Pièce \(model.rooms.count + 1)").navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isWorking)
+        .toolbar(.hidden, for: .tabBar)
+        .onAppear { model.appear() }
+        .onDisappear { model.disappear() }
+        .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
+        .sensoryFeedback(.success, trigger: model.rooms.count)
+    }
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let p = model.problem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange) }
+            switch model.phase {
+            case .ready where model.rooms.isEmpty:
+                Text("Avant de commencer").font(.headline)
+                Text("Allumez les lumières et ouvrez les portes. Tenez l'iPhone debout, faites lentement le tour de la pièce en visant les murs du sol au plafond. 9 × 9 m et 5 minutes au plus par pièce.").font(.callout).foregroundStyle(CW.secondary)
+                main("Scanner la pièce", "viewfinder") { Task { await model.startRoom() } }
+            case .ready:
+                Text("\(model.rooms.count) pièce\(model.rooms.count > 1 ? "s" : "") sur le plan").font(.headline)
+                Text("Gardez l'app ouverte et marchez jusqu'à la pièce suivante, iPhone devant vous : c'est ainsi que les pièces s'assemblent.").font(.callout).foregroundStyle(CW.secondary)
+                main("Scanner la pièce suivante", "viewfinder") { Task { await model.startRoom() } }
+                Button { Task { await model.finishBuilding() } } label: { Label("Terminer le plan", systemImage: "flag.checkered").frame(maxWidth: .infinity) }.buttonStyle(.bordered).controlSize(.large)
+            case .scanning:
+                HStack {
+                    Text(model.summary).font(.headline).contentTransition(.numericText())
+                    Spacer()
+                    if let s = model.startedAt { Text(s, style: .timer).monospacedDigit().foregroundStyle(CW.secondary) }
+                }
+                main("Pièce finie", "checkmark") { model.finishRoom() }
+                Button("Recommencer cette pièce", systemImage: "arrow.counterclockwise") { model.restartRoom() }.font(.callout).frame(maxWidth: .infinity)
+            case .working(let what):
+                HStack(spacing: 12) { ProgressView(); Text("\(what)…").font(.headline) }.frame(maxWidth: .infinity).padding(.vertical, 8)
+            }
+        }
+        .padding().background(.ultraThinMaterial, in: .rect(cornerRadius: 22)).padding()
+    }
+    private func main(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black)
+    }
+}
+
+private struct NoLiDAR: View {
+    let what: String
+    var body: some View {
+        ContentUnavailableView("LiDAR absent", systemImage: "viewfinder", description: Text("\(what) demande un iPhone Pro, avec son LiDAR.")).background(CW.background)
+    }
+}
+
+// MARK: Mètre
+
+struct MeterView: View {
+    @State private var model: MeterModel
+    @State private var name = ""
+    @State private var isKeeping = false
+    init(survey: SurveyModel) { _model = State(initialValue: MeterModel(survey)) }
+
+    var body: some View {
+        if MeterModel.isSupported || model.isDemonstration { camera } else { NoLiDAR(what: "Le mètre") }
+    }
+    private var camera: some View {
+        ZStack {
+            // Le viseur est centré sur l'image, pas sur la zone sûre : c'est ce point-là que le LiDAR lit.
+            Hosted(view: model.view).overlay { crosshair }.ignoresSafeArea()
+            VStack {
+                kinds
+                AdviceBanner(text: model.problem ?? model.aim.advice ?? (model.isOnEdge ? "Bord : visez un peu à l'intérieur" : nil), isUrgent: model.problem != nil)
+                Spacer()
+                panel
+            }
+        }
+        .navigationTitle("Mesurer").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
+        .task {
+            await model.appear()
+            #if DEBUG
+            model.demonstrate()
+            #endif
+        }
+        .onDisappear { model.disappear() }
+        .sensoryFeedback(.success, trigger: model.shots.count) { $1 > $0 }
+        .sensoryFeedback(.error, trigger: model.problem) { $1 != nil }
+        .alert("Garder cette mesure", isPresented: $isKeeping) {
+            TextField("Nom, par exemple Porte d'entrée", text: $name)
+            Button("Garder") { if let r = model.result { model.survey.keep(r, name: name); model.reset() } }
+            Button("Annuler", role: .cancel) {}
+        }
+    }
+    private var isReady: Bool { if case .ready = model.aim { true } else { false } }
+    private var crosshair: some View {
+        ZStack {
+            Circle().stroke(isReady ? (model.isOnEdge ? CW.orange : CW.green) : .white.opacity(0.5), lineWidth: 2).frame(width: model.isTaking ? 26 : 44)
+            Circle().fill(.white).frame(width: 5)
+        }.shadow(radius: 3).animation(.snappy, value: model.isTaking).accessibilityHidden(true)
+    }
+    private var kinds: some View {
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach(MeasureKind.allCases) { k in
+                    Button { model.kind = k } label: { Label(k.title, systemImage: k.symbol).font(.callout).padding(.horizontal, 12).padding(.vertical, 8).foregroundStyle(model.kind == k ? .black : .white).background(model.kind == k ? AnyShapeStyle(CW.green) : AnyShapeStyle(.ultraThinMaterial), in: .capsule) }
+                        .buttonStyle(.plain).accessibilityAddTraits(model.kind == k ? .isSelected : [])
+                }
+            }.padding(.horizontal)
+        }.scrollIndicators(.hidden).padding(.top, 8)
+    }
+    private var panel: some View {
+        // En vert : la mesure faite. En blanc : ce qu'elle serait si l'on prenait le point visé.
+        let shown = model.preview ?? model.result, isFixed = model.preview == nil
+        return VStack(spacing: 12) {
+            if let shown {
+                Text(shown.text).font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(isFixed ? CW.green : .white).lineLimit(1).minimumScaleFactor(0.6)
+                Text(shown.marginText).font(.headline.monospacedDigit()).foregroundStyle(CW.secondary)
+            } else { Text(model.kind.advice).font(.headline).multilineTextAlignment(.center).frame(minHeight: 60) }
+            if case .ready(let d) = model.aim { Text("Point visé à \(Units.metres(d)) · \(model.shots.count) point\(model.shots.count > 1 ? "s" : "") pris").font(.caption).foregroundStyle(CW.secondary) }
+            HStack {
+                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").font(.title2).frame(width: 56, height: 56) }.disabled(model.shots.isEmpty).accessibilityLabel("Annuler le point")
+                Spacer()
+                Button { model.isFull ? model.reset() : model.take() } label: {
+                    Image(systemName: model.isFull ? "arrow.counterclockwise" : "plus").font(.title.bold()).foregroundStyle(.black).frame(width: 76, height: 76).background(CW.green, in: .circle)
+                }.disabled(!model.isFull && (!isReady || model.isTaking)).opacity(!model.isFull && !isReady ? 0.4 : 1).accessibilityLabel(model.isFull ? "Nouvelle mesure" : "Prendre le point")
+                Spacer()
+                Button { name = ""; isKeeping = true } label: { Image(systemName: "square.and.arrow.down").font(.title2).frame(width: 56, height: 56) }.disabled(model.result == nil).accessibilityLabel("Garder la mesure")
+            }
+        }
+        .padding().frame(maxWidth: .infinity).background(.ultraThinMaterial, in: .rect(cornerRadius: 22)).padding()
+    }
+}

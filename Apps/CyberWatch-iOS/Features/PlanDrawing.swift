@@ -1,0 +1,211 @@
+import CyberDesign
+import SceneKit
+import Survey
+import SwiftUI
+import UIKit
+
+/// Dessin du plan, le même à l'écran et dans le PDF. Le contexte UIKit doit être actif.
+enum PlanDrawing {
+    struct Style {
+        var floor: UIColor, wall: UIColor, ink: UIColor, item: UIColor, door: UIColor, window: UIColor, line: CGFloat, text: CGFloat
+        static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
+        static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5)
+    }
+
+    /// Points par mètre pour que le niveau tienne dans la zone.
+    static func fit(_ plan: FloorPlan, _ storey: Int, in size: CGSize) -> CGFloat {
+        let b = plan.bounds(storey: storey)
+        return min(size.width / max(b.max.x - b.min.x, 0.5), size.height / max(b.max.y - b.min.y, 0.5))
+    }
+
+    static func draw(_ plan: FloorPlan, storey: Int, in area: CGRect, perMetre k: CGFloat, style s: Style, selected: UUID? = nil) {
+        let b = plan.bounds(storey: storey), middle = (b.min + b.max) / 2
+        func at(_ p: V2) -> CGPoint { CGPoint(x: area.midX + (p.x - middle.x) * k, y: area.midY + (p.y - middle.y) * k) }
+        func path(_ p: [V2], closed: Bool) -> UIBezierPath {
+            let r = UIBezierPath()
+            for (i, q) in p.enumerated() { i == 0 ? r.move(to: at(q)) : r.addLine(to: at(q)) }
+            if closed, !p.isEmpty { r.close() }
+            return r
+        }
+        func stroke(_ p: UIBezierPath, _ c: UIColor, _ width: CGFloat) { c.setStroke(); p.lineWidth = width; p.stroke() }
+
+        for r in plan.rooms where r.storey == storey { s.floor.setFill(); path(r.outline, closed: true).fill() }
+        for i in plan.items where i.storey == storey { stroke(path(i.corners, closed: true), s.item, 1) }
+        for w in plan.walls where w.storey == storey {
+            let p = path([w.start, w.end], closed: false)
+            p.lineCapStyle = .square
+            // En tirets : le scan n'est pas certain de ce mur.
+            if !w.isSure { p.setLineDash([s.line * 2.5, s.line * 2.5], count: 2, phase: 0) }
+            stroke(p, w.id == selected ? s.door : s.wall, w.id == selected ? s.line * 1.6 : s.line)
+        }
+        for o in plan.openings where o.storey == storey && o.width > 0 {
+            let p = path([o.start, o.end], closed: false)
+            stroke(p, s.floor, s.line + 2)
+            let n = V2(-(o.end - o.start).y, (o.end - o.start).x) / o.width * Double(s.line / 2 / k)
+            switch o.kind {
+            // Fenêtre : double trait. Porte : trait plein. Passage : rien, le mur s'interrompt.
+            case .window: for d in [n, -n] { stroke(path([o.start + d, o.end + d], closed: false), s.window, max(1, s.line * 0.3)) }
+            case .door: stroke(p, s.door, s.line * 0.7)
+            case .opening: break
+            }
+        }
+        for w in plan.walls where w.storey == storey {
+            let text = Units.number(w.length, 2), font = UIFont.monospacedDigitSystemFont(ofSize: s.text, weight: .medium)
+            guard text.size(withAttributes: [.font: font]).width + 6 < w.length * k else { continue }
+            let l = plan.label(for: w, offset: Double((s.line / 2 + s.text * 0.75) / k))
+            write([(text, font, w.id == selected ? s.door : s.ink)], at: at(l.position), angle: l.angle)
+        }
+        for r in plan.rooms where r.storey == storey && !r.outline.isEmpty {
+            write([(r.name, .systemFont(ofSize: s.text * 1.15, weight: .semibold), s.wall), (Units.squareMetres(r.area) + (r.isComplete ? "" : " environ"), .monospacedDigitSystemFont(ofSize: s.text, weight: .regular), s.ink)], at: at(r.center), halo: s.floor)
+        }
+    }
+
+    private static func write(_ lines: [(String, UIFont, UIColor)], at p: CGPoint, angle: Double = 0, halo: UIColor? = nil) {
+        guard let g = UIGraphicsGetCurrentContext() else { return }
+        g.saveGState()
+        defer { g.restoreGState() }
+        g.translateBy(x: p.x, y: p.y)
+        g.rotate(by: angle)
+        let rows = lines.map { t, f, c in NSAttributedString(string: t, attributes: [.font: f, .foregroundColor: c]) }, sizes = rows.map { $0.size() }
+        let height = sizes.reduce(0) { $0 + $1.height }, width = sizes.map(\.width).max() ?? 0
+        if let halo { halo.withAlphaComponent(0.85).setFill(); UIBezierPath(roundedRect: CGRect(x: -width / 2 - 3, y: -height / 2 - 1, width: width + 6, height: height + 2), cornerRadius: 3).fill() }
+        var y = -height / 2
+        for (r, z) in zip(rows, sizes) { r.draw(at: CGPoint(x: -z.width / 2, y: y)); y += z.height }
+    }
+
+    // MARK: PDF
+
+    private static let scales = [20.0, 25, 50, 75, 100, 200, 250, 500, 1000, 2000]
+    /// Points PDF par mètre à l'échelle 1:n. Un point vaut 1/72 de pouce.
+    static func perMetre(scale n: Double) -> Double { 72 / 0.0254 / n }
+
+    /// Un niveau par page A4, à une échelle exacte si l'on imprime à 100 %, puis le tableau des mesures.
+    static func pdf(_ b: Building) -> Data {
+        let plan = b.plan, date = b.createdAt.formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
+        let note = "Relevé au LiDAR d'un iPhone, le \(date). Longueurs à ± \(Units.centimetres(plan.margin(length: 1))) au moins, surfaces à ± \(plan.reference == nil ? 5 : 2) % environ. Ne remplace pas un relevé de géomètre."
+        let title = UIFont.systemFont(ofSize: 16, weight: .bold), small = UIFont.systemFont(ofSize: 7.5), body = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
+        func put(_ s: String, _ f: UIFont, _ p: CGPoint, _ c: UIColor = .black) { s.draw(at: p, withAttributes: [.font: f, .foregroundColor: c]) }
+
+        return UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { context in
+            for storey in plan.storeys {
+                let candidates = [CGSize(width: 595, height: 842), CGSize(width: 842, height: 595)].map { page -> (CGSize, CGRect, CGFloat) in
+                    let area = CGRect(x: 36, y: 78, width: page.width - 72, height: page.height - 146)
+                    return (page, area, fit(plan, storey, in: area.size))
+                }
+                guard let (page, area, most) = candidates.max(by: { $0.2 < $1.2 }) else { continue }
+                let scale = scales.first { perMetre(scale: $0) <= most } ?? scales.last!, k = perMetre(scale: scale)
+                context.beginPage(withBounds: CGRect(origin: .zero, size: page), pageInfo: [:])
+                put(b.name, title, CGPoint(x: 36, y: 30))
+                put("Niveau \(storey + 1) · Échelle 1:\(Int(scale)) sur A4, imprimé à 100 %", body, CGPoint(x: 36, y: 52), .darkGray)
+                draw(plan, storey: storey, in: area, perMetre: k, style: .print)
+                // Barre d'échelle : permet de vérifier l'impression à la règle.
+                let metres = [1.0, 2, 5, 10, 20, 50].last { $0 * k < 160 } ?? 1, y = page.height - 50, bar = UIBezierPath()
+                bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
+                UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
+                put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
+                put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
+                put(note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
+            }
+            var y = CGFloat.infinity
+            func row(_ cells: [(String, CGFloat)], _ f: UIFont) {
+                if y > 780 {
+                    context.beginPage(withBounds: CGRect(x: 0, y: 0, width: 595, height: 842), pageInfo: [:])
+                    put("Mesures · \(b.name)", title, CGPoint(x: 36, y: 30))
+                    put(note, small, CGPoint(x: 36, y: 815), .darkGray)
+                    y = 62
+                }
+                for (t, x) in cells { put(t, f, CGPoint(x: x, y: y)) }
+                y += 14
+            }
+            row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.margin(area: plan.area)), 280)], strong)
+            if let r = plan.reference { row([("Échelle corrigée : \(Units.metres(r.measured)) scannés pour \(Units.metres(r.actual)) vérifiés", 36)], body) }
+            for r in plan.rooms {
+                // Le titre d'une pièce ne reste pas seul en bas de page.
+                if y > 740 { y = .infinity } else { y += 8 }
+                row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height), 280), (Units.cubicMetres(r.volume), 360), (r.isComplete ? "" : "contour incomplet", 440)], strong)
+                for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(length: w.length)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
+                for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
+            }
+        }
+    }
+}
+
+struct PlanCanvas: View {
+    let plan: FloorPlan, storey: Int
+    var selected: UUID?
+    var body: some View {
+        Canvas { g, size in
+            g.withCGContext { c in
+                UIGraphicsPushContext(c)
+                defer { UIGraphicsPopContext() }
+                let area = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
+                PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: .screen, selected: selected)
+            }
+        }
+        .accessibilityElement().accessibilityLabel("Plan du niveau \(storey + 1)")
+        .accessibilityValue(plan.rooms.filter { $0.storey == storey }.map { "\($0.name), \(Units.squareMetres($0.area))" }.joined(separator: ". "))
+    }
+}
+
+/// Volume du bâtiment, à faire tourner au doigt.
+struct PlanScene: UIViewRepresentable {
+    let plan: FloorPlan, storey: Int?
+    func makeUIView(context: Context) -> SCNView {
+        let v = SCNView()
+        v.backgroundColor = .clear
+        v.allowsCameraControl = true
+        v.autoenablesDefaultLighting = true
+        v.antialiasingMode = .multisampling4X
+        v.defaultCameraController.interactionMode = .orbitTurntable
+        v.isAccessibilityElement = true
+        v.accessibilityLabel = "Vue 3D du bâtiment"
+        return v
+    }
+    func updateUIView(_ v: SCNView, context: Context) {
+        let key = Key(plan: plan, storey: storey)
+        guard context.coordinator.shown != key else { return }
+        context.coordinator.shown = key
+        (v.scene, v.pointOfView) = Self.scene(plan, storey)
+        v.defaultCameraController.target = v.scene.map { let b = $0.rootNode.boundingBox; return SCNVector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2) } ?? SCNVector3Zero
+    }
+    func makeCoordinator() -> Shown { Shown() }
+    struct Key: Equatable { var plan: FloorPlan, storey: Int? }
+    final class Shown { var shown: Key? }
+
+    static func scene(_ plan: FloorPlan, _ storey: Int?) -> (SCNScene, SCNNode) {
+        let scene = SCNScene(), mesh = Mesh(plan, storey: storey)
+        for (part, t) in mesh.triangles {
+            let normals = stride(from: 0, to: t.count, by: 3).flatMap { i -> [SCNVector3] in
+                let u = t[i + 1] - t[i], v = t[i + 2] - t[i], n = V3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x), l = max((n * n).sum().squareRoot(), 1e-12)
+                return Array(repeating: SCNVector3(n.x / l, n.y / l, n.z / l), count: 3)
+            }
+            let g = SCNGeometry(sources: [SCNGeometrySource(vertices: t.map { SCNVector3($0.x, $0.y, $0.z) }), SCNGeometrySource(normals: normals)],
+                                elements: [SCNGeometryElement(indices: (0..<Int32(t.count)).map { $0 }, primitiveType: .triangles)])
+            let m = SCNMaterial(), look: (UIColor, CGFloat) = switch part {
+            case .floors: (UIColor(white: 0.32, alpha: 1), 1)
+            case .walls: (.white, 0.5)
+            case .doors: (UIColor(CW.green), 0.65)
+            case .windows: (.systemCyan, 0.5)
+            case .items: (UIColor(CW.orange), 0.85)
+            }
+            m.diffuse.contents = look.0
+            m.transparency = look.1
+            m.isDoubleSided = true
+            m.lightingModel = .lambert
+            m.writesToDepthBuffer = look.1 > 0.8
+            g.materials = [m]
+            let n = SCNNode(geometry: g)
+            n.renderingOrder = look.1 > 0.8 ? 0 : 1
+            scene.rootNode.addChildNode(n)
+        }
+        let b = scene.rootNode.boundingBox, c = SCNVector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2)
+        let r = max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z, 1), camera = SCNNode()
+        camera.camera = SCNCamera()
+        camera.camera?.zNear = 0.05
+        camera.camera?.zFar = Double(r) * 20
+        camera.position = SCNVector3(c.x + r * 0.55, c.y + r * 1.15, c.z + r * 1.05)
+        camera.look(at: c)
+        scene.rootNode.addChildNode(camera)
+        return (scene, camera)
+    }
+}

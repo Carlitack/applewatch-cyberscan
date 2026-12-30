@@ -7,6 +7,7 @@ import LabCore
 import LabLink
 import NetworkScanner
 import PDFKit
+import Survey
 import WatchBridge
 import AppAudit
 import ServiceAudit
@@ -144,6 +145,93 @@ final class AppTests: XCTestCase {
         m.delete(m.atlas.places[0])
         XCTAssertTrue(m.watchPlaces.isEmpty)
     }
+    // MARK: Plan 3D
+
+    func testPlanPDFHasOnePagePerFloorThenTheTable() throws {
+        let b = Building(name: "Maison", plan: .example), pdf = try XCTUnwrap(PDFDocument(data: PlanDrawing.pdf(b)))
+        XCTAssertEqual(pdf.pageCount, 3)
+        let pages = (0..<3).map { pdf.page(at: $0)?.string ?? "" }
+        // Texte vectoriel : cherchable, et net à toute taille.
+        XCTAssertTrue(pages[0].contains("Salon") && pages[0].contains("5,00") && pages[0].contains("Échelle 1:50"), pages[0])
+        XCTAssertTrue(pages[1].contains("Niveau 2"), pages[1])
+        XCTAssertTrue(pages[2].contains("44,0 m²") && pages[2].contains("Mur 4") && pages[2].contains("0,90 m × 2,04 m"), pages[2])
+        // À 1:50, un mètre mesure 2 cm sur le papier.
+        XCTAssertEqual(PlanDrawing.perMetre(scale: 50) / 72 * 2.54, 2, accuracy: 1e-9)
+        let a = XCTAttachment(data: PlanDrawing.pdf(b), uniformTypeIdentifier: "com.adobe.pdf")
+        a.name = "plan.pdf"; a.lifetime = .keepAlways
+        add(a)
+    }
+    func testPlansAreKeptRenamedAndDeleted() throws {
+        let s = try app().survey, id = try XCTUnwrap(s.buildings.first?.id), room = try XCTUnwrap(s.buildings.first?.plan.rooms.first?.id)
+        s.change(id) { $0.plan.rename(room, to: "Atelier"); $0.name = "Grange" }
+        s.keep(Measure(kind: .distance, value: 1.2, margin: 0.02), name: " ")
+        s.reload()
+        XCTAssertEqual(s.building(id)?.name, "Grange")
+        XCTAssertEqual(s.building(id)?.plan.rooms.first?.name, "Atelier")
+        XCTAssertEqual(s.measures.map(\.name), ["Longueur"])
+        s.delete(id)
+        s.reload()
+        XCTAssertNil(s.building(id))
+    }
+    private func remote(_ c: SurveyCommand, sentAt date: Date = Date(), _ a: AppModel) async -> MessagePayload? { await a.watch.handle(.command(.survey(c), date: date))?.payload }
+    func testWatchDrivesTheMeterOnlyWhileItIsOpen() async throws {
+        let a = try app()
+        let closed = await remote(.point, a)
+        XCTAssertEqual(closed, .survey(.closed))
+        let m = MeterModel(a.survey)
+        a.survey.open(m)
+        guard case .survey(let empty)? = await remote(.status, a) else { return XCTFail("état attendu") }
+        XCTAssertEqual(empty.commands, [.point])
+        // Sans point, « Annuler » n'est pas proposé, donc refusé sans effet.
+        _ = await remote(.undo, a)
+        m.demonstrate()
+        guard case .survey(let done)? = await remote(.status, a) else { return XCTFail("état attendu") }
+        XCTAssertEqual(done.title, "2,43 m")
+        XCTAssertEqual(done.commands, [.undo])
+        // Un geste en retard ne fait rien.
+        guard case .failure? = await remote(.undo, sentAt: Date(timeIntervalSinceNow: -30), a) else { return XCTFail("refus attendu") }
+        XCTAssertEqual(m.shots.count, 2)
+        _ = await remote(.undo, a)
+        XCTAssertEqual(m.shots.count, 1)
+        a.survey.close(m)
+        let after = await remote(.undo, a)
+        XCTAssertEqual(after, .survey(.closed))
+        XCTAssertEqual(m.shots.count, 1)
+        // Rien au journal des opérations.
+        XCTAssertEqual(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).count, 0)
+    }
+    func testShakyPointIsRefused() throws {
+        let m = MeterModel(try app().survey)
+        // Une image isolée, sans demande, ne compte pas.
+        m.receive(V3(0, 0, -1), camera: .zero)
+        m.take()
+        for i in 0..<10 { m.receive(V3(Double(i) * 0.02, 0, -1), camera: .zero) }
+        XCTAssertTrue(m.shots.isEmpty)
+        XCTAssertNotNil(m.problem)
+        XCTAssertFalse(m.isTaking)
+        m.take()
+        XCTAssertNil(m.problem)
+        for i in 0..<10 { m.receive(V3(Double(i % 2) * 0.002, 0, -1), camera: .zero) }
+        XCTAssertEqual(m.shots.count, 1)
+        XCTAssertNil(m.result)
+        m.kind = .area
+        XCTAssertTrue(m.shots.isEmpty, "changer de mesure repart de zéro")
+    }
+    /// Le modèle décrit ; les chiffres viennent du relevé.
+    func testSheetRefusesInventedFigures() {
+        let p = FloorPlan.example
+        XCTAssertTrue(Assistant.hasNoFigure("Le salon a une porte. La pièce 1 a un passage.", in: p))
+        XCTAssertFalse(Assistant.hasNoFigure("Le salon mesure 25 m².", in: p))
+        let prompt = Assistant.sheetPrompt(p)
+        XCTAssertTrue(prompt.contains("Salon : ouvertures : fenêtre, porte ; équipements : table"), prompt)
+        XCTAssertFalse(prompt.contains("20,0"))
+        XCTAssertTrue(Assistant.figures(p).contains("Salon : 20,0 m², hauteur 2,50 m"))
+    }
+    func testCameraUseIsExplained() {
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription"))
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSMotionUsageDescription"))
+    }
+
     func testPDFPaginates() {
         let d = PDFDocument(data: PDFExport.render("# Titre\n" + String(repeating: "ligne accentuée é\n", count: 300)))
         XCTAssertGreaterThan(d?.pageCount ?? 0, 2)

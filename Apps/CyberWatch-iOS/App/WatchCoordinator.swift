@@ -15,20 +15,25 @@ import WatchBridge
 final class WatchCoordinator {
     let link = WatchLink()
     private let services: AppServices
-    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, lab: Lab
+    private let network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, survey: SurveyModel, lab: Lab
     @ObservationIgnored private var ledger: CommandLedger
     @ObservationIgnored private var fromWatch: Set<UUID> = []
     @ObservationIgnored private var lastPosture: Posture?
     private static let ledgerKey = "watch.ledger"
 
-    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, lab: Lab) {
-        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers; self.map = map; self.lab = lab
+    init(_ s: AppServices, network: NetworkModel, osint: OSINTModel, vulnerabilities: VulnerabilityModel, servers: ServersModel, map: MapModel, survey: SurveyModel, lab: Lab) {
+        services = s; self.network = network; self.osint = osint; self.vulnerabilities = vulnerabilities; self.servers = servers; self.map = map; self.survey = survey; self.lab = lab
         ledger = UserDefaults.standard.data(forKey: Self.ledgerKey).flatMap { try? JSONDecoder().decode(CommandLedger.self, from: $0) } ?? CommandLedger()
     }
 
     func start() {
         link.onMessage = { [weak self] in await self?.handle($0) }
         link.onStateChange = { [weak self] in self?.republish() }
+        survey.onStatus = { [weak self] s in
+            guard let link = self?.link, link.isReachable else { return }
+            // État instantané : inutile de le livrer plus tard.
+            Task { _ = try? await link.send(WatchMessage(module: .securityCenter, payload: .survey(s))) }
+        }
         lab.onChange { [weak self] in self?.link.publish(lab: $0) }
         link.activate()
     }
@@ -57,6 +62,10 @@ final class WatchCoordinator {
         case .execute(.refresh):
             guard let s = snapshot() else { return reply(message, .failed, "Données indisponibles") }
             return WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed()))
+        case .execute(.survey(let command)):
+            // Un geste, pas une opération : rien au journal, et jamais en retard.
+            guard command == .status || message.date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return WatchMessage(module: .securityCenter, payload: .failure("Geste arrivé trop tard. Recommencez.")) }
+            return WatchMessage(module: .securityCenter, payload: .survey(survey.answer(command)))
         case .execute(.stopAll):
             return reply(message, .completed, "\(services.operations.stopAll()) opération(s) interrompue(s)")
         case .execute(.cancel(let id)):
@@ -90,7 +99,7 @@ final class WatchCoordinator {
         case .refreshVulnerabilities: await vulnerabilities.refreshDeclared(id: id)
         case .checkServer(let server): await servers.check(server, id: id)
         case .runCommand(let server, let command, let confirmed): await servers.run(command, service: nil, on: server, confirmed: confirmed, origin: .watch, id: id)
-        case .refresh, .stopAll, .cancel, .acknowledgeAlert: break // traités de façon synchrone ci-dessus
+        case .refresh, .stopAll, .cancel, .acknowledgeAlert, .survey: break // traités de façon synchrone ci-dessus
         }
     }
 

@@ -19,6 +19,7 @@ struct CyberWatchWatchApp: App {
                     // Captures automatiques : « -cwScreen sites -cwSites exemple.fr ».
                     let d = UserDefaults.standard
                     d.string(forKey: "cwSites")?.split(separator: ",").forEach { _ = tools.add(String($0)) }
+                    d.string(forKey: "cwSurvey").map(model.demonstrateSurvey)
                     router.screen = d.string(forKey: "cwScreen").flatMap(WatchRouter.Screen.init(rawValue:))
                     // À part : ce téléchargement retardait la preuve de vie, et l'écran passait pour figé.
                     if router.screen == .cve { Task { await tools.loadExploited() } }

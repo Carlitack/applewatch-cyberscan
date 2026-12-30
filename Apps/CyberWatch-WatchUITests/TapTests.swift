@@ -34,6 +34,30 @@ final class TapTests: XCTestCase {
         shot("reglages")
     }
 
+    // MARK: Plan 3D
+
+    func testSurveyWithoutPhoneSaysSo() {
+        app.terminate()
+        app.launchArguments += ["-cwScreen", "survey"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["iPhone injoignable"].waitForExistence(timeout: 30))
+        app.buttons["Actualiser"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["iPhone injoignable"].exists)
+        shot("plan3d-sans-iphone")
+    }
+    func testSurveyRemoteShowsScanAndMeasure() {
+        for (kind, button, text) in [("scan", "Pièce finie", "Ralentissez"), ("mesure", "Prendre le point", "± 3 cm")] {
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-cwScreen", "survey", "-cwSurvey", kind]
+            app.launch()
+            let b = app.buttons[button].firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 30), kind)
+            XCTAssertTrue(b.isHittable, "le bouton principal doit être visible sans dérouler : \(visibleButtons())")
+            XCTAssertTrue(app.staticTexts[text].exists || app.descendants(matching: .any)[text].exists, text)
+            shot("plan3d-\(kind)")
+        }
+    }
+
     // MARK: Cymatique
 
     private var figure: XCUIElement { app.images["Figure calculée"] }

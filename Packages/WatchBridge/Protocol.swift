@@ -12,6 +12,8 @@ public enum WatchAction: Codable, Sendable, Equatable {
     case acknowledgeAlert(id: UUID)
     case cancel(operationID: UUID)
     case stopAll
+    /// Télécommande du scan et du mètre : un geste immédiat, sans effet si l'écran n'est pas ouvert sur l'iPhone.
+    case survey(SurveyCommand)
 
     public var module: ModuleID {
         switch self {
@@ -19,7 +21,7 @@ public enum WatchAction: Codable, Sendable, Equatable {
         case .lookup: .osint
         case .refreshVulnerabilities: .vulnerabilities
         case .checkServer, .runCommand: .servers
-        case .refresh, .acknowledgeAlert, .cancel, .stopAll: .securityCenter
+        case .refresh, .acknowledgeAlert, .cancel, .stopAll, .survey: .securityCenter
         }
     }
     public var title: String {
@@ -33,6 +35,7 @@ public enum WatchAction: Codable, Sendable, Equatable {
         case .acknowledgeAlert: "Acquittement"
         case .cancel: "Annulation"
         case .stopAll: "Arrêt d'urgence"
+        case .survey: "Plan 3D"
         }
     }
 }
@@ -46,6 +49,7 @@ public enum MessagePayload: Codable, Sendable, Equatable {
     case snapshot(DashboardSnapshot)
     /// Message du labo, déjà encodé : ce module n'a pas à connaître son contenu.
     case lab(Data)
+    case survey(SurveyStatus)
     case failure(String)
 }
 
@@ -70,7 +74,7 @@ public struct WatchMessage: Codable, Sendable, Equatable, Identifiable {
         case .action: .command
         case .operation(let o): o.status.isFinal ? .result : .status
         case .alert: .alert
-        case .snapshot, .lab: .synchronization
+        case .snapshot, .lab, .survey: .synchronization
         case .failure: .error
         }
     }

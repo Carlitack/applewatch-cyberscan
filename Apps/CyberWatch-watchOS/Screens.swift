@@ -25,6 +25,8 @@ struct DashboardScreen: View {
                 }.font(.caption2).minimumScaleFactor(0.8)
             }.listRowBackground(Color.clear)
             if let e = model.latest { CommandRow(entry: e) }
+            // En haut pendant un scan : c'est ce qu'on cherche du doigt à ce moment-là.
+            if let v = model.survey, v.stage != .closed { NavigationLink { SurveyScreen() } label: { Label("Plan 3D en cours", systemImage: "cube.transparent").foregroundStyle(CW.green) } }
             Section("Sur la montre") {
                 link("Carte", "map.fill", nil) { MapScreen() }
                 link("Cymatique", "circle.hexagongrid.fill", nil) { CymaScreen() }
@@ -41,6 +43,7 @@ struct DashboardScreen: View {
                 NavigationLink { ToolsScreen() } label: { Label("Outils", systemImage: "wrench.and.screwdriver") }
             }
             Section("Avec l'iPhone") {
+                link("Plan 3D", "cube.transparent", nil) { SurveyScreen() }
                 link("Alertes", "bell.fill", s.alertCount, warn: s.alertCount > 0) { AlertsScreen() }
                 link("Réseau", "network", s.deviceCount) { NetworkScreen() }
                 if let risk = s.networkRisk {
@@ -79,7 +82,7 @@ struct DashboardScreen: View {
             switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen()
             case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
             case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen()
-            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen(); case .cyma: CymaScreen()
+            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen(); case .cyma: CymaScreen(); case .survey: SurveyScreen()
             case .lab: LabScreen(); case .labStop: LabStopScreen(); case .settings: SettingsScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }

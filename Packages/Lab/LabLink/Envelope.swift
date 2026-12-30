@@ -13,7 +13,7 @@ extension WatchMessage {
         switch payload {
         case .lab(let data): try WristMessage(decoding: data)
         case .failure(let why): throw CyberError.unavailable(why)
-        case .action, .operation, .alert, .snapshot: nil
+        case .action, .operation, .alert, .snapshot, .survey: nil
         }
     }
 }

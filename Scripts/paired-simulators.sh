@@ -44,6 +44,12 @@ for s in radar internet sites cve; do
   sleep 9
   xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
 done
+# Télécommande du Plan 3D : l'état affiché au poignet vient de l'iPhone, par le vrai lien.
+xcrun simctl launch --terminate-running-process "$phone" com.carlitack.cyberwatch -uiTesting -cwSurvey scan
+sleep 6
+xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey
+sleep 12
+xcrun simctl io "$watch" screenshot "$out/paire-plan3d.png"
 if [ $ok = 1 ]; then
   echo "WATCHCONNECTIVITY: instantané de l'iPhone reçu par la montre"
 else

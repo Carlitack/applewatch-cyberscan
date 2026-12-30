@@ -1,0 +1,317 @@
+import ARKit
+import AVFoundation
+import CyberCore
+import Foundation
+import simd
+import Survey
+import UIKit
+import WatchBridge
+// RoomPlan n'existe pas sur simulateur : l'écran y annonce qu'il faut un iPhone avec LiDAR.
+#if canImport(RoomPlan) && !targetEnvironment(simulator)
+import RoomPlan
+#endif
+
+/// Scan d'un bâtiment, une pièce après l'autre, dans un même repère : c'est ce qui permet de les assembler.
+@Observable
+final class ScanModel: SurveyStation {
+    enum Phase: Equatable { case ready, scanning, working(String) }
+    struct Counts: Equatable { var walls = 0, doors = 0, windows = 0, items = 0 }
+
+    private(set) var phase = Phase.ready { didSet { if phase != oldValue { survey.statusChanged() } } }
+    private(set) var counts = Counts() { didSet { if counts != oldValue { survey.statusChanged() } } }
+    /// Pièces déjà relevées. Le plan est gardé après chacune : rien n'est perdu si l'app s'arrête.
+    private(set) var rooms: [RoomScan] = []
+    private(set) var advice: (text: String, isUrgent: Bool)?
+    private(set) var problem: String?
+    /// Plan terminé, à ouvrir.
+    private(set) var finished: UUID?
+    private(set) var startedAt: Date?
+    let survey: SurveyModel
+    @ObservationIgnored private var building: UUID?
+    @ObservationIgnored private var isDiscarding = false
+    @ObservationIgnored private var hint: (text: String, isUrgent: Bool)?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private let barometer = PhoneBarometer()
+    @ObservationIgnored private var altitude: Double?
+
+    init(_ s: SurveyModel) {
+        survey = s
+        #if DEBUG
+        if s.isTesting { demonstrate() }
+        #endif
+    }
+
+    // MARK: Montre
+
+    var status: SurveyStatus {
+        let done = rooms.isEmpty ? "Aucune pièce relevée" : "\(rooms.count) pièce\(rooms.count > 1 ? "s" : "") relevée\(rooms.count > 1 ? "s" : "")"
+        return switch phase {
+        case .ready: SurveyStatus(stage: .ready, title: "Pièce \(rooms.count + 1)", detail: problem ?? done, commands: Self.isSupported ? [.startRoom] + (rooms.isEmpty ? [] : [.finishBuilding]) : [])
+        case .scanning: SurveyStatus(stage: .scanning, title: "Pièce \(rooms.count + 1)", detail: summary, advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.finishRoom])
+        case .working(let what): SurveyStatus(stage: .working, title: what, detail: done)
+        }
+    }
+    func perform(_ c: SurveyCommand) {
+        switch c {
+        case .startRoom: Task { await startRoom() }
+        case .finishRoom: finishRoom()
+        case .finishBuilding: Task { await finishBuilding() }
+        case .status, .point, .undo: break
+        }
+    }
+    var summary: String {
+        func n(_ v: Int, _ one: String) -> String { "\(v) \(one)\(v > 1 ? "s" : "")" }
+        return [n(counts.walls, "mur"), n(counts.doors, "porte"), n(counts.windows, "fenêtre")].joined(separator: ", ")
+    }
+
+    // MARK: Écran
+
+    func appear() {
+        survey.open(self)
+        guard Self.isSupported else { return }
+        UIApplication.shared.isIdleTimerDisabled = true
+        barometer.start()
+    }
+    func disappear() {
+        ticker?.cancel(); ticker = nil
+        isDiscarding = true
+        stopCapture()
+        barometer.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
+        survey.close(self)
+    }
+
+    private func setAdvice(_ a: (text: String, isUrgent: Bool)?) {
+        guard a?.text != advice?.text else { return }
+        advice = a
+        survey.statusChanged()
+    }
+    private func keep(_ plan: FloorPlan) {
+        if let building, survey.building(building) != nil { survey.change(building) { $0.plan = plan } }
+        else {
+            let b = Building(name: "Bâtiment du \(Date().formatted(.dateTime.day().month().hour().minute()))", plan: plan)
+            building = b.id
+            survey.store(b)
+        }
+    }
+
+    #if DEBUG
+    private(set) var isDemonstration = false
+    private func demonstrate() {
+        isDemonstration = true
+        phase = .scanning
+        counts = Counts(walls: 4, doors: 1, windows: 2, items: 3)
+        advice = ("Ralentissez", true)
+        startedAt = Date()
+    }
+    #else
+    let isDemonstration = false
+    #endif
+
+    #if canImport(RoomPlan) && !targetEnvironment(simulator)
+    static var isSupported: Bool { RoomCaptureSession.isSupported }
+
+    // MARK: Capture
+
+    @ObservationIgnored private let ar = ARSession()
+    @ObservationIgnored private(set) lazy var view = RoomCaptureView(frame: .zero, arSession: ar)
+    @ObservationIgnored private var captured: [CapturedRoom] = []
+    @ObservationIgnored private var proxy: CaptureProxy?
+
+    func startRoom() async {
+        guard phase == .ready else { return }
+        problem = nil
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            problem = "Caméra refusée. Réglages › CYBER WATCH › Appareil photo."
+            survey.statusChanged()
+            return
+        }
+        guard phase == .ready else { return }
+        if proxy == nil {
+            let p = CaptureProxy { [weak self] e in Task { @MainActor in self?.receive(e) } }
+            proxy = p
+            view.captureSession.delegate = p
+        }
+        isDiscarding = false
+        hint = nil
+        counts = Counts()
+        altitude = barometer.altitude
+        startedAt = Date()
+        phase = .scanning
+        view.captureSession.run(configuration: RoomCaptureSession.Configuration())
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                self?.watchOver()
+            }
+        }
+    }
+    func finishRoom() {
+        guard phase == .scanning else { return }
+        ticker?.cancel(); ticker = nil
+        setAdvice(nil)
+        phase = .working("Mise en plan")
+        view.captureSession.stop(pauseARSession: false)
+        // RoomPlan rend toujours son relevé, en principe : ne pas rester bloqué s'il ne le fait pas.
+        let room = rooms.count, start = startedAt
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, phase == .working("Mise en plan"), rooms.count == room, startedAt == start else { return }
+            problem = "Le scan n'a rien rendu. Recommencez cette pièce."
+            phase = .ready
+        }
+    }
+    /// Oublie la pièce en cours, pas les précédentes.
+    func restartRoom() {
+        guard phase == .scanning else { return }
+        isDiscarding = true
+        finishRoom()
+    }
+    private func stopCapture() {
+        view.captureSession.stop(pauseARSession: true)
+        ar.pause()
+    }
+
+    /// Ce que RoomPlan ne signale pas : repérage perdu, scan trop long, iPhone trop chaud.
+    private func watchOver() {
+        guard phase == .scanning else { return }
+        if case .limited(let reason)? = ar.currentFrame?.camera.trackingState, reason != .initializing {
+            setAdvice((reason == .excessiveMotion ? "Ralentissez" : "Repérage perdu : revenez vers une zone déjà vue", true))
+        } else if let hint { setAdvice(hint) }
+        else if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { setAdvice(("L'iPhone chauffe : terminez cette pièce", true)) }
+        else if let startedAt, startedAt.timeIntervalSinceNow < -300 { setAdvice(("Plus de 5 minutes : terminez cette pièce", true)) }
+        else { setAdvice(nil) }
+    }
+
+    private func receive(_ e: CaptureProxy.Event) {
+        switch e {
+        case .update(let r):
+            guard phase == .scanning else { return }
+            counts = Counts(walls: r.walls.count, doors: r.doors.count, windows: r.windows.count, items: r.objects.count)
+        case .instruction(let text, let isUrgent): hint = text.map { ($0, isUrgent) }
+        case .ended(let data, let error): Task { await ended(data, error) }
+        }
+    }
+
+    private func ended(_ data: CapturedRoomData, _ error: (any Error)?) async {
+        ticker?.cancel(); ticker = nil
+        setAdvice(nil)
+        guard !isDiscarding else { phase = .ready; return }
+        phase = .working("Mise en plan")
+        do {
+            let room = try await Self.build(data)
+            guard !room.walls.isEmpty else { throw CyberError.unavailable("Aucun mur trouvé. Recommencez en visant les murs, du sol au plafond.") }
+            captured.append(room)
+            rooms.append(room.scan(altitude: altitude))
+            keep(FloorPlan(scans: rooms))
+            problem = error.map(Self.explain)
+        } catch let failure { problem = Self.explain(error ?? failure) }
+        phase = .ready
+    }
+    private nonisolated static func build(_ d: CapturedRoomData) async throws -> CapturedRoom { try await RoomBuilder(options: [.beautifyObjects]).capturedRoom(from: d) }
+    private nonisolated static func assemble(_ r: [CapturedRoom]) async throws -> CapturedStructure { try await StructureBuilder(options: [.beautifyObjects]).capturedStructure(from: r) }
+
+    /// Assemble les pièces. Si Apple refuse l'assemblage, le plan pièce par pièce, déjà gardé, reste valable : même repère.
+    func finishBuilding() async {
+        guard phase == .ready, let building, !captured.isEmpty else { return }
+        phase = .working("Assemblage du bâtiment")
+        ar.pause()
+        let model = survey.archive.model(building)
+        do {
+            if captured.count == 1 { try captured[0].export(to: model) }
+            else {
+                let s = try await Self.assemble(captured)
+                // Altitudes relevées pièce par pièce : à rattacher aux pièces assemblées.
+                let known = Dictionary(zip(captured.map(\.identifier), rooms.map(\.altitude)), uniquingKeysWith: { a, _ in a })
+                let scans = s.rooms.enumerated().map { i, r in r.scan(altitude: known[r.identifier] ?? (s.rooms.count == rooms.count ? rooms[i].altitude : nil)) }
+                if scans.count == rooms.count { keep(FloorPlan(scans: scans)) }
+                try s.export(to: model)
+            }
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: model.path)
+        } catch { survey.report("Le plan est gardé, mais sans le modèle 3D d'Apple : \(Self.explain(error))") }
+        phase = .ready
+        finished = building
+    }
+
+    private static func explain(_ e: any Error) -> String {
+        guard let c = e as? RoomCaptureSession.CaptureError else { return e.localizedDescription }
+        return switch c {
+        case .exceedSceneSizeLimit: "Zone trop grande pour un seul scan : terminez ce plan, puis commencez-en un autre."
+        case .worldTrackingFailure: "Repérage perdu. Recommencez cette pièce, plus lentement."
+        case .deviceTooHot: "L'iPhone est trop chaud. Laissez-le refroidir quelques minutes."
+        case .deviceNotSupported: "Cet iPhone n'a pas de LiDAR."
+        default: c.localizedDescription
+        }
+    }
+    #else
+    static let isSupported = false
+    func startRoom() async {}
+    func finishRoom() {}
+    func restartRoom() {}
+    func finishBuilding() async {}
+    private func stopCapture() {}
+    #endif
+}
+
+extension Pose {
+    nonisolated init(_ m: simd_float4x4) {
+        func v(_ c: SIMD4<Float>) -> V3 { V3(Double(c.x), Double(c.y), Double(c.z)) }
+        self.init(x: v(m.columns.0), y: v(m.columns.1), z: v(m.columns.2), center: v(m.columns.3))
+    }
+}
+
+#if canImport(RoomPlan) && !targetEnvironment(simulator)
+/// Les rappels arrivent sur une file de RoomPlan. Tout ce qui est transmis est une copie.
+private nonisolated final class CaptureProxy: RoomCaptureSessionDelegate, @unchecked Sendable {
+    enum Event: Sendable { case update(CapturedRoom), instruction(String?, isUrgent: Bool), ended(CapturedRoomData, (any Error)?) }
+    private let send: @Sendable (Event) -> Void
+    init(_ send: @escaping @Sendable (Event) -> Void) { self.send = send }
+    private static func text(_ i: RoomCaptureSession.Instruction) -> (String, Bool)? {
+        switch i {
+        case .normal: nil
+        case .moveCloseToWall: ("Approchez-vous du mur", false)
+        case .moveAwayFromWall: ("Éloignez-vous du mur", false)
+        case .turnOnLight: ("Trop sombre : allumez la lumière", true)
+        case .slowDown: ("Ralentissez", true)
+        case .lowTexture: ("Surface trop unie : visez un coin ou un meuble", false)
+        @unknown default: nil
+        }
+    }
+    func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) { send(.update(room)) }
+    func captureSession(_ session: RoomCaptureSession, didProvide instruction: RoomCaptureSession.Instruction) {
+        let i = Self.text(instruction)
+        send(.instruction(i?.0, isUrgent: i?.1 ?? false))
+    }
+    func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: (any Error)?) { send(.ended(data, error)) }
+}
+
+private nonisolated extension CapturedRoom {
+    func scan(altitude: Double?) -> RoomScan {
+        var names: [String] = []
+        for s in sections { if let n = Self.name(s.label), !names.contains(n) { names.append(n) } }
+        return RoomScan(id: identifier, name: names.isEmpty ? nil : names.joined(separator: " et "),
+                        surfaces: walls.map { Self.surface($0, .wall) } + floors.map { Self.surface($0, .floor) } + doors.map { Self.surface($0, .opening(.door)) }
+                            + windows.map { Self.surface($0, .opening(.window)) } + openings.map { Self.surface($0, .opening(.opening)) },
+                        objects: objects.map { .init(kind: Self.kind($0.category), pose: Pose($0.transform), size: V3(Double($0.dimensions.x), Double($0.dimensions.y), Double($0.dimensions.z))) },
+                        altitude: altitude)
+    }
+    static func surface(_ s: Surface, _ k: RoomScan.Surface.Kind) -> RoomScan.Surface {
+        .init(id: s.identifier, kind: k, pose: Pose(s.transform), width: Double(s.dimensions.x), height: Double(s.dimensions.y),
+              corners: s.polygonCorners.map { V3(Double($0.x), Double($0.y), Double($0.z)) }, parent: s.parentIdentifier, isSure: s.confidence != .low, isCurved: s.curve != nil)
+    }
+    static func name(_ l: Section.Label) -> String? {
+        switch l {
+        case .bathroom: "Salle de bains"; case .bedroom: "Chambre"; case .diningRoom: "Salle à manger"; case .kitchen: "Cuisine"; case .livingRoom: "Salon"
+        default: nil
+        }
+    }
+    static func kind(_ c: Object.Category) -> FloorPlan.Item.Kind {
+        switch c {
+        case .storage: .storage; case .refrigerator: .refrigerator; case .stove: .stove; case .bed: .bed; case .sink: .sink; case .washerDryer: .washer
+        case .toilet: .toilet; case .bathtub: .bathtub; case .oven: .oven; case .dishwasher: .dishwasher; case .table: .table; case .sofa: .sofa
+        case .chair: .chair; case .fireplace: .fireplace; case .television: .television; case .stairs: .stairs
+        @unknown default: .other
+        }
+    }
+}
+#endif

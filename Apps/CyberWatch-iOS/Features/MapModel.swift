@@ -328,6 +328,22 @@ final class MapModel {
         if let i = atlas.places.firstIndex(where: { $0.id == p.id }) { atlas.places[i] = p } else { atlas.places.insert(p, at: 0) }
         save()
     }
+    /// Pose un point là où l'on se trouve. Attend une position à 15 m près, vingt secondes au plus, et dit la précision obtenue.
+    func dropHere(name: String, note: String) async {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        guard ![.denied, .restricted].contains(manager.authorizationStatus) else { services.message = "Localisation refusée. Réglages › Confidentialité › Service de localisation › CYBER WATCH."; return }
+        let wasFollowing = updates != nil, start = Date()
+        follow()
+        defer { if !wasFollowing { pause() } }
+        while start.timeIntervalSinceNow > -20, !Task.isCancelled {
+            if let h = here, h.timestamp.timeIntervalSince(start) > -5, h.horizontalAccuracy <= 15 { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard let h = here, h.timestamp.timeIntervalSince(start) > -30 else { services.message = "Position introuvable. Réessayez près d'une fenêtre ou dehors."; return }
+        let margin = Int(h.horizontalAccuracy.rounded(.up))
+        store(Place(name: name, note: "\(note). Position GPS à ± \(margin) m.", point: GeoPoint(h.coordinate), icon: .home))
+        services.message = "« \(name) » est sur la carte, à ± \(margin) m."
+    }
     func delete(_ p: Place) { atlas.places.removeAll { $0.id == p.id }; save() }
     func delete(_ t: Track) { atlas.tracks.removeAll { $0.id == t.id }; save() }
     func export() -> ExportFile? {

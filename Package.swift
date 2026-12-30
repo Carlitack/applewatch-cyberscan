@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "CyberWatchKit", targets: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas",
+            "WatchBridge", "Database", "CryptoSecurity", "CyberDesign", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas", "Survey",
             "LabCore", "LabClient", "LabEngine", "LabLink", "LabScreens",
         ]),
         // Sous-ensemble pour la montre : moteurs qui se contentent de HTTPS et du Bluetooth, aucun secret.
@@ -50,6 +50,8 @@ let package = Package(
         .target(name: "ServiceAudit", dependencies: ["CyberCore", "OSINT", "PentestManager"], path: "Packages/ServiceAudit"),
         .target(name: "SecurityEngine", dependencies: ["CyberCore"], path: "Packages/SecurityEngine"),
         .target(name: "SensorKit", path: "Packages/SensorKit"),
+        // Plans et mesures : géométrie et exports, sans caméra. Le scan lui-même vit dans l'app iPhone.
+        .target(name: "Survey", path: "Packages/Survey"),
         .target(name: "Cymatics", path: "Packages/Cymatics"),
         .target(name: "Atlas", dependencies: ["CyberCore", "SensorKit"], path: "Packages/Atlas"),
         .target(name: "WatchBridge", dependencies: ["CyberCore"], path: "Packages/WatchBridge"),
@@ -65,7 +67,7 @@ let package = Package(
         .testTarget(name: "UnitTests", dependencies: [
             "CyberCore", "NetworkScanner", "BluetoothAnalyzer", "WiFiAnalyzer", "OSINT",
             "VulnerabilityMonitor", "SSHManager", "PentestManager", "SecurityEngine",
-            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas", "Cymatics",
+            "WatchBridge", "Database", "CryptoSecurity", "ServiceAudit", "AppAudit", "CaptureAnalyzer", "SensorKit", "Atlas", "Cymatics", "Survey",
         ], path: "Tests/UnitTests"),
         .testTarget(name: "IntegrationTests", dependencies: [
             "CyberCore", "NetworkScanner", "WiFiAnalyzer", "OSINT", "VulnerabilityMonitor", "SSHManager", "ServiceAudit", "Atlas", "SensorKit",

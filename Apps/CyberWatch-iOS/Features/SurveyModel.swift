@@ -1,0 +1,117 @@
+import Atlas
+import CoreLocation
+import CoreMotion
+import CyberCore
+import Foundation
+import Survey
+import WatchBridge
+
+/// Écran que la montre peut piloter tant qu'il est ouvert.
+protocol SurveyStation: AnyObject {
+    var status: SurveyStatus { get }
+    func perform(_ command: SurveyCommand)
+}
+
+/// Bâtiments et mesures gardés sur l'iPhone, et liaison avec la montre.
+@Observable
+final class SurveyModel {
+    let archive: SurveyArchive
+    let isTesting: Bool
+    private(set) var buildings: [Building] = []
+    private(set) var measures: [KeptMeasure] = []
+    @ObservationIgnored var onStatus: ((SurveyStatus) -> Void)?
+    @ObservationIgnored private weak var station: (any SurveyStation)?
+    @ObservationIgnored private var sent: SurveyStatus?
+    @ObservationIgnored private var sending: Task<Void, Never>?
+    private let services: AppServices
+    #if DEBUG
+    @ObservationIgnored private var demonstration: ScanModel?
+    #endif
+
+    init(_ s: AppServices, testing: Bool) {
+        services = s
+        isTesting = testing
+        archive = SurveyArchive(directory: testing ? .temporaryDirectory.appending(path: "Plans-\(UUID())") : .applicationSupportDirectory.appending(path: "Plans"))
+        #if DEBUG
+        if testing { s.attempt { try archive.save(Building(name: "Bâtiment d'essai", plan: .example)) } }
+        #endif
+        reload()
+        #if DEBUG
+        // Simulateurs jumelés : un scan inventé reste ouvert, pour vérifier que la montre en reçoit l'état.
+        if testing, UserDefaults.standard.string(forKey: "cwSurvey") == "scan" { let s = ScanModel(self); demonstration = s; open(s) }
+        #endif
+    }
+
+    func reload() {
+        do { buildings = try archive.load(); measures = try archive.measures() }
+        catch { services.message = error.localizedDescription }
+    }
+    func building(_ id: UUID) -> Building? { buildings.first { $0.id == id } }
+    /// Écrit d'abord sur le disque : l'écran ne montre jamais un plan qui n'est pas gardé.
+    func store(_ b: Building) {
+        services.attempt {
+            try archive.save(b)
+            if let i = buildings.firstIndex(where: { $0.id == b.id }) { buildings[i] = b } else { buildings.insert(b, at: 0) }
+        }
+    }
+    func change(_ id: UUID, _ body: (inout Building) throws -> Void) {
+        guard var b = building(id) else { return }
+        do { try body(&b); store(b) } catch { services.message = error.localizedDescription }
+    }
+    func delete(_ id: UUID) {
+        services.attempt { try archive.delete(id); buildings.removeAll { $0.id == id } }
+    }
+    func keep(_ m: Measure, name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        set([KeptMeasure(name: n.isEmpty ? m.kind.title : String(n.prefix(60)), measure: m)] + measures)
+    }
+    func deleteMeasures(_ rows: IndexSet) {
+        var m = measures
+        for i in rows.sorted(by: >) { m.remove(at: i) }
+        set(m)
+    }
+    private func set(_ m: [KeptMeasure]) { services.attempt { try archive.save(m); measures = m } }
+
+    func export(_ name: String, _ data: @autoclosure () throws -> Data) -> ExportFile? { services.attempt { try ExportFile(name: name, data: data()) } }
+    func report(_ text: String) { services.message = text }
+
+    // MARK: Montre
+
+    var status: SurveyStatus { station?.status ?? .closed }
+    func open(_ s: any SurveyStation) { station = s; statusChanged() }
+    func close(_ s: any SurveyStation) { if station === s { station = nil; statusChanged() } }
+
+    /// Regroupe les changements : deux envois par seconde suffisent au poignet.
+    func statusChanged() {
+        guard sending == nil else { return }
+        sending = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(sent == nil ? 0 : 400))
+            guard let self else { return }
+            sending = nil
+            let now = status
+            guard now != sent else { return }
+            sent = now
+            onStatus?(now)
+        }
+    }
+    /// Répond avec l'état d'après : la montre n'affiche que ce que l'iPhone a vraiment accepté.
+    func answer(_ command: SurveyCommand) -> SurveyStatus {
+        if let station, station.status.commands.contains(command) { station.perform(command) }
+        return status
+    }
+}
+
+/// Altitude relative donnée par le baromètre de l'iPhone. Facultative : sans elle, seul l'écart d'étage du scan est affiché.
+final class PhoneBarometer {
+    private(set) var altitude: Double?
+    private let altimeter = CMAltimeter()
+
+    func start() {
+        guard CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        altimeter.startRelativeAltitudeUpdates(to: .main) { @Sendable [weak self] data, _ in
+            guard let a = data?.relativeAltitude.doubleValue else { return }
+            Task { @MainActor in self?.altitude = a }
+        }
+    }
+    func stop() { altimeter.stopRelativeAltitudeUpdates(); altitude = nil }
+}

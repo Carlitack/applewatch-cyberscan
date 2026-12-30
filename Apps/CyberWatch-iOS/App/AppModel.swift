@@ -22,6 +22,7 @@ final class AppModel {
     let network: NetworkModel
     let wifi: WiFiModel
     let map: MapModel
+    let survey: SurveyModel
     let bluetooth: BluetoothModel
     let audit: AuditModel
     let appAudit: AppAuditModel
@@ -45,6 +46,7 @@ final class AppModel {
         network = NetworkModel(services)
         wifi = WiFiModel(services)
         map = MapModel(services, testing: testing)
+        survey = SurveyModel(services, testing: testing)
         bluetooth = BluetoothModel(services)
         audit = AuditModel(services)
         appAudit = AppAuditModel(services)
@@ -54,7 +56,7 @@ final class AppModel {
         vulnerabilities = VulnerabilityModel(services)
         servers = ServersModel(services)
         lab = Lab(testing: testing)
-        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers, map: map, lab: lab)
+        watch = WatchCoordinator(services, network: network, osint: osint, vulnerabilities: vulnerabilities, servers: servers, map: map, survey: survey, lab: lab)
         isLocked = settings.appLock
     }
 

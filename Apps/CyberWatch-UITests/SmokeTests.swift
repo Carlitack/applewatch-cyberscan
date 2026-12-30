@@ -38,6 +38,66 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5)); shot("20-reglages")
     }
 
+    func testPlanOpensInEveryView() {
+        open("Outils")
+        app.staticTexts["Plan 3D"].firstMatch.tap()
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10)); shot("60-plan3d")
+        plan.tap()
+        let drawing = app.descendants(matching: .any)["Plan du niveau 1"]
+        XCTAssertTrue(drawing.waitForExistence(timeout: 10))
+        XCTAssertEqual(drawing.value as? String, "Salon, 20,0 m². Chambre, 12,0 m²")
+        shot("61-plan")
+        app.buttons["Niveau 2"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 5))
+        app.buttons["Niveau 1"].tap()
+        app.buttons["3D"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du bâtiment"].waitForExistence(timeout: 10))
+        sleep(2); shot("62-3d")
+        app.buttons["Plan"].tap()
+
+        // Correction d'échelle : le mur de 5 m en fait 5,10, la surface suit.
+        let room = app.staticTexts["Salon"].firstMatch
+        for _ in 0..<5 where !room.isHittable { app.swipeUp(velocity: .slow) }
+        room.tap()
+        let wall = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 1'")).firstMatch
+        for _ in 0..<5 where !(wall.exists && wall.isHittable) { app.swipeUp(velocity: .slow) }
+        wall.tap(); shot("63-piece")
+        let fix = app.buttons["J'ai mesuré ce mur"]
+        for _ in 0..<5 where !(fix.exists && fix.isHittable) { app.swipeUp(velocity: .slow) }
+        fix.tap()
+        let field = app.textFields["En mètres, par exemple 4,25"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("5,1")
+        app.buttons["Corriger"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 1' AND label CONTAINS '5,10 m'")).firstMatch.waitForExistence(timeout: 5)); shot("64-echelle")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let pdf = app.buttons["Plan coté (PDF)"]
+        for _ in 0..<8 where !(pdf.exists && pdf.isHittable) { app.swipeUp(velocity: .slow) }
+        shot("65-partager")
+        pdf.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "la feuille de partage ne s'ouvre pas"); shot("66-feuille")
+    }
+    /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
+    func testScanAndMeasureScreensOpen() {
+        open("Outils")
+        app.staticTexts["Plan 3D"].firstMatch.tap()
+        app.staticTexts["Mesurer"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2,43 m"].waitForExistence(timeout: 10)); shot("70-mesure")
+        app.buttons["Garder la mesure"].tap()
+        let name = app.textFields["Nom, par exemple Porte d'entrée"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Couloir")
+        app.buttons["Garder"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Couloir'")).firstMatch.waitForExistence(timeout: 5))
+        app.staticTexts["Scanner un bâtiment"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Pièce finie"].waitForExistence(timeout: 10)); shot("71-scan")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Plan 3D"].waitForExistence(timeout: 5))
+    }
+
     func testMapPointIsPlacedAndEdited() {
         open("Carte")
         let add = app.buttons["Ajouter un point"]

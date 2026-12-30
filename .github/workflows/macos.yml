@@ -23,7 +23,7 @@ on:
       montre:
         description: Écrans de la montre à essayer
         type: choice
-        options: [tout, cyma]
+        options: [tout, cyma, plan3d]
         default: tout
 permissions:
   contents: read
@@ -114,11 +114,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/watch-smoke.sh ${{ inputs.montre == 'cyma' && 'cyma' || 'radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map cyma lab labStop settings' }}
+      - run: Scripts/watch-smoke.sh ${{ inputs.montre == 'cyma' && 'cyma' || inputs.montre == 'plan3d' && 'survey' || 'radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map cyma survey lab labStop settings' }}
       - run: Scripts/watch-taps.sh
         if: ${{ !cancelled() }}
         env:
-          ESSAIS: ${{ inputs.montre == 'cyma' && 'TapTests/testCymaticsAnswersToCrownAndSound TapTests/testCymaticsListChangesRoseAndDisplay TapTests/testCymaticsBenches' || '' }}
+          ESSAIS: ${{ inputs.montre == 'cyma' && 'TapTests/testCymaticsAnswersToCrownAndSound TapTests/testCymaticsListChangesRoseAndDisplay TapTests/testCymaticsBenches' || inputs.montre == 'plan3d' && 'TapTests/testSurveyRemoteShowsScanAndMeasure TapTests/testSurveyWithoutPhoneSaysSo' || '' }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips\nbuild/watch/taps.log", if-no-files-found: ignore, retention-days: 7 }
