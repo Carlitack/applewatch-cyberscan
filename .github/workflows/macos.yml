@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, labo, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, jumeles, labo, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -54,14 +54,14 @@ jobs:
           Scripts/audit-integration.sh --skip-build 2>&1 | grep -E 'error:|ignoré|Test Case|Executed'
 
   apps:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' }}
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' || inputs.quoi == 'jumeles' }}
     name: Apps (${{ matrix.suite }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        suite: [CyberWatchAppTests, CyberWatchUITests, simulateurs-jumeles]
+        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
     env:
       DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
     steps:

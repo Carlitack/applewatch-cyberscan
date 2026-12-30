@@ -49,7 +49,12 @@ for s in radar internet sites cve; do
   xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
 done
 # Télécommande du Plan 3D : l'état affiché au poignet vient de l'iPhone, par le vrai lien.
-xcrun simctl launch --terminate-running-process "$phone" com.carlitack.cyberwatch -uiTesting -cwSurvey scan
+# La montre d'abord arrêtée : un message d'elle pendant la relance réveillerait l'app iPhone sans ces options.
+xcrun simctl terminate "$watch" com.carlitack.cyberwatch.watchkitapp 2>/dev/null || true
+xcrun simctl terminate "$phone" com.carlitack.cyberwatch 2>/dev/null || true
+sleep 3
+pid=$(xcrun simctl launch "$phone" com.carlitack.cyberwatch -uiTesting -cwSurvey scan | awk '{print $NF}')
+echo "App iPhone lancée avec : $(ps -ww -o args= -p "$pid" | grep -o -- ' -.*' || echo 'aucune option')"
 sleep 6
 xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey
 survey=0; text=
