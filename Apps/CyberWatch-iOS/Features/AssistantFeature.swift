@@ -1,13 +1,12 @@
 import CyberCore
 import CyberDesign
-import ServiceAudit
 import Survey
 import SwiftUI
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
-/// Rédaction par le modèle d'Apple Intelligence, exécuté sur l'iPhone : aucune donnée d'audit ne sort de l'appareil.
+/// Rédaction par le modèle d'Apple Intelligence, exécuté sur l'iPhone : aucun plan ne sort de l'appareil.
 enum Assistant {
     /// nil : disponible. Sinon, la raison à afficher.
     static var unavailability: String? {
@@ -26,25 +25,13 @@ enum Assistant {
         #endif
     }
 
-    static let rules = """
-        Tu aides à rédiger un rapport d'audit de sécurité défensif, en français, pour une machine que l'auteur possède. \
-        Utilise uniquement les constats fournis. N'invente ni faille, ni version, ni CVE, ni chiffre. \
-        Style sobre et professionnel, phrases courtes, sans Markdown.
-        """
-    static func write(_ prompt: String, rules: String = Assistant.rules) async throws -> String {
+    static func write(_ prompt: String, rules: String) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26, *) { return try await LanguageModelSession(instructions: rules).respond(to: prompt).content }
         #endif
         throw CancellationError()
     }
 
-    /// Uniquement les textes de l'app. Les réponses des machines auditées sont exclues : elles pourraient contenir des consignes pour le modèle.
-    static func summaryPrompt(_ r: AuditReport) -> String {
-        // Le modèle est limité à 4 096 jetons, réponse comprise.
-        let lines = r.findings.prefix(15).map { "- [\($0.severity.title)] \($0.title), port \($0.port). Correction : \($0.recommendation)" }.joined(separator: "\n")
-        return "Rédige une synthèse en trois courts paragraphes : état général, risques principaux, corrections par priorité.\n"
-            + "\(r.services.count) ports audités, \(r.findings.count) constats" + (r.findings.count > 15 ? ", dont les 15 plus graves ci-dessous" : "") + ".\n\(lines)"
-    }
     // MARK: Fiche d'un bâtiment
 
     /// Les mesures sont écrites par l'app. Le modèle décrit seulement ce que le scan a reconnu : un texte contenant un chiffre est écarté.
@@ -76,18 +63,12 @@ enum Assistant {
     static func figures(_ p: FloorPlan) -> String {
         p.rooms.map { "\($0.name) : \(Units.squareMetres($0.area)), hauteur \(Units.metres($0.height))" }.joined(separator: "\n") + "\nTotal : \(Units.squareMetres(p.area)) (± \(Units.squareMetres(p.areaMargin)))"
     }
-
-    static func explainPrompt(_ f: AuditFinding) -> String {
-        "Explique ce constat à un étudiant en cybersécurité : ce qu'il signifie, le risque concret, puis comment vérifier la correction. 120 mots au maximum.\nConstat : \(f.title). Gravité : \(f.severity.title). Référence : \(f.reference). Correction : \(f.recommendation)"
-    }
 }
 
 /// Texte produit à la demande, toujours signalé comme généré.
 struct AssistantText: View {
     let title: String
     let produce: () async throws -> String
-    init(title: String, prompt: String) { self.init(title: title) { try await Assistant.write(prompt) } }
-    init(title: String, produce: @escaping () async throws -> String) { self.title = title; self.produce = produce }
     @State private var text = ""
     @State private var failure: String?
     @State private var isWriting = false

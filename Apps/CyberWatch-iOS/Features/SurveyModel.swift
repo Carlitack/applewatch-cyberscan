@@ -15,8 +15,9 @@ protocol SurveyStation: AnyObject {
 final class SurveyModel {
     let archive: SurveyArchive
     let isTesting: Bool
-    private(set) var buildings: [Building] = []
+    private(set) var buildings: [Building] = [] { didSet { onBuildingsChange?() } }
     private(set) var measures: [KeptMeasure] = []
+    @ObservationIgnored var onBuildingsChange: (() -> Void)?
     @ObservationIgnored var onStatus: ((SurveyStatus) -> Void)?
     @ObservationIgnored private weak var station: (any SurveyStation)?
     @ObservationIgnored private var sent: SurveyStatus?

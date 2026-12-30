@@ -109,12 +109,6 @@
 			"sourceTree" = "<group>";
 			"lastKnownFileType" = "text.plist.xml";
 		};
-		BDEB867FDB59414CD1AD5FC1 = {
-			"isa" = "PBXFileReference";
-			"path" = "iOS.entitlements";
-			"sourceTree" = "<group>";
-			"lastKnownFileType" = "text.plist.entitlements";
-		};
 		D9B27FA48222D5294A186A97 = {
 			"isa" = "PBXFileReference";
 			"path" = "watchOS-Info.plist";
@@ -270,7 +264,6 @@
 			"sourceTree" = "<group>";
 			"children" = (
 				"DC4BBCBE025812D5096E5450",
-				"BDEB867FDB59414CD1AD5FC1",
 				"D9B27FA48222D5294A186A97",
 				"7B7B56EB0ECB8A2761EE8860",
 				"73E9A95DC9353FF05A972353",
@@ -628,7 +621,6 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
 				"PRODUCT_NAME" = "CyberWatch";
 				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
-				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
 				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
@@ -642,12 +634,11 @@
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner une pièce et mesurer avec le LiDAR. Aucune image n’est gardée.";
 				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
-				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};
 		42567FB85BD7615DF245C009 = {
@@ -660,7 +651,6 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
 				"PRODUCT_NAME" = "CyberWatch";
 				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
-				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
 				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
@@ -674,12 +664,11 @@
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner une pièce et mesurer avec le LiDAR. Aucune image n’est gardée.";
 				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
-				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};
 		550A02884D99311B93965CE6 = {

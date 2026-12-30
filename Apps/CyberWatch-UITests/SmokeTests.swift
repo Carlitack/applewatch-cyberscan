@@ -29,29 +29,26 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5), title)
     }
 
+    private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+
     func testEveryScreenOpens() {
-        XCTAssertTrue(app.staticTexts["Score de sécurité"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Analyser mon Wi-Fi"].exists)
-        shot("01-centre")
-        open("Réseau"); shot("02-reseau")
-        open("Radar"); shot("03-radar")
-        open("Outils"); shot("04-outils")
-        for (i, tool) in ["Wi-Fi", "OSINT", "Vulnérabilités", "Serveurs", "Pentest"].enumerated() {
-            app.staticTexts[tool].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars[tool].waitForExistence(timeout: 5), tool)
-            shot("1\(i)-\(tool)")
-            app.navigationBars.buttons.firstMatch.tap()
-        }
-        open("Centre")
+        XCTAssertTrue(app.staticTexts["Bâtiment d'essai"].waitForExistence(timeout: 10)); shot("01-projets")
         app.navigationBars.buttons["Réglages"].tap()
         XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5)); shot("20-reglages")
+        app.navigationBars.buttons.firstMatch.tap()
+        open("Scanner"); shot("02-scanner")
+        open("Outils"); shot("04-outils")
+        for (i, (tool, title)) in [("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
+            app.staticTexts[tool].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), tool)
+            shot("1\(i)-\(title)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
     }
 
     func testPlanOpensInEveryView() {
-        open("Outils")
-        app.staticTexts["Plan 3D"].firstMatch.tap()
         let plan = app.staticTexts["Bâtiment d'essai"]
-        XCTAssertTrue(plan.waitForExistence(timeout: 10)); shot("60-plan3d")
+        XCTAssertTrue(plan.waitForExistence(timeout: 10))
         plan.tap()
         let drawing = app.descendants(matching: .any)["Plan du niveau 1"]
         XCTAssertTrue(drawing.waitForExistence(timeout: 10))
@@ -99,9 +96,8 @@ final class SmokeTests: XCTestCase {
     }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
-        open("Outils")
-        app.staticTexts["Plan 3D"].firstMatch.tap()
-        app.staticTexts["Mesurer"].firstMatch.tap()
+        open("Scanner")
+        button("Mesurer").tap()
         XCTAssertTrue(app.staticTexts["2,43 m"].waitForExistence(timeout: 10)); shot("70-mesure")
         app.buttons["Garder la mesure"].tap()
         let name = app.textFields["Nom, par exemple Porte d'entrée"]
@@ -109,11 +105,13 @@ final class SmokeTests: XCTestCase {
         name.typeText("Couloir")
         app.buttons["Garder"].tap()
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Couloir'")).firstMatch.waitForExistence(timeout: 5))
-        app.staticTexts["Scanner un bâtiment"].firstMatch.tap()
+        open("Projets")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Couloir'")).firstMatch.waitForExistence(timeout: 5)); shot("72-projets-mesure")
+        open("Scanner")
+        button("Bâtiment").tap()
         XCTAssertTrue(app.buttons["Pièce finie"].waitForExistence(timeout: 10)); shot("71-scan")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Plan 3D"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
     }
 
     func testMapPointIsPlacedAndEdited() {
@@ -140,42 +138,5 @@ final class SmokeTests: XCTestCase {
         field.tap(); field.typeText("Place du Capitole Toulouse\n")
         _ = app.buttons["Itinéraire"].waitForExistence(timeout: 20)
         sleep(3); shot("53-recherche")
-    }
-
-    func testScopeIsRequiredThenDeclared() {
-        open("Réseau")
-        XCTAssertFalse(app.buttons["Lancer l'analyse"].exists)
-        app.buttons["Autoriser un réseau"].firstMatch.tap()
-        let target = app.textFields["192.168.1.0/24, serveur.fr, *.exemple.fr"]
-        XCTAssertTrue(target.waitForExistence(timeout: 5))
-        target.tap(); target.typeText("127.0.0.0/30")
-        app.textFields["Nom (ex. Maison)"].tap(); app.textFields["Nom (ex. Maison)"].typeText("Boucle locale")
-        XCTAssertFalse(app.buttons["Autoriser"].isEnabled, "l'attestation est obligatoire")
-        let why = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Base de'")).firstMatch
-        why.tap(); why.typeText("Appareil personnel")
-        let attest = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Je possède'")).firstMatch
-        attest.switches.firstMatch.exists ? attest.switches.firstMatch.tap() : attest.tap()
-        shot("30-perimetre")
-        app.buttons["Autoriser"].tap()
-        let run = app.buttons["Lancer l'analyse"]
-        XCTAssertTrue(run.waitForExistence(timeout: 5))
-        run.tap()
-        // Analyse réelle de la boucle locale du simulateur : 127.0.0.1 refuse ou accepte, donc répond.
-        // Le radar du réseau apparaît d'abord et repousse la liste hors de l'écran, où SwiftUI ne la crée pas encore.
-        XCTAssertTrue(app.descendants(matching: .any)["Radar du réseau"].firstMatch.waitForExistence(timeout: 40))
-        shot("31-radar-reseau")
-        for _ in 0..<4 where !app.staticTexts["127.0.0.1"].exists { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts["127.0.0.1"].waitForExistence(timeout: 5))
-        shot("31-resultat")
-    }
-
-    func testLiveOSINTLookup() {
-        open("Outils")
-        app.staticTexts["OSINT"].firstMatch.tap()
-        let f = app.textFields["exemple.fr ou 9.9.9.9"]
-        XCTAssertTrue(f.waitForExistence(timeout: 5))
-        f.tap(); f.typeText("example.com\n")
-        XCTAssertTrue(app.navigationBars["example.com"].waitForExistence(timeout: 60))
-        shot("40-osint")
     }
 }

@@ -25,18 +25,6 @@ public extension Severity {
     }
 }
 
-public extension OperationStatus {
-    var color: Color {
-        switch self { case .pending: CW.secondary; case .running, .completed: CW.green; case .failed: CW.red; case .cancelled: CW.orange }
-    }
-    var symbol: String {
-        switch self {
-        case .pending: "clock"; case .running: "arrow.triangle.2.circlepath"; case .completed: "checkmark.circle"
-        case .failed: "xmark.circle"; case .cancelled: "stop.circle"
-        }
-    }
-}
-
 public struct SeverityBadge: View {
     let severity: Severity
     let text: String
@@ -47,29 +35,6 @@ public struct SeverityBadge: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .foregroundStyle(severity.color)
             .background(severity.color.opacity(0.15), in: .capsule)
-    }
-}
-
-/// Anneau de score ; « — » quand la note n'est pas calculable.
-public struct ScoreRing: View {
-    let score: Int?
-    let caption: String
-    public init(score: Int?, caption: String) { self.score = score; self.caption = caption }
-    private var color: Color { score.map { $0 >= 80 ? CW.green : $0 >= 50 ? CW.orange : CW.red } ?? CW.secondary }
-    public var body: some View {
-        ZStack {
-            Circle().stroke(CW.stroke, lineWidth: 8)
-            Circle().trim(from: 0, to: Double(score ?? 0) / 100)
-                .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(score.map(String.init) ?? "—").font(.system(.title, design: .monospaced).bold()).foregroundStyle(color)
-                Text(caption).font(.caption2).foregroundStyle(CW.secondary)
-            }.minimumScaleFactor(0.6).padding(10)
-        }
-        .animation(.easeOut, value: score)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Score de sécurité")
-        .accessibilityValue(score.map { "\($0) sur 100, \(caption)" } ?? "Non calculable, \(caption)")
     }
 }
 

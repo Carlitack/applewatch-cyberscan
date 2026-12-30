@@ -3,7 +3,6 @@ import Charts
 import CyberCore
 import CyberDesign
 import Database
-import LabScreens
 import SwiftData
 import SwiftUI
 
@@ -12,12 +11,13 @@ final class BluetoothModel {
     private let services: AppServices
     private(set) var visible: [UUID: TrackedPeripheral] = [:]
     private(set) var problem: String?
-    private(set) var operationID: UUID?
+    private(set) var isScanning = false
     /// Vrai une fois l'autorisation accordée et la radio active.
     private(set) var isListening = false
     /// L'écoute démarre à l'ouverture du radar, sauf si l'utilisateur l'a arrêtée.
     private(set) var stoppedByUser = false
     @ObservationIgnored private var tracker = BLETracker()
+    @ObservationIgnored private var listening: Task<Void, Never>?
 
     init(_ s: AppServices) { services = s }
 
@@ -32,12 +32,10 @@ final class BluetoothModel {
         tracker.setNickname(n.isEmpty ? nil : n, for: id)
         visible = tracker.peripherals
     }
-    var isScanning: Bool { operationID != nil }
 
     func start() async {
-        guard operationID == nil else { return }
-        let id = UUID()
-        operationID = id
+        guard !isScanning else { return }
+        isScanning = true
         problem = nil
         isListening = false
         stoppedByUser = false
@@ -46,40 +44,38 @@ final class BluetoothModel {
         let recent = services.attempt { try services.repository.fetch(#Predicate<BluetoothDeviceRecord> { $0.lastSeen > limit }) } ?? []
         tracker = BLETracker(nicknames: nicknames, firstSeen: recent.reduce(into: [:]) { $0[$1.uuid] = max($1.firstSeen, limit) })
         visible = [:]
-        // L'écoute dure jusqu'à l'arrêt : une annulation est ici la fin normale.
-        await services.operations.run(id: id, module: .bluetooth, action: "Radar Bluetooth") { [self] _ in
+        let task = Task {
             var lastPublish = ContinuousClock.now
+            // Se termine à l'arrêt : l'annulation ferme le flux.
             for await event in BLEScanner().events() {
                 switch event {
                 case .ready: problem = nil; isListening = true
-                case .unavailable(let reason): problem = reason; throw CyberError.unavailable(reason)
+                case .unavailable(let reason): problem = reason; return
                 case .advertisement(let ad):
                     let isNew = tracker.ingest(ad)
                     // Regroupe les rafales d'annonces : deux rafraîchissements d'écran par seconde suffisent.
                     if isNew && visible.count < 5 || ContinuousClock.now - lastPublish > .milliseconds(500) { visible = tracker.peripherals; lastPublish = .now }
                 }
             }
-            return "\(tracker.peripherals.count) appareil(s) détecté(s)"
         }
+        listening = task
+        await task.value
+        listening = nil
         visible = tracker.peripherals
-        operationID = nil
+        isScanning = false
         isListening = false
         persist()
     }
     func stopByUser() { stoppedByUser = true; stop() }
     /// Lecture ponctuelle des informations standard, après accord explicite. Rien n'est écrit sur l'appareil.
     func inspect(_ p: TrackedPeripheral) async -> PeripheralReport? {
-        var report: PeripheralReport?
-        let o = await services.operations.run(module: .bluetooth, action: "Lecture Bluetooth", scope: p.displayName) { _ in
+        do {
             let r = try await PeripheralInspector.read(p.id)
-            report = r
-            if let name = r.name { self.tracker.setName(name, for: p.id); self.visible = self.tracker.peripherals }
-            return "\(r.services.count) service(s), \(r.values.count) information(s)"
-        }
-        if o.status == .failed { services.message = o.result }
-        return report
+            if let name = r.name { tracker.setName(name, for: p.id); visible = tracker.peripherals }
+            return r
+        } catch { services.message = error.localizedDescription; return nil }
     }
-    func stop() { if let id = operationID { services.operations.cancel(id) } }
+    func stop() { listening?.cancel() }
 
     func filtered(text: String, category: BLECategory?) -> [TrackedPeripheral] {
         visible.values.filter { (category == nil || $0.category == category) && (text.isEmpty || $0.displayName.localizedCaseInsensitiveContains(text)) }
@@ -109,13 +105,6 @@ struct BluetoothView: View {
     @State private var search = ""
     @State private var category: BLECategory?
     @State private var selected: UUID?
-    @State private var isKeeping = false
-
-    private func keep(_ heard: [TrackedPeripheral]) async {
-        isKeeping = true
-        defer { isKeeping = false }
-        app.services.message = await app.lab.keep(heard: heard)
-    }
 
     var body: some View {
         let m = app.bluetooth, list = m.filtered(text: search, category: category)
@@ -131,7 +120,7 @@ struct BluetoothView: View {
                         .font(.caption).foregroundStyle(CW.secondary).cyberRow()
                 }
                 if let p = m.problem { Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(CW.orange).font(.caption).cyberRow() }
-            } footer: { Text("Plus un point est proche du centre, plus le signal est fort. La direction n'est pas mesurable en BLE. Jaune ou orange : à regarder. Le Bluetooth ne dit pas si un appareil est vulnérable ; pour cela, ouvrez Réseau.") }
+            } footer: { Text("Plus un point est proche du centre, plus le signal est fort. La direction n'est pas mesurable en BLE. Jaune ou orange : à regarder.") }
             let flagged = list.filter { $0.notice != nil }
             if !flagged.isEmpty {
                 Section("À regarder (\(flagged.count))") {
@@ -153,12 +142,7 @@ struct BluetoothView: View {
                     }.cyberRow()
                 } footer: { Text("Ces appareils n'émettent ni nom ni marque, volontairement. Ouvrez-en un pour le localiser ou lui donner un nom.") }
             }
-            Section {
-                NavigationLink("Historique de détection") { BluetoothHistoryView() }.cyberRow()
-                if app.lab.canKeep, !m.visible.isEmpty {
-                    Button("Garder ce relevé dans le labo", systemImage: "archivebox") { Task { await keep(Array(m.visible.values)) } }.disabled(isKeeping).cyberRow()
-                }
-            } footer: { if app.lab.canKeep { Text("Le coffre du labo reçoit la liste des appareils entendus, avec les noms que vous leur avez donnés.") } }
+            Section { NavigationLink("Historique de détection") { BluetoothHistoryView() }.cyberRow() }
         }
         .searchable(text: $search, prompt: "Nom")
         .navigationTitle("Radar").cyberScreen()
@@ -204,9 +188,6 @@ struct PeripheralView: View {
             List {
                 if let n = p.notice { Label(n, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange).cyberRow() }
                 NavigationLink { FinderView(id: id) } label: { Label("Localiser (chaud / froid)", systemImage: "scope").fontWeight(.semibold) }.cyberRow()
-                if BluetoothAnalyzer.FlipperID.isFlipper(name: p.name, services: p.services) {
-                    NavigationLink { FlipperView(directID: id, directName: p.displayName) } label: { Label("Interroger ce Flipper Zero", systemImage: "bolt.horizontal.circle").fontWeight(.semibold) }.cyberRow()
-                }
                 Section("Nom") {
                     TextField("Donner un nom", text: $nickname).onSubmit { app.bluetooth.rename(id, to: nickname) }.cyberRow()
                     LabeledContent("Nom annoncé", value: p.name ?? "Aucun").cyberRow()

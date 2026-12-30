@@ -27,7 +27,7 @@ public struct SurveyStatus: Codable, Sendable, Equatable {
     public init(stage: Stage, title: String, detail: String, advice: String? = nil, isUrgent: Bool = false, commands: [SurveyCommand] = []) {
         self.stage = stage; self.title = title; self.detail = detail; self.advice = advice; self.isUrgent = isUrgent; self.commands = commands
     }
-    public static let closed = SurveyStatus(stage: .closed, title: "Plan 3D", detail: "Sur l'iPhone, ouvrez Outils › Plan 3D, puis Scanner ou Mesurer.")
+    public static let closed = SurveyStatus(stage: .closed, title: "Plan 3D", detail: "Sur l'iPhone, ouvrez l'onglet Scanner, puis choisissez Bâtiment ou Mesurer.")
     /// Au-delà, le geste ne correspond plus à ce que l'utilisateur voyait.
     public static let timeToLive: TimeInterval = 8
 

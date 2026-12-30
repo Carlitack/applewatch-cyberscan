@@ -9,6 +9,8 @@ enum PlanDrawing {
     struct Style {
         var floor: UIColor, wall: UIColor, ink: UIColor, item: UIColor, door: UIColor, window: UIColor, line: CGFloat, text: CGFloat
         static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
+        /// Vignette : la forme seule, un texte y serait illisible.
+        static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, door: UIColor(CW.green), window: .systemCyan, line: 1.8, text: 0)
         static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5)
     }
 
@@ -49,6 +51,7 @@ enum PlanDrawing {
             case .opening: break
             }
         }
+        guard s.text > 0 else { return }
         for w in plan.walls where w.storey == storey {
             let text = Units.number(w.length, 2), font = UIFont.monospacedDigitSystemFont(ofSize: s.text, weight: .medium)
             guard text.size(withAttributes: [.font: font]).width + 6 < w.length * k else { continue }
@@ -135,13 +138,14 @@ enum PlanDrawing {
 struct PlanCanvas: View {
     let plan: FloorPlan, storey: Int
     var selected: UUID?
+    var style = PlanDrawing.Style.screen
     var body: some View {
         Canvas { g, size in
             g.withCGContext { c in
                 UIGraphicsPushContext(c)
                 defer { UIGraphicsPopContext() }
                 let area = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
-                PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: .screen, selected: selected)
+                PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: style, selected: selected)
             }
         }
         .accessibilityElement().accessibilityLabel("Plan du niveau \(storey + 1)")

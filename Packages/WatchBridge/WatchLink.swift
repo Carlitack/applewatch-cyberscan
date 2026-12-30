@@ -43,12 +43,6 @@ public final class WatchLink {
         return reply.isEmpty ? nil : try WatchMessage(decoding: reply)
     }
 
-    /// Livraison garantie mais différée, dans l'ordre. Pour les résultats et alertes, jamais pour les commandes.
-    public func queue(_ message: WatchMessage) {
-        guard WCSession.default.activationState == .activated, let data = try? message.encoded() else { return }
-        WCSession.default.transferUserInfo(["m": data])
-    }
-
     /// Livraison garantie d'un fichier trop gros pour un message. Il est supprimé une fois remis ; d'ici là, le redemander est sans effet.
     public func transfer(_ file: URL) {
         let s = WCSession.default
@@ -57,23 +51,13 @@ public final class WatchLink {
     }
 
     /// Dernier état connu : seul le plus récent est conservé par le système.
-    public func publish(_ snapshot: DashboardSnapshot) {
-        publish(WatchMessage(module: .securityCenter, payload: .snapshot(snapshot.trimmed())), as: "m")
-    }
-
-    /// Dernier état du labo, à côté du précédent. Nil l'efface.
-    public func publish(lab message: WatchMessage?) { publish(message, as: "lab") }
-
-    private func publish(_ message: WatchMessage?, as key: String) {
+    public func publish(_ snapshot: PhoneSnapshot) {
         guard WCSession.default.activationState == .activated else { return }
         #if os(iOS)
         guard isCounterpartInstalled || WCSession.default.isWatchAppInstalled else { return }
         #endif
         do {
-            // Le contexte est remplacé en entier : l'autre partie doit y rester.
-            var context = WCSession.default.applicationContext
-            context[key] = try message?.encoded()
-            try WCSession.default.updateApplicationContext(context)
+            try WCSession.default.updateApplicationContext(["m": WatchMessage(.snapshot(snapshot.trimmed())).encoded()])
             lastError = nil
         } catch { lastError = error.localizedDescription }
     }
@@ -103,7 +87,7 @@ public final class WatchLink {
             return try reply?.encoded() ?? Data()
         } catch {
             lastError = error.localizedDescription
-            return (try? WatchMessage(module: .securityCenter, payload: .failure(error.localizedDescription)).encoded()) ?? Data()
+            return (try? WatchMessage(.failure(error.localizedDescription)).encoded()) ?? Data()
         }
     }
 }
@@ -115,9 +99,8 @@ private final class SessionProxy: NSObject, WCSessionDelegate, @unchecked Sendab
 
     private func update(_ error: String? = nil) { Task { @MainActor [weak link] in link?.refreshState(error: error) } }
     private func deliver(_ dictionary: [String: Any]) {
-        for data in ["m", "lab"].compactMap({ dictionary[$0] as? Data }) {
-            Task { @MainActor [weak link] in _ = await link?.receive(data) }
-        }
+        guard let data = dictionary["m"] as? Data else { return }
+        Task { @MainActor [weak link] in _ = await link?.receive(data) }
     }
 
     func session(_ s: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?) {
@@ -137,7 +120,6 @@ private final class SessionProxy: NSObject, WCSessionDelegate, @unchecked Sendab
         guard let data = try? Data(contentsOf: file.fileURL) else { return }
         Task { @MainActor [weak link] in link?.receive(file: data) }
     }
-    func session(_ s: WCSession, didReceiveUserInfo info: [String: Any]) { deliver(info) }
     func session(_ s: WCSession, didReceiveApplicationContext context: [String: Any]) { deliver(context) }
     #if os(iOS)
     func sessionDidBecomeInactive(_ s: WCSession) { update() }

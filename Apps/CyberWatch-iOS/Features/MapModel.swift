@@ -457,10 +457,10 @@ final class MapModel {
 
     // MARK: Montre
 
-    var watchPlaces: [DashboardSnapshot.PlaceItem] {
+    var watchPlaces: [PhoneSnapshot.PlaceItem] {
         atlas.places.map { .init(id: $0.id, name: $0.name, latitude: $0.latitude, longitude: $0.longitude, icon: $0.icon.rawValue, tint: $0.tint.rawValue) }
     }
-    var watchDestination: DashboardSnapshot.PlaceItem? {
+    var watchDestination: PhoneSnapshot.PlaceItem? {
         destination.map { .init(id: $0.place?.id ?? $0.id, name: $0.name, latitude: $0.point.latitude, longitude: $0.point.longitude, icon: $0.place?.icon.rawValue ?? "pin", tint: $0.place?.tint.rawValue ?? "orange") }
     }
 }

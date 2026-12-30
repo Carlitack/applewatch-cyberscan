@@ -1,49 +1,46 @@
 import BluetoothAnalyzer
 import CyberCore
 import CyberDesign
-import Database
-import SwiftData
+import Survey
 import SwiftUI
 
-/// Relevé technique à partager volontairement. Ni nom d'appareil, ni adresse, ni SSID, ni nom de serveur ou de site.
+/// Relevé technique à partager volontairement. Ni nom de plan ou d'appareil, ni adresse, ni position, ni dimension d'une pièce.
 struct Diagnostic: Encodable {
-    struct Operation: Encodable { let module, action, status: String; let error: String? }
-    var app: String
+    /// De quoi juger la précision d'un scan : l'écart avec les vraies mesures, sans la longueur du mur.
+    struct Scan: Encodable {
+        let rooms, storeys, walls, remeasuredWalls, frames: Int
+        let driftCentimetres: Double
+        let gapsCentimetres: [Double]
+        init(_ p: FloorPlan) {
+            rooms = p.rooms.count; storeys = p.storeys.count; walls = p.walls.count
+            remeasuredWalls = p.precision?.walls.count { $0.views > 0 } ?? 0
+            frames = p.precision?.frames ?? 0
+            driftCentimetres = ((p.precision?.drift ?? 0) * 1000).rounded() / 10
+            gapsCentimetres = p.checks.map { (($0.measured - $0.actual) * 1000).rounded() / 10 }
+        }
+    }
+    static var version: String {
+        let i = Bundle.main.infoDictionary
+        return "\(i?["CFBundleShortVersionString"] ?? "?") (\(i?["CFBundleVersion"] ?? "?"))"
+    }
+
+    var app = Diagnostic.version
     var system = "iOS " + UIDevice.current.systemVersion
-    var interface: String?
-    var hasLocalIP: Bool
-    var hasGateway: Bool
+    var hasLiDAR = ScanModel.isSupported
     var watchInstalled: Bool
     var watchReachable: Bool
-    var counts: [String: Int]
-    var openPorts: [Int: Int]
-    var bonjourTypes: [String: Int]
-    var operations: [Operation]
+    var places: Int
+    var tracks: Int
+    var scans: [Scan]
     var bluetoothProblem: String?
     var bluetooth: [RadarSample]
 
-    init(_ a: AppModel) throws {
-        let info = Bundle.main.infoDictionary, r = a.services.repository
-        app = "\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))"
-        interface = a.wifi.current?.interface.rawValue
-        hasLocalIP = a.wifi.current?.ip != nil
-        hasGateway = a.wifi.current?.gateway != nil
+    init(_ a: AppModel) {
         watchInstalled = a.watch.link.isCounterpartInstalled
         watchReachable = a.watch.link.isReachable
-        let devices = try r.fetch(nil as Predicate<DeviceRecord>?)
-        let servers = try r.fetch(nil as Predicate<ServerRecord>?)
-        let knownNames = servers.flatMap { [$0.name, $0.host, $0.user] } + devices.compactMap(\.customName) + devices.compactMap(\.hostname)
-        func clean(_ t: String) -> String { Redactor.scrub(t, names: knownNames) }
-        counts = ["appareils": devices.count, "appareils_en_ligne": devices.count(where: \.respondedLastScan),
-                  "appareils_avec_nom": devices.count { $0.hostname != nil },
-                  "serveurs": servers.count, "logiciels": try r.fetch(nil as Predicate<SoftwareRecord>?).count]
-        let seen = devices.compactMap(\.lastObservation)
-        openPorts = seen.flatMap(\.openPorts).reduce(into: [:]) { $0[Int($1.port), default: 0] += 1 }
-        bonjourTypes = seen.flatMap(\.services).reduce(into: [:]) { $0[$1.type, default: 0] += 1 }
-        operations = try r.fetch(nil as Predicate<CommandHistoryRecord>?, sort: [SortDescriptor(\.sequence, order: .reverse)], limit: 40).map {
-            // Le résultat n'est joint qu'en cas d'échec, noms et adresses masqués.
-            Operation(module: $0.module, action: clean($0.action), status: $0.status, error: $0.status == OperationStatus.failed.rawValue ? $0.result.map(clean) : nil)
-        }
+        places = a.map.atlas.places.count
+        tracks = a.map.atlas.tracks.count
+        scans = a.survey.buildings.map { Scan($0.plan) }
         bluetoothProblem = a.bluetooth.problem
         bluetooth = a.bluetooth.visible.values.sorted { $0.smoothedRSSI > $1.smoothedRSSI }.prefix(150).map(RadarSample.init)
     }
@@ -56,11 +53,11 @@ struct DiagnosticView: View {
     var body: some View {
         List {
             Section {
-                Text("Sans nom d'appareil, adresse, réseau, serveur ni site. Rien n'est envoyé tant que vous ne partagez pas le fichier.").font(.callout).cyberRow()
+                Text("Sans nom de plan ni d'appareil, adresse, position ou dimension. Rien n'est envoyé tant que vous ne partagez pas le fichier.").font(.callout).cyberRow()
                 Button("Partager le fichier", systemImage: "square.and.arrow.up") {
                     export = app.services.attempt { try ExportFile(name: "cyberwatch-diagnostic.json", data: Data(text.utf8)) }
                 }.fontWeight(.semibold).disabled(text.isEmpty).cyberRow()
-            } footer: { Text("Laissez d'abord le radar écouter une minute : il s'ajoute au relevé (\(app.bluetooth.visible.count) appareils).") }
+            } footer: { Text("Pour un souci de radar, laissez-le d'abord écouter une minute : \(app.bluetooth.visible.count) appareils dans ce relevé.") }
             Section("Contenu exact") { Text(text).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).cyberRow() }
         }
         .navigationTitle("Diagnostic").cyberScreen()

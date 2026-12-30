@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, jumeles, labo, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, jumeles, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -39,19 +39,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Tests, dont SwiftData, Network.framework et sources réelles
+      - name: Tests, dont SwiftData et Wikipédia en direct
         run: |
           set -o pipefail
-          CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' | grep -v checkouts || { tail -40 test.log; exit 1; }
-      - name: SSH contre un sshd local
-        run: |
-          set -o pipefail
-          Scripts/ssh-integration.sh --skip-build 2>&1 | grep -E 'error:|Test Case|Executed'
-
-      - name: Audit contre de vrais services locaux (Network.framework)
-        run: |
-          set -o pipefail
-          Scripts/audit-integration.sh --skip-build 2>&1 | grep -E 'error:|ignoré|Test Case|Executed'
+          CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' || { tail -40 test.log; exit 1; }
 
   apps:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' || inputs.quoi == 'jumeles' }}
@@ -98,15 +89,6 @@ jobs:
         if: ${{ !cancelled() }}
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
 
-  labo:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'labo' }}
-    name: Connexion au serveur du labo
-    runs-on: ${{ inputs.machine || 'macos-26' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: Scripts/lab-tls-test.sh
-
   montre:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'montre' }}
     name: Écrans de la montre
@@ -114,7 +96,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/watch-smoke.sh ${{ inputs.montre == 'cyma' && 'cyma' || inputs.montre == 'plan3d' && 'survey' || inputs.montre == 'sorties' && 'outing:carte outing:mesures outing map' || 'radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map outing:carte outing:mesures outing cyma survey lab labStop settings' }}
+      - run: Scripts/watch-smoke.sh ${{ inputs.montre == 'cyma' && 'cyma' || inputs.montre == 'plan3d' && 'survey' || inputs.montre == 'sorties' && 'outing:carte outing:mesures outing map' || 'radar level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map outing:carte outing:mesures outing cyma survey plans settings' }}
       - run: Scripts/watch-taps.sh
         if: ${{ !cancelled() }}
         env:
@@ -131,8 +113,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # 256cc88 modifiait la base sans migration : VIA rejoue aussi ce passage intermédiaire.
-      - run: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 086c5e7
+      # 5290dec : dernière version avec réseau, serveurs, pentest, labo et Flipper Zero.
+      - run: Scripts/upgrade-test.sh 5290dec 086c5e7
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: mise-a-jour, path: build/upgrade, retention-days: 7 }

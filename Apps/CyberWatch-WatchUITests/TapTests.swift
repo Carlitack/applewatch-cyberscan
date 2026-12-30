@@ -30,7 +30,7 @@ final class TapTests: XCTestCase {
         let gear = app.buttons["Ouvrir les réglages"].firstMatch
         XCTAssertTrue(gear.waitForExistence(timeout: 30))
         gear.tap()
-        XCTAssertTrue(app.staticTexts["Couverture"].waitForExistence(timeout: 10) || app.descendants(matching: .any)["Synchroniser"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Synchroniser"].waitForExistence(timeout: 15))
         shot("reglages")
     }
 

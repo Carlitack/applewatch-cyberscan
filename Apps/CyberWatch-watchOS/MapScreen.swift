@@ -8,7 +8,7 @@ import SwiftUI
 import UIKit
 import WatchBridge
 
-private extension DashboardSnapshot.PlaceItem {
+private extension PhoneSnapshot.PlaceItem {
     var point: GeoPoint { GeoPoint(latitude: latitude, longitude: longitude) }
     var coordinate: CLLocationCoordinate2D { point.coordinate }
     // Une valeur inconnue vient d'une app iPhone plus récente : repère vert.
@@ -29,11 +29,11 @@ struct MapScreen: View {
         let s = model.snapshot
         Group {
             // MapKit ignore la vue satellite sur la montre : elle vient d'un service de photos aériennes.
-            if satellite { AerialMap(places: (s.places ?? []) + (s.destination.map { [$0] } ?? []), recentering: recentering) }
+            if satellite { AerialMap(places: s.places + (s.destination.map { [$0] } ?? []), recentering: recentering) }
             else {
                 Map(position: $camera) {
                     UserAnnotation()
-                    ForEach(s.places ?? []) { p in Marker(p.name, systemImage: p.symbol, coordinate: p.coordinate).tint(p.color) }
+                    ForEachs.places { p in Marker(p.name, systemImage: p.symbol, coordinate: p.coordinate).tint(p.color) }
                     if let d = s.destination { Marker(d.name, systemImage: "flag.checkered", coordinate: d.coordinate).tint(CW.red) }
                 }
                 .mapStyle(.standard(elevation: .flat))
@@ -54,14 +54,14 @@ struct MapScreen: View {
                 List {
                     if let d = s.destination { Section("Destination") { row(d, "flag.checkered") } }
                     Section("Mes points") {
-                        if (s.places ?? []).isEmpty { Text("Ajoutez des points sur la carte de l'iPhone.").font(.caption).foregroundStyle(CW.secondary) }
-                        ForEach(s.places ?? []) { row($0, $0.symbol) }
+                        if s.places.isEmpty { Text("Ajoutez des points sur la carte de l'iPhone.").font(.caption).foregroundStyle(CW.secondary) }
+                        ForEachs.places { row($0, $0.symbol) }
                     }
                 }.navigationTitle("Aller à")
             }
         }
     }
-    private func row(_ p: DashboardSnapshot.PlaceItem, _ symbol: String) -> some View {
+    private func row(_ p: PhoneSnapshot.PlaceItem, _ symbol: String) -> some View {
         NavigationLink { GuideScreen(name: p.name, target: p.point) } label: { Label(p.name, systemImage: symbol).foregroundStyle(p.color) }
     }
 }
@@ -104,7 +104,7 @@ struct AerialMap: View {
     struct Photo { let image: UIImage, view: AerialView, size: CGSize, credit: String }
     struct Request: Hashable { let latitude: Double, longitude: Double, zoom: Double, width: Double, height: Double }
 
-    let places: [DashboardSnapshot.PlaceItem]
+    let places: [PhoneSnapshot.PlaceItem]
     /// Change à chaque appui sur « Me localiser ».
     let recentering: Int
     let trip: Trip?
@@ -122,7 +122,7 @@ struct AerialMap: View {
     private static let http = SecureHTTPClient()
     private var here: GeoPoint? { trip == nil ? gps.here : trip?.here }
 
-    init(places: [DashboardSnapshot.PlaceItem], recentering: Int, trip: Trip? = nil) { self.places = places; self.recentering = recentering; self.trip = trip }
+    init(places: [PhoneSnapshot.PlaceItem], recentering: Int, trip: Trip? = nil) { self.places = places; self.recentering = recentering; self.trip = trip }
 
     var body: some View {
         GeometryReader { g in

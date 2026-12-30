@@ -46,8 +46,8 @@ done
 sleep 5
 xcrun simctl io "$phone" screenshot "$out/paire-iphone.png"
 xcrun simctl io "$watch" screenshot "$out/paire-watch.png"
-for s in radar internet sites cve; do
-  xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen $s -cwSites apple.com,expired.badssl.com
+for s in radar plans; do
+  xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen $s
   sleep 9
   xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
 done
@@ -65,7 +65,7 @@ shows() {
   done
   return 1
 }
-if shows paire-plan3d-avant "*Outils*"; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
+if shows paire-plan3d-avant "*Scanner*"; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
 echo scan > "$order"
 if shows paire-plan3d "*Pi*ce 1*"; then survey=1; fi
 echo "Scan inventé sur l'iPhone : $(cat "$order")"

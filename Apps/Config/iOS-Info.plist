@@ -2,72 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.carlitack.cyberwatch.lab</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>cyberwatchx</string>
-			</array>
-		</dict>
-	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<!-- Le serveur du labo a une adresse IP et un certificat de sa propre autorité, dont NetworkTransport vérifie
-		     l'empreinte. Sans cette déclaration, iOS 17 et suivants refusent la connexion quoi que décide notre code.
-		     Les noms de domaine gardent toutes les exigences d'iOS. Voir Scripts/lab-tls-test.sh. -->
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>0.0.0.0/0</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-			<key>::/0</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
-	</dict>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_http._tcp</string>
-		<string>_https._tcp</string>
-		<string>_ssh._tcp</string>
-		<string>_sftp-ssh._tcp</string>
-		<string>_smb._tcp</string>
-		<string>_afpovertcp._tcp</string>
-		<string>_nfs._tcp</string>
-		<string>_rfb._tcp</string>
-		<string>_airplay._tcp</string>
-		<string>_raop._tcp</string>
-		<string>_googlecast._tcp</string>
-		<string>_spotify-connect._tcp</string>
-		<string>_sonos._tcp</string>
-		<string>_ipp._tcp</string>
-		<string>_ipps._tcp</string>
-		<string>_printer._tcp</string>
-		<string>_pdl-datastream._tcp</string>
-		<string>_hap._tcp</string>
-		<string>_homekit._tcp</string>
-		<string>_matter._tcp</string>
-		<string>_workstation._tcp</string>
-		<string>_companion-link._tcp</string>
-		<string>_home-assistant._tcp</string>
-		<string>_mqtt._tcp</string>
-	</array>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.carlitack.cyberwatch.refresh</string>
-	</array>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>fetch</string>
 		<string>location</string>
 		<string>audio</string>
 	</array>

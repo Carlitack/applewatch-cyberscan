@@ -2,7 +2,6 @@
 import CyberCore
 import Foundation
 import SensorKit
-import WatchBridge
 import XCTest
 
 final class AtlasTests: XCTestCase {
@@ -186,18 +185,6 @@ final class AtlasTests: XCTestCase {
         XCTAssertTrue(x.contains("<name>&lt;b&gt;&quot;x&quot;</name><desc>n</desc>"), x)
         XCTAssertTrue(x.contains("<trk><name>A &amp; B</name>"), x)
         XCTAssertTrue(x.contains("<trkpt lat=\"1.0\" lon=\"2.0\"><ele>3.0</ele><time>1970-01-01T00:00:00Z</time>"), x)
-    }
-    func testWatchReceivesPlacesAndStillReadsOlderSnapshots() throws {
-        var s = DashboardSnapshot()
-        s.places = (0..<100).map { .init(id: UUID(), name: String(repeating: "x", count: 200) + "\($0)", latitude: 1, longitude: 2, icon: "pin", tint: "green") }
-        XCTAssertEqual(s.trimmed().places?.count, DashboardSnapshot.placeLimit)
-        XCTAssertEqual(s.trimmed().places?.first?.name.count, 120)
-        XCTAssertNil(s.trimmed().destination)
-        XCTAssertLessThan(try WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed())).encoded().count, 40_000)
-        // Instantané d'une version sans carte.
-        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(DashboardSnapshot())) as? [String: Any])
-        old["places"] = nil; old["destination"] = nil
-        XCTAssertNil(try JSONDecoder().decode(DashboardSnapshot.self, from: JSONSerialization.data(withJSONObject: old)).places)
     }
 
     /// Extrait d'une vraie réponse de fr.wikipedia.org (Toulouse, décembre 2026).

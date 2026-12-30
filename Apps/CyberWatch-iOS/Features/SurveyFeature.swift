@@ -5,58 +5,95 @@ import QuickLook
 import Survey
 import SwiftUI
 
-/// Accueil de l'outil : scanner, mesurer, et tout ce qui a été gardé.
-struct SurveyView: View {
+/// Tout ce qui a été gardé : plans et mesures.
+struct ProjectsView: View {
     @Environment(AppModel.self) private var app
+    @State private var search = ""
     var body: some View {
-        let s = app.survey
+        let s = app.survey, found = search.isEmpty ? s.buildings : s.buildings.filter { $0.name.localizedStandardContains(search) }
         List {
-            Section {
-                action("Scanner un bâtiment", "Plan coté, pièce par pièce", "viewfinder") { ScanView(survey: s) }
-                action("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: s) }
-            } footer: {
-                Text(ScanModel.isSupported ? "Précision de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. La marge est toujours affichée." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles.")
-            }
             Section("Mes plans") {
-                ForEach(s.buildings) { b in
-                    NavigationLink { BuildingView(id: b.id) } label: {
-                        VStack(alignment: .leading) {
-                            Text(b.name).font(.headline)
-                            Text("\(Units.squareMetres(b.plan.area)) · \(b.plan.rooms.count) pièce\(b.plan.rooms.count > 1 ? "s" : "") · \(b.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(CW.secondary)
-                        }
-                    }.cyberRow()
-                }
-                if s.buildings.isEmpty { Text("Aucun plan pour l'instant.").foregroundStyle(CW.secondary).cyberRow() }
+                ForEach(found) { b in NavigationLink { BuildingView(id: b.id) } label: { ProjectRow(building: b) }.cyberRow() }
+                if s.buildings.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Aucun plan pour l'instant.").foregroundStyle(CW.secondary)
+                        Button("Scanner un bâtiment", systemImage: "viewfinder") { app.page = .scanner }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    }.padding(.vertical, 6).cyberRow()
+                } else if found.isEmpty { Text("Aucun plan ne porte ce nom.").foregroundStyle(CW.secondary).cyberRow() }
             }
-            if !s.measures.isEmpty {
-                Section {
-                    ForEach(s.measures) { m in
-                        HStack {
-                            Label(m.name, systemImage: m.measure.kind.symbol)
-                            Spacer()
-                            VStack(alignment: .trailing) {
-                                Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
-                                Text(m.measure.marginText).font(.caption2).foregroundStyle(CW.secondary)
-                            }
-                        }.accessibilityElement(children: .combine).cyberRow()
-                    }.onDelete { s.deleteMeasures($0) }
-                } header: {
-                    HStack {
-                        Text("Mes mesures")
-                        Spacer()
-                        ShareLink(item: s.measures.map { "\($0.name) : \($0.measure.text) (\($0.measure.marginText))" }.joined(separator: "\n")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Partager les mesures")
+            if !s.measures.isEmpty { measures(s) }
+        }
+        .searchable(text: $search, prompt: "Nom d'un plan")
+        .navigationTitle("Projets").cyberScreen()
+        .toolbar { NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") } }
+    }
+    private func measures(_ s: SurveyModel) -> some View {
+        Section {
+            ForEach(s.measures) { m in
+                HStack {
+                    Label(m.name, systemImage: m.measure.kind.symbol)
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                        Text(m.measure.marginText).font(.caption2).foregroundStyle(CW.secondary)
                     }
-                }
+                }.accessibilityElement(children: .combine).cyberRow()
+            }.onDelete { s.deleteMeasures($0) }
+        } header: {
+            HStack {
+                Text("Mes mesures")
+                Spacer()
+                ShareLink(item: s.measures.map { "\($0.name) : \($0.measure.text) (\($0.measure.marginText))" }.joined(separator: "\n")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Partager les mesures")
             }
         }
-        .navigationTitle("Plan 3D").cyberScreen()
     }
-    private func action(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
+}
+
+private struct ProjectRow: View {
+    let building: Building
+    var body: some View {
+        HStack(spacing: 14) {
+            PlanCanvas(plan: building.plan, storey: building.plan.storeys.first ?? 0, style: .thumbnail)
+                .frame(width: 76, height: 76).background(CW.background, in: .rect(cornerRadius: 12)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(building.name).font(.headline).lineLimit(2)
+                Text(building.plan.summary).font(.subheadline.monospacedDigit()).foregroundStyle(CW.green)
+                Text(building.createdAt.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(CW.secondary)
+            }
+        }
+    }
+}
+
+/// Choix de ce qu'on scanne.
+struct ScannerView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge") { ScanView(survey: app.survey) }
+                card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: app.survey) }
+                Text(ScanModel.isSupported ? "La marge d'erreur est toujours affichée : de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. Plans et mesures gardés se retrouvent dans Projets." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles dans Projets.")
+                    .font(.caption).foregroundStyle(CW.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+            }.padding()
+        }
+        .background(CW.background).navigationTitle("Scanner")
+    }
+    private func card(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
         NavigationLink(destination: destination) {
-            Label {
-                VStack(alignment: .leading) { Text(title).font(.headline); Text(detail).font(.caption).foregroundStyle(CW.secondary) }
-            } icon: { Image(systemName: symbol).foregroundStyle(CW.green) }
-        }.cyberRow()
+            HStack(spacing: 18) {
+                Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(CW.green).frame(width: 52)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title2.bold()).foregroundStyle(.white)
+                    Text(detail).font(.subheadline).foregroundStyle(CW.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(CW.secondary)
+            }
+            .padding(20).frame(maxWidth: .infinity, minHeight: 116)
+            .background(LinearGradient(colors: [CW.green.opacity(0.16), CW.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(CW.stroke))
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 }
 

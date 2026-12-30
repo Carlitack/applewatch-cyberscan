@@ -327,13 +327,11 @@ final class SurveyTests: XCTestCase {
 
 final class SurveyRemoteTests: XCTestCase {
     func testCommandAndStatusCrossTheBridge() throws {
-        let c = WatchMessage.command(.survey(.finishRoom))
+        let c = WatchMessage(.action(.survey(.finishRoom)))
         XCTAssertEqual(try WatchMessage(decoding: c.encoded()), c)
-        XCTAssertEqual(c.type, .command)
         let s = SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom])
-        let m = WatchMessage(module: .securityCenter, payload: .survey(s))
+        let m = WatchMessage(.survey(s))
         XCTAssertEqual(try WatchMessage(decoding: m.encoded()), m)
-        XCTAssertEqual(m.type, .synchronization)
     }
     func testWristIsTappedOnlyWhenSomethingNewMatters() {
         func scan(_ advice: String?, urgent: Bool) -> SurveyStatus { SurveyStatus(stage: .scanning, title: "", detail: "", advice: advice, isUrgent: urgent) }

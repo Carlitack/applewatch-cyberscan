@@ -1,6 +1,5 @@
 import CyberDesign
 import Database
-import LabScreens
 import SwiftData
 import SwiftUI
 
@@ -14,7 +13,7 @@ struct CyberWatchApp: App {
             Group {
                 switch launch.state {
                 case .ready(let app):
-                    RootView().environment(app).lab(app.lab).modelContainer(app.container)
+                    RootView().environment(app).modelContainer(app.container)
                 case .failed(let reason):
                     // Ne jamais effacer une base illisible à l'insu de l'utilisateur.
                     ContentUnavailableView("Base de données inaccessible", systemImage: "externaldrive.badge.xmark", description: Text(reason))
@@ -26,9 +25,6 @@ struct CyberWatchApp: App {
         .onChange(of: phase) { _, new in
             guard case .ready(let app) = launch.state else { return }
             app.scenePhaseChanged(to: new)
-        }
-        .backgroundTask(.appRefresh(AppModel.refreshTaskID)) {
-            await launch.backgroundRefresh()
         }
     }
 }
@@ -46,8 +42,5 @@ final class Launch {
             app.start()
             state = .ready(app)
         } catch { state = .failed(error.localizedDescription) }
-    }
-    func backgroundRefresh() async {
-        if case .ready(let app) = state { await app.backgroundRefresh() }
     }
 }
