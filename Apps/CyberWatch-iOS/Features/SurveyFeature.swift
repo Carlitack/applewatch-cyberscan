@@ -244,13 +244,24 @@ private struct Hosted<V: UIView>: UIViewRepresentable {
 }
 
 /// Consigne en cours, au-dessus de l'image.
+/// L'image derrière est souvent un mur blanc éclairé : les textes restent lisibles dessus.
+private extension View {
+    func overCamera(_ shape: some Shape) -> some View { background(.black.opacity(0.72), in: shape).background(.ultraThinMaterial, in: shape) }
+}
+private struct TopShade: View {
+    var body: some View {
+        LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom).frame(height: 200)
+            .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 private struct AdviceBanner: View {
     let text: String?, isUrgent: Bool
     var body: some View {
         if let text {
             Label(text, systemImage: isUrgent ? "exclamationmark.triangle.fill" : "info.circle.fill")
                 .font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
-                .foregroundStyle(isUrgent ? .black : .white).background(isUrgent ? AnyShapeStyle(CW.orange) : AnyShapeStyle(.ultraThinMaterial), in: .capsule)
+                .foregroundStyle(isUrgent ? .black : .white).background(isUrgent ? CW.orange : .black.opacity(0.78), in: .capsule)
                 .padding(.horizontal).transition(.move(edge: .top).combined(with: .opacity))
         }
     }
@@ -272,6 +283,7 @@ struct ScanView: View {
             #if canImport(RoomPlan) && !targetEnvironment(simulator)
             Hosted(view: model.view).ignoresSafeArea()
             #endif
+            TopShade()
             VStack {
                 AdviceBanner(text: model.advice?.text, isUrgent: model.advice?.isUrgent ?? false)
                 Spacer()
@@ -311,7 +323,7 @@ struct ScanView: View {
                 HStack(spacing: 12) { ProgressView(); Text("\(what)…").font(.headline) }.frame(maxWidth: .infinity).padding(.vertical, 8)
             }
         }
-        .padding().background(.ultraThinMaterial, in: .rect(cornerRadius: 22)).padding()
+        .padding().overCamera(.rect(cornerRadius: 22)).padding()
     }
     private func main(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black)
@@ -340,6 +352,7 @@ struct MeterView: View {
         ZStack {
             // Le viseur est centré sur l'image, pas sur la zone sûre : c'est ce point-là que le LiDAR lit.
             Hosted(view: model.view).overlay { crosshair }.ignoresSafeArea()
+            TopShade()
             VStack {
                 kinds
                 AdviceBanner(text: advice, isUrgent: model.problem != nil)
@@ -392,7 +405,7 @@ struct MeterView: View {
         return Button { model.kind = k } label: {
             Label(k.title, systemImage: k.symbol).font(.callout).padding(.horizontal, 12).padding(.vertical, 8)
                 .foregroundStyle(isOn ? Color.black : Color.white)
-                .background(isOn ? AnyShapeStyle(CW.green) : AnyShapeStyle(.ultraThinMaterial), in: .capsule)
+                .background(isOn ? CW.green : .black.opacity(0.72), in: .capsule)
         }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
     }
     private func taken(at distance: Double) -> String {
@@ -422,6 +435,6 @@ struct MeterView: View {
                 Button { name = ""; isKeeping = true } label: { Image(systemName: "square.and.arrow.down").font(.title2).frame(width: 56, height: 56) }.disabled(model.result == nil).accessibilityLabel("Garder la mesure")
             }
         }
-        .padding().frame(maxWidth: .infinity).background(.ultraThinMaterial, in: .rect(cornerRadius: 22)).padding()
+        .padding().frame(maxWidth: .infinity).overCamera(.rect(cornerRadius: 22)).padding()
     }
 }

@@ -15,6 +15,15 @@ final class SmokeTests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
+    /// Vrai si l'élément montre autre chose qu'une couleur unie.
+    private func isPainted(_ e: XCUIElement) -> Bool {
+        guard let image = e.screenshot().image.cgImage else { return false }
+        let n = 48
+        var p = [UInt8](repeating: 0, count: n * n * 4)
+        p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n)) }
+        let green = stride(from: 1, to: p.count, by: 4).map { p[$0] }
+        return Int(green.max() ?? 0) - Int(green.min() ?? 0) > 60
+    }
     private func open(_ title: String) {
         app.tabBars.buttons[title].tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5), title)
@@ -52,8 +61,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 5))
         app.buttons["Niveau 1"].tap()
         app.buttons["3D"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du bâtiment"].waitForExistence(timeout: 10))
-        sleep(2); shot("62-3d")
+        let volume = app.descendants(matching: .any)["Vue 3D du bâtiment"]
+        XCTAssertTrue(volume.waitForExistence(timeout: 10))
+        // Une vue présente peut être vide : ce sont les pixels qui comptent.
+        var isDrawn = false
+        for _ in 0..<15 where !isDrawn { sleep(2); isDrawn = isPainted(volume) }
+        shot("62-3d")
+        XCTAssertTrue(isDrawn, "la vue 3D est vide")
         app.buttons["Plan"].tap()
 
         // Correction d'échelle : le mur de 5 m en fait 5,10, la surface suit.

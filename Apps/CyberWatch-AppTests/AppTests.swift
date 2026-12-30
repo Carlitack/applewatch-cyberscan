@@ -7,6 +7,7 @@ import LabCore
 import LabLink
 import NetworkScanner
 import PDFKit
+import SceneKit
 import Survey
 import WatchBridge
 import AppAudit
@@ -147,6 +148,21 @@ final class AppTests: XCTestCase {
     }
     // MARK: Plan 3D
 
+    /// Rendu hors écran : le bâtiment doit être dans le champ de la caméra, avec ses murs et ses fenêtres.
+    func testSceneShowsTheBuilding() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), (scene, camera, _) = PlanScene.scene(.example, nil), r = SCNRenderer(device: gpu)
+        r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true
+        let image = r.snapshot(atTime: 0, with: CGSize(width: 480, height: 340), antialiasingMode: .none)
+        let a = XCTAttachment(image: image)
+        a.name = "volume.png"; a.lifetime = .keepAlways
+        add(a)
+        let w = 48, h = 34, source = try XCTUnwrap(image.cgImage)
+        var p = [UInt8](repeating: 0, count: w * h * 4)
+        p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+        let corner = Array(p[0..<4]), drawn = stride(from: 0, to: p.count, by: 4).filter { i in (0..<4).contains { abs(Int(p[i + $0]) - Int(corner[$0])) > 24 } }.count
+        XCTAssertGreaterThan(drawn, w * h / 8, "le bâtiment n'apparaît pas")
+        XCTAssertLessThan(drawn, w * h * 9 / 10, "le bâtiment déborde du cadre")
+    }
     func testPlanPDFHasOnePagePerFloorThenTheTable() throws {
         let b = Building(name: "Maison", plan: .example), pdf = try XCTUnwrap(PDFDocument(data: PlanDrawing.pdf(b)))
         XCTAssertEqual(pdf.pageCount, 3)
