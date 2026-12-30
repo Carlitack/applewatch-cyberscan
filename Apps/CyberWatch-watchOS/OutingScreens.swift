@@ -14,7 +14,6 @@ struct OutingScreen: View {
         }
         .navigationTitle("Sortie").navigationBarTitleDisplayMode(.inline)
         .onAppear { if let target, model.outing != nil, model.target != target { model.go(to: target) } }
-        .alert("Sortie", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) { Button("OK") {} } message: { Text(model.message ?? "") }
     }
 }
 
@@ -23,6 +22,8 @@ private struct OutingStart: View {
     @AppStorage("outing.heart") private var wantsHeart = false
     var body: some View {
         List {
+            // Dans la page plutôt qu'en alerte : la montre perd une alerte demandée pendant que « Mesures » se ferme.
+            if let m = model.message { Text(m).font(.caption).foregroundStyle(CW.orange).listRowBackground(Color.clear) }
             if let target { Label("Vers \(target.name)", systemImage: "flag.checkered").font(.caption).foregroundStyle(CW.orange).listRowBackground(Color.clear) }
             ForEach(Outing.Activity.allCases) { a in
                 Button { model.start(a, heart: wantsHeart, to: target) } label: { Label(a.title, systemImage: a.symbol).foregroundStyle(CW.green) }
@@ -41,6 +42,7 @@ private struct OutingStart: View {
                 }
             }
         }
+        .onDisappear { model.message = nil }
     }
 }
 
