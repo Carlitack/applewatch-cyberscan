@@ -94,6 +94,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     private var surveyed = Shape()
     private var margins = Margins()
     public private(set) var precision: Precision?
+    /// Défauts de chaque mur remesuré, et de chaque sol sous l'identifiant de sa pièce.
+    public private(set) var reliefs: [UUID: Relief] = [:]
     public private(set) var checks: [Check] = []
     /// Erreur d'échelle supposée au départ, et celle déduite des vraies mesures.
     public private(set) var prior = Bias.unknown
@@ -118,11 +120,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     // MARK: Construction
 
     /// `precision` vient de `Refiner`, avec les mêmes pièces corrigées. Sans elle, les murs sont ceux du scan d'Apple.
-    public init(scans: [RoomScan], precision: Precision? = nil, bias: Bias = .unknown) {
+    public init(scans: [RoomScan], precision: Precision? = nil, reliefs: [UUID: Relief] = [:], bias: Bias = .unknown) {
         // Plan redressé : la direction dominante des murs devient horizontale. Angle × 4 : un mur et sa perpendiculaire comptent pareil.
-        var c = 0.0, s = 0.0
-        for scan in scans { for w in scan.surfaces { if case .wall = w.kind { let a = atan2(w.pose.x.z, w.pose.x.x) * 4; c += w.width * cos(a); s += w.width * sin(a) } } }
-        let turn = -atan2(s, c) / 4, ct = cos(turn), st = sin(turn)
+        let turn = Self.turn(scans), ct = cos(turn), st = sin(turn)
         func flat(_ p: V3) -> V2 { V2(p.x * ct - p.z * st, p.x * st + p.z * ct) }
 
         let floors = scans.map { scan in scan.surfaces.compactMap { x -> Double? in if case .wall = x.kind { x.pose.center.y - x.height / 2 } else { nil } }.sorted() }.map { $0.isEmpty ? 0 : $0[$0.count / 2] }
@@ -167,8 +167,16 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         surveyed = Frame(shape).shape(shape.walls.map { ($0.start, 0, 0) })
         self.precision = precision
         if let precision { for i in precision.walls.indices { let p = precision.walls[i].pivot; self.precision!.walls[i].pivot = flat(V3(p.x, 0, p.y)) - low } }
+        self.reliefs = reliefs
+        for r in shape.rooms { self.reliefs[r.id]?.origin -= low }
         prior = bias
         adjust()
+    }
+
+    static func turn(_ scans: [RoomScan]) -> Double {
+        var c = 0.0, s = 0.0
+        for scan in scans { for w in scan.surfaces where w.isWall { let a = atan2(w.pose.x.z, w.pose.x.x) * 4; c += w.width * cos(a); s += w.width * sin(a) } }
+        return -atan2(s, c) / 4
     }
 
     /// Enchaîne les murs bout à bout. Un coin est le croisement des deux murs, ou le milieu de l'écart s'ils sont alignés.
@@ -194,19 +202,21 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Fichiers
 
-    private enum Key: String, CodingKey { case surveyed, precision, checks, prior }
+    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior }
     /// Plans enregistrés avant les vraies mesures multiples.
     private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
     /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
     public func encode(to e: any Encoder) throws {
         var c = e.container(keyedBy: Key.self)
-        try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
+        try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(reliefs, forKey: .reliefs); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
     }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
         if c.contains(.surveyed) {
             surveyed = try c.decode(Shape.self, forKey: .surveyed); precision = try c.decodeIfPresent(Precision.self, forKey: .precision)
             if let p = precision, p.covariance.count != p.walls.count * p.walls.count * 4 { precision = nil }
+            // Absents des plans d'avant ; un relief abîmé ne fait pas perdre le plan.
+            reliefs = ((try? c.decodeIfPresent([UUID: Relief].self, forKey: .reliefs)) ?? [:]).filter { $0.value.isValid }
             checks = try c.decode([Check].self, forKey: .checks); prior = try c.decode(Bias.self, forKey: .prior)
         } else {
             let o = try d.container(keyedBy: OldKey.self)
@@ -263,7 +273,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
                 let to = (2 * i + r) * n + 2 * j + c, from = (2 * a + r) * m + 2 * b + c
                 covariance[to] = 2 * known.covariance[from]
             } } } }
-            covariance[(2 * i + 1) * n + 2 * i + 1] += Self.hidden * Self.hidden + pow(known.walls[a].doubt, 2)
+            let doubt = known.walls[a].doubt, own = (2 * i + 1) * n + 2 * i + 1
+            covariance[own] += Self.hidden * Self.hidden + doubt * doubt
         }
         covariance[(n - 2) * n + n - 2] = Self.inset * Self.inset
         // Sans remesure, l'échelle est moins sûre : les surfaces de RoomPlan sont publiées 5 à 6 % trop petites.
@@ -326,6 +337,13 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public func survey(of wall: UUID) -> Survey {
         guard let w = precision?.walls.first(where: { $0.id == wall }), w.views > 0 else { return .asScanned }
         return w.rival.map { .ambiguous($0) } ?? .remeasured
+    }
+
+    /// De combien le haut du mur avance (positif) ou recule par rapport à son pied, et la marge. `nil` : pas assez vu.
+    /// Compté par rapport aux autres murs du scan : un bâtiment entier qui penche ne se voit pas.
+    public func lean(of wall: UUID) -> (value: Double, margin: Double)? {
+        guard let w = walls.first(where: { $0.id == wall }), let r = reliefs[wall], let s = r.slopeSigma else { return nil }
+        return (r.slope.y * w.height, 2 * s * w.height)
     }
 
     /// Ce que les vraies mesures de ce plan, à elles seules, disent de l'échelle de l'iPhone.

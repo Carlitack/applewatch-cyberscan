@@ -43,10 +43,12 @@ extension FloorPlan {
         func cell(_ s: String) -> String { "\"" + (s.first.map { "=+-@".contains($0) } == true ? "'" : "") + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         var out = "Niveau;Pièce;Surface (m²);Périmètre (m);Hauteur (m);Volume (m³);Contour complet\n"
         for r in rooms { out += "\(r.storey + 1);\(cell(r.name));\(Units.number(r.area, 2));\(Units.number(r.perimeter, 2));\(Units.number(r.height, 2));\(Units.number(r.volume, 2));\(r.isComplete ? "oui" : "non")\n" }
-        out += "\nNiveau;Pièce;Élément;Longueur (m);Hauteur (m);Marge estimée (m)\n"
+        out += "\nNiveau;Pièce;Élément;Longueur (m);Hauteur (m);Marge estimée (m);Défauts à vérifier\n"
         for r in rooms {
-            for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(Units.number(margin(wall: w.id), 3))\n" }
-            for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(Units.number(margin(length: o.width), 3))\n" }
+            for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(Units.number(margin(wall: w.id), 3));\(cell(flaws(of: w.id).joined(separator: ", ")))\n" }
+            let ground = flaws(of: r.id)
+            if !ground.isEmpty { out += "\(r.storey + 1);\(cell(r.name));Sol;;;;\(cell(ground.joined(separator: ", ")))\n" }
+            for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(Units.number(margin(length: o.width), 3));\n" }
         }
         return out
     }

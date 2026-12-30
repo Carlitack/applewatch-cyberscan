@@ -20,7 +20,11 @@ public struct Refiner: Sendable {
     }
     struct Result { var walls: [Wall], covariance: [Double], drift: Double }
 
-    public struct Outcome: Sendable { public var scans: [RoomScan], precision: Precision }
+    public struct Outcome: Sendable {
+        public var scans: [RoomScan], precision: Precision
+        /// Défauts des murs, et des sols sous l'identifiant de leur pièce. Un sol est repéré dans le plan redressé.
+        public var reliefs: [UUID: Relief]
+    }
 
     /// Rend les mêmes pièces, murs et hauteurs corrigés. Un mur trop peu vu reste où il était.
     public func refine(_ scans: [RoomScan], frames all: [Keyframe]) -> Outcome? { refine(scans, frames: all, facing: Self.interiors(scans)) }
@@ -31,7 +35,7 @@ public struct Refiner: Sendable {
         let samples = Self.samples(frames, nodes)
         let priors = Self.walls(scans, samples, facing)
         guard let flat = solve(priors, samples, frames, nodes) else { return nil }
-        let levels = heights(scans, samples, frames, nodes, flat.path)
+        let (levels, rise) = heights(scans, samples, frames, nodes, flat.path)
         var out = scans
         let moved = Dictionary(uniqueKeysWithValues: zip(priors, flat.result.walls).map { ($0.id, ($0, $1)) })
         for r in out.indices {
@@ -66,7 +70,8 @@ public struct Refiner: Sendable {
         var covariance = flat.result.covariance
         for i in 0..<n { for j in 0..<n { covariance[i * n + j] *= (i % 2 == 1 ? signs[i / 2] : 1) * (j % 2 == 1 ? signs[j / 2] : 1) } }
         let walls = flat.result.walls.map { w in Precision.Wall(id: w.id, pivot: w.middle + V2(cos(w.angle), sin(w.angle)) * w.offset, views: w.views >= Self.minimum ? w.views : 0, rival: w.rival) }
-        return Outcome(scans: out, precision: Precision(walls: walls, covariance: covariance, drift: flat.result.drift, frames: frames.count, heights: levels.filter { $0.value.floor != nil && $0.value.ceiling != nil }.mapValues(\.sigma)))
+        return Outcome(scans: out, precision: Precision(walls: walls, covariance: covariance, drift: flat.result.drift, frames: frames.count, heights: levels.filter { $0.value.floor != nil && $0.value.ceiling != nil }.mapValues(\.sigma)),
+                       reliefs: reliefs(out, flat.result.walls, samples, flat.path, rise, levels))
     }
 
     /// `trust` : confiance dans le mur de départ, à 6 cm près.
@@ -245,7 +250,7 @@ public struct Refiner: Sendable {
     struct Level { var floor: Double?; var ceiling: Double?; var sigma: Double }
 
     /// Même principe en hauteur : sols et plafonds sont des plans, l'altitude de chaque image se corrige.
-    func heights(_ scans: [RoomScan], _ s: Samples, _ frames: [Keyframe], _ nodes: [Int], _ path: Path) -> [UUID: Level] {
+    func heights(_ scans: [RoomScan], _ s: Samples, _ frames: [Keyframe], _ nodes: [Int], _ path: Path) -> (levels: [UUID: Level], rise: [Double]) {
         struct Slab { var room: UUID, isCeiling: Bool, height: Double, low: V2, high: V2, views = 0 }
         func median(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count / 2] }
         var slabs: [Slab] = []
@@ -258,7 +263,7 @@ public struct Refiner: Sendable {
             slabs.append(Slab(room: scan.id, isCeiling: true, height: median(w.map { $0.pose.center.y + $0.height / 2 }), low: low, high: high))
         }
         let count = nodes.last! + 1, steps = Self.steps(frames, nodes), level = s.node.indices.filter { abs(s.up[$0]) > 0.97 }
-        guard !slabs.isEmpty, !level.isEmpty else { return [:] }
+        guard !slabs.isEmpty, !level.isEmpty else { return ([:], []) }
         var x = [Double](repeating: 0, count: count), covariance: [Double] = []
         for window in [Self.gate, 0.09, 0.06, 0.04, 0.03] {
             var sums = [Sum](repeating: Sum(), count: count * slabs.count)
@@ -280,7 +285,7 @@ public struct Refiner: Sendable {
                 let range = v.range / v.n
                 rows.append((k, j, v.r / v.n, noise.offset * ((1 + range * range / 9) * (1 + 100 / v.n)).squareRoot()))
             } }
-            guard !rows.isEmpty else { return [:] }
+            guard !rows.isEmpty else { return ([:], []) }
             var step = [Double](repeating: 0, count: count), shared = [Double](repeating: 0, count: slabs.count)
             for _ in 0..<5 {
                 var a = Arrow(nodes: count, block: 1, shared: slabs.count)
@@ -291,7 +296,7 @@ public struct Refiner: Sendable {
                 }
                 a.add(count / 2, [1], [], -x[count / 2], 1e8)
                 for j in slabs.indices { a.add([(j, 1)], 0, 1) }
-                guard let y = a.solve() else { return [:] }
+                guard let y = a.solve() else { return ([:], []) }
                 step = y.nodes; shared = y.shared; covariance = y.covariance
             }
             for i in x.indices { x[i] += step[i] }
@@ -302,7 +307,7 @@ public struct Refiner: Sendable {
             let n = slabs.count, v = covariance[j * n + j] + covariance[(j + 1) * n + j + 1] - 2 * covariance[j * n + j + 1]
             out[slabs[j].room] = Level(floor: slabs[j].views >= Self.minimum ? slabs[j].height : nil, ceiling: slabs[j + 1].views >= Self.minimum ? slabs[j + 1].height : nil, sigma: max(0, v).squareRoot())
         }
-        return out
+        return (out, x)
     }
 }
 extension RoomScan.Surface { var isWall: Bool { if case .wall = kind { true } else { false } } }

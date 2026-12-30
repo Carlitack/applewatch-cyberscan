@@ -28,7 +28,7 @@ public struct Recording: Sendable {
     /// `bias` a été appris sur des murs remesurés : il ne dit rien des longueurs d'Apple.
     public func plan(bias: Bias = .unknown) -> FloorPlan {
         guard let r = Refiner().refine(scans, frames: frames) else { return FloorPlan(scans: scans) }
-        return FloorPlan(scans: r.scans, precision: r.precision, bias: bias)
+        return FloorPlan(scans: r.scans, precision: r.precision, reliefs: r.reliefs, bias: bias)
     }
 
     // MARK: Fichier

@@ -94,6 +94,31 @@ final class SmokeTests: XCTestCase {
         pdf.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "la feuille de partage ne s'ouvre pas"); shot("66-feuille")
     }
+    /// Creux et bosses : dits en mots et dessinés, dans la pièce comme dans la fiche de précision.
+    func testFlawsAndPrecisionSheet() {
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        plan.tap()
+        let sheet = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fiche de précision'")).firstMatch
+        for _ in 0..<5 where !(sheet.exists && sheet.isHittable) { app.swipeUp(velocity: .slow) }
+        sheet.tap()
+        XCTAssertTrue(app.navigationBars["Fiche de précision"].waitForExistence(timeout: 5)); shot("67-fiche")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let room = app.staticTexts["Salon"].firstMatch
+        for _ in 0..<5 where !room.isHittable { app.swipeUp(velocity: .slow) }
+        room.tap()
+        let wall = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch
+        for _ in 0..<6 where !(wall.exists && wall.isHittable) { app.swipeUp(velocity: .slow) }
+        wall.tap()
+        let map = app.descendants(matching: .any)["Relief du mur"]
+        for _ in 0..<5 where !(map.exists && map.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue((map.value as? String)?.hasPrefix("bosse de 17 mm") == true, "\(map.value ?? "")")
+        shot("68-mur"); XCTAssertTrue(isPainted(map))
+        let ground = app.descendants(matching: .any)["Relief du sol"]
+        for _ in 0..<6 where !(ground.exists && ground.isHittable) { app.swipeUp(velocity: .slow) }
+        shot("69-sol"); XCTAssertTrue(isPainted(ground))
+    }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
         open("Scanner")

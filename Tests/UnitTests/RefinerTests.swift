@@ -6,25 +6,36 @@ import XCTest
 private struct Studio {
     /// Murs : début, fin, bas, haut. La face visible est à gauche.
     var walls: [(V2, V2, Double, Double)], floor = -1.4, ceiling = 1.1
+    /// Bosse (positive) ou creux rond : numéro du mur, ou 4 pour le sol ; centre le long du mur et altitude, ou position au sol.
+    var dents: [(on: Int, at: V2, radius: Double, depth: Double)] = []
+    /// Inclinaison de chaque mur vers la pièce, en mètres par mètre.
+    var tilts = [0.0, 0, 0, 0]
     static let room = Studio(walls: [(V2(5, 0), V2(0, 0), -1.4, 1.1), (V2(0, 0), V2(0, 4), -1.4, 1.1), (V2(0, 4), V2(5, 4), -1.4, 1.1), (V2(5, 4), V2(5, 0), -1.4, 1.1)])
 
     /// Distance le long de l'axe optique, comme ARKit.
     func depth(from o: V3, toward d: V3) -> Double {
         var best = Double.infinity
-        if d.y < 0 { best = (floor - o.y) / d.y } else if d.y > 0 { best = (ceiling - o.y) / d.y }
-        for (a, b, low, high) in walls {
+        if d.y < 0 {
+            best = (floor - o.y) / d.y
+            for x in dents where x.on == 4 && norm(V2(o.x + d.x * best, o.z + d.z * best) - x.at) < x.radius { best += x.depth / d.y; break }
+        } else if d.y > 0 { best = (ceiling - o.y) / d.y }
+        for (i, (a, b, low, high)) in walls.enumerated() {
             let e = b - a, k = d.x * e.y - d.z * e.x
             guard abs(k) > 1e-12 else { continue }
             let c = a - V2(o.x, o.z), t = (c.x * e.y - c.y * e.x) / k, s = (c.x * d.z - c.y * d.x) / k, y = o.y + d.y * t
-            if t > 0.05, 0...1 ~= s, low...high ~= y { best = min(best, t) }
+            guard t > 0.05, 0...1 ~= s, low...high ~= y else { continue }
+            var out = i < 4 ? tilts[i] * (y - (low + high) / 2) : 0
+            for x in dents where x.on == i && norm(V2(s * norm(e), y) - x.at) < x.radius { out += x.depth }
+            // Vers la pièce, donc plus près de l'appareil.
+            best = min(best, t - out * norm(e) / abs(k))
         }
         return best
     }
-    /// Soixante secondes, en `laps` tours. `drift` : dérive aléatoire à chaque image ; `scale` : tout est vu plus petit ou plus grand.
-    func scan(center: V2 = V2(2.5, 2), radius: Double = 0.9, noise: Double = 0.004, drift: Double = 0, scale: Double = 1, laps: Double = 1, seed: UInt64 = 7) -> [Keyframe] {
+    /// Soixante secondes, en `laps` tours. `drift` : dérive aléatoire à chaque image ; `scale` : tout est vu plus petit ou plus grand ; `tip` : l'appareil vise plus bas (négatif) ou plus haut.
+    func scan(center: V2 = V2(2.5, 2), radius: Double = 0.9, noise: Double = 0.004, drift: Double = 0, scale: Double = 1, laps: Double = 1, tip: Double = 0, seed: UInt64 = 7) -> [Keyframe] {
         var g = Dice(state: seed), slip = V2.zero, turn = 0.0
         return (0..<300).map { i in
-            let a: Double = Double(i) / 300 * 2 * Double.pi * laps, pitch: Double = 0.45 * sin(a * 7)
+            let a: Double = Double(i) / 300 * 2 * Double.pi * laps, pitch: Double = tip + 0.45 * sin(a * 7)
             let x: Double = center.x + radius * cos(a), y: Double = 0.05 * sin(a * 3), z: Double = center.y + radius * sin(a), at = V3(x, y, z)
             func pose(_ yaw: Double, _ c: V3) -> Pose {
                 let level: Double = cos(pitch), east: Double = cos(yaw) * level, south: Double = sin(yaw) * level
@@ -65,6 +76,57 @@ final class RefinerTests: XCTestCase {
     private func build(_ scan: RoomScan, _ frames: [Keyframe], line: UInt = #line) throws -> (plan: FloorPlan, precision: Precision) {
         let r = try XCTUnwrap(Refiner().refine([scan], frames: frames), line: line)
         return (FloorPlan(scans: r.scans, precision: r.precision), r.precision)
+    }
+
+    func testBumpsAndHollowsAreFoundWhereTheyAre() throws {
+        var studio = Studio.room
+        // Mur 0 : de (5, 0) à (0, 0), pièce à gauche en le parcourant ; vu de la pièce, son bord gauche est donc sa fin.
+        studio.dents = [(0, V2(1.5, 0.2), 0.3, 0.02), (4, V2(4.1, 1.1), 0.35, -0.025)]
+        let scan = studio.plan(shift: shift, angle: angle), r = try XCTUnwrap(Refiner().refine([scan], frames: studio.scan(noise: 0.003, drift: 0.0004, laps: 2, tip: -0.35)))
+        let plan = FloorPlan(scans: r.scans, precision: r.precision, reliefs: r.reliefs)
+        let wall = try XCTUnwrap(plan.reliefs[scan.surfaces[0].id]), bump = try XCTUnwrap(wall.defects().first)
+        XCTAssertEqual(bump.depth, 0.02, accuracy: 0.006)
+        XCTAssertEqual(bump.at.x, 3.5, accuracy: 0.35); XCTAssertEqual(bump.at.y, 1.6, accuracy: 0.35)
+        for i in 1..<4 { XCTAssertEqual(plan.reliefs[scan.surfaces[i].id]?.defects().count ?? 0, 0, "mur \(i)") }
+
+        // Le sol est repéré dans le plan : le même point que dans la pièce, une fois le plan redressé.
+        let ground = try XCTUnwrap(plan.reliefs[scan.id]), hole = try XCTUnwrap(ground.defects().first)
+        XCTAssertEqual(hole.depth, -0.025, accuracy: 0.007)
+        let corner = plan.bounds(storey: 0).min
+        XCTAssertEqual(hole.at.x - corner.x, 4.1, accuracy: 0.4); XCTAssertEqual(hole.at.y - corner.y, 1.1, accuracy: 0.4)
+
+        // Tout survit à l'enregistrement ; un relief abîmé ne fait pas perdre le plan.
+        let saved = try JSONEncoder().encode(plan)
+        XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: saved).reliefs, plan.reliefs)
+        var broken = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        broken["reliefs"] = "abîmé"
+        let kept = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: broken))
+        XCTAssertEqual(kept.walls.count, 4); XCTAssertTrue(kept.reliefs.isEmpty)
+    }
+
+    func testFloorNeverAimedAtHasNoRelief() throws {
+        let scan = Studio.room.plan(shift: shift, angle: angle), r = try XCTUnwrap(Refiner().refine([scan], frames: Studio.room.scan(noise: 0.003)))
+        XCTAssertNil(r.reliefs[scan.id])
+        XCTAssertEqual(r.reliefs.count, 4)
+    }
+
+    func testOneLeaningWallStandsOutFromTheOthers() throws {
+        var studio = Studio.room
+        // Tous penchent de 8 mm par mètre, erreur du LiDAR ; un seul penche vraiment, de 3 cm par mètre en plus.
+        studio.tilts = [0.008, 0.008, 0.038, 0.008]
+        let scan = studio.plan(shift: shift, angle: angle), r = try XCTUnwrap(Refiner().refine([scan], frames: studio.scan(noise: 0.003, laps: 2)))
+        let plan = FloorPlan(scans: r.scans, precision: r.precision, reliefs: r.reliefs)
+        for (i, s) in scan.surfaces.enumerated() {
+            let l = try XCTUnwrap(plan.lean(of: s.id), "mur \(i)")
+            XCTAssertEqual(l.value, i == 2 ? 0.075 : 0, accuracy: 0.012, "mur \(i)")
+            XCTAssertEqual(abs(l.value) > l.margin, i == 2, "mur \(i), marge \(l.margin)")
+        }
+    }
+
+    func testTooFewWallsSayNothingAboutPlumb() {
+        var two = [UUID(): Relief(columns: 1, rows: 1, origin: .zero, values: [0], slope: V2(0, 0.02), slopeSigma: 0.001, sigma: 0), UUID(): Relief(columns: 1, rows: 1, origin: .zero, values: [0], slope: .zero, slopeSigma: 0.001, sigma: 0)]
+        Relief.level(&two)
+        XCTAssertTrue(two.values.allSatisfy { $0.slopeSigma == nil })
     }
 
     func testDepthImageKeepsOnlyUsefulPoints() throws {

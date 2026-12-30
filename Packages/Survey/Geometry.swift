@@ -60,6 +60,7 @@ public enum Units {
     public static func metres(_ v: Double) -> String { number(v, 2) + " m" }
     public static func squareMetres(_ v: Double) -> String { number(v, 1) + " m²" }
     public static func cubicMetres(_ v: Double) -> String { number(v, v < 1 ? 3 : 1) + " m³" }
+    public static func millimetres(_ v: Double) -> String { "\(Int((v * 1000).rounded())) mm" }
     /// Une marge s'arrondit toujours vers le haut.
     public static func centimetres(_ v: Double) -> String { "\(Int((v * 100 - 1e-9).rounded(.up))) cm" }
 }

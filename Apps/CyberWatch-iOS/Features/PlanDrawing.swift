@@ -123,11 +123,16 @@ enum PlanDrawing {
         }
         row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.areaMargin), 280)], strong)
         for c in plan.checks { row([("Vérifié au mètre : \(plan.title(of: c.target))", 36), (Units.metres(c.actual), 280), ("scanné : \(Units.metres(c.measured))" + (c.isDoubtful ? ", à revérifier" : ""), 360)], body) }
+        y += 8
+        row([("Fiche de précision", 36)], strong)
+        for f in plan.sheet { row([(f.title, 50), (f.value, 200), (f.detail, 280)], body) }
         for r in plan.rooms {
             // Le titre d'une pièce ne reste pas seul en bas de page.
             if y > 740 { y = .infinity } else { y += 8 }
             row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height) + " ± " + Units.centimetres(plan.margin(height: r.id)), 280), (Units.cubicMetres(r.volume), 375), (r.isComplete ? "" : "contour incomplet", 440)], strong)
-            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(wall: w.id)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
+            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(wall: w.id)), 280), (((w.isCurved ? ["courbe (corde)"] : w.isSure ? [] : ["incertain"]) + plan.flaws(of: w.id)).joined(separator: ", "), 360)], body) }
+            let ground = plan.flaws(of: r.id)
+            if !ground.isEmpty { row([("Sol", 50), (ground.joined(separator: ", "), 200)], body) }
             for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
         }
         UIGraphicsEndPDFContext()

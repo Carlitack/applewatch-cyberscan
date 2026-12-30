@@ -6,6 +6,26 @@ import XCTest
 final class SurveyTests: XCTestCase {
     // MARK: Plan
 
+    func testDefectsReadInPlainWordsAndHolesAreSeenFromTheRoom() throws {
+        let p = FloorPlan.example, salon = try XCTUnwrap(p.rooms.first), walls = p.walls(of: salon.id)
+        // Mur du haut, regardé depuis la pièce : fenêtre de 1,40 m dont le bord gauche est à 0,80 m, à 0,90 m du sol.
+        let window = try XCTUnwrap(p.openings.first { $0.kind == .window && $0.room == salon.id }), h = try XCTUnwrap(p.holes(in: XCTUnwrap(window.wall)).first)
+        XCTAssertEqual(h.low.x, 0.8, accuracy: 0.02); XCTAssertEqual(h.high.x, 2.2, accuracy: 0.02)
+        XCTAssertEqual(h.low.y, 0.9, accuracy: 0.02); XCTAssertEqual(h.high.y, 2.1, accuracy: 0.02)
+        // Mur de droite, en lui faisant face : la porte est à droite du milieu.
+        let door = try XCTUnwrap(p.openings.first { $0.kind == .door }), d = try XCTUnwrap(p.holes(in: XCTUnwrap(door.wall)).first)
+        XCTAssertEqual((d.low.x + d.high.x) / 2, 2.5, accuracy: 0.02)
+
+        // Bosse de 18 mm au sommet ; le lissage sur 30 cm en rabote un.
+        let flawed = walls.filter { !p.flaws(of: $0.id).isEmpty }
+        XCTAssertEqual(flawed.count, 1)
+        XCTAssertEqual(p.flaws(of: flawed[0].id), ["Bosse de 17 mm", "Penché de 4 cm vers la pièce"])
+        XCTAssertEqual(p.flaws(of: salon.id).count, 1); XCTAssertTrue(p.flaws(of: salon.id)[0].hasPrefix("Creux de 1"), p.flaws(of: salon.id)[0])
+        XCTAssertTrue(p.csv.contains("\"Bosse de 17 mm, Penché de 4 cm vers la pièce\""), p.csv)
+        XCTAssertTrue(p.sheet.contains { $0.title == "Vraies mesures" && $0.value == "aucune" })
+        XCTAssertEqual(Set(p.sheet.map(\.id)).count, p.sheet.count)
+    }
+
     func testExampleBuildingIsStraightenedAndMeasured() throws {
         let p = FloorPlan.example
         XCTAssertEqual(p.rooms.map(\.name), ["Salon", "Chambre", "Pièce 1"])

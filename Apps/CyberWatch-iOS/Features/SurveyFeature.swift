@@ -149,10 +149,7 @@ struct BuildingView: View {
             ForEach(p.storeys.dropFirst(), id: \.self) { s in
                 climb(p, to: s)
             }
-            if let m = p.precision {
-                let done = m.walls.filter { $0.views > 0 }.count
-                fact("Murs remesurés", "\(done) sur \(p.walls.count)", "\(m.frames) images du LiDAR · trajet corrigé de \(Units.centimetres(m.drift)) au plus")
-            }
+            NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
             ForEach(p.checks) { c in
                 check(p, c)
             }
@@ -259,6 +256,7 @@ struct RoomView: View {
                         HStack {
                             Text("Mur \(i + 1)").foregroundStyle(.white)
                             if let n = note(p, w) { Text(n).font(.caption).foregroundStyle(CW.orange) }
+                            if let f = p.flaws(of: w.id).first { Text(f).font(.caption).foregroundStyle(CW.orange) }
                             if p.checks.contains(where: { $0.target == w.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
                             Spacer()
                             Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.green)
@@ -266,8 +264,15 @@ struct RoomView: View {
                         }
                     }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
                 }
+                if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let r = p.reliefs[w.id] { ReliefCard(relief: r, notes: p.flaws(of: w.id), holes: p.holes(in: w.id)) }
                 if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { ask(w.id) }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
-            } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan. « Deux surfaces » : un meuble ou un renfoncement cache peut-être le vrai mur, sa marge est plus large.") }.listRowSeparatorTint(CW.stroke)
+            } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan et voir ses défauts. « Deux surfaces » : un meuble ou un renfoncement cache peut-être le vrai mur, sa marge est plus large.") }.listRowSeparatorTint(CW.stroke)
+            if p.precision != nil || p.reliefs[room] != nil {
+                Section {
+                    if let r = p.reliefs[room] { ReliefCard(relief: r, notes: p.flaws(of: room), outline: p.rooms.first { $0.id == room }?.outline ?? []) }
+                    else { Text("Sol pas assez vu. Au prochain scan, visez aussi le sol en marchant.").font(.caption).foregroundStyle(CW.secondary) }
+                } header: { Text("Sol") } footer: { Text("Creux et bosses d'au moins 1 cm, à confirmer avec une grande règle. Un meuble ou un tapis peut se voir comme une bosse.") }.cyberRow()
+            }
             let holes = p.openings.filter { $0.room == room }
             if !holes.isEmpty { Section("Ouvertures") { ForEach(holes) { LabeledContent($0.kind.title, value: "\(Units.metres($0.width)) × \(Units.metres($0.height))") } }.cyberRow() }
             let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title), names = items.keys.sorted()
