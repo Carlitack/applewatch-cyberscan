@@ -236,7 +236,8 @@ public struct Refiner: Sendable {
     private static func steps(_ frames: [Keyframe], _ nodes: [Int]) -> [Double] {
         var sum = [Double](repeating: 0, count: nodes.last! + 1), n = sum
         for (f, k) in zip(frames, nodes) { sum[k] += f.time; n[k] += 1 }
-        return (1..<max(1, sum.count)).map { max(1, (sum[$0] / n[$0] - sum[$0 - 1] / n[$0 - 1]) / 0.2) }
+        let mean = zip(sum, n).map { (total: Double, count: Double) -> Double in total / count }
+        return zip(mean.dropFirst(), mean).map { (now: Double, before: Double) -> Double in max(1, (now - before) / 0.2) }
     }
 
     // MARK: Sols et plafonds

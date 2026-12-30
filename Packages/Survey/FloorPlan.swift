@@ -259,10 +259,13 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             }
             pivots[i] = known.walls[a].pivot
             let m = known.walls.count * 2
-            for j in w.indices { if let b = rows[j] { for r in 0..<2 { for c in 0..<2 { covariance[(2 * i + r) * n + 2 * j + c] = 2 * known.covariance[(2 * a + r) * m + 2 * b + c] } } } }
+            for j in w.indices { if let b = rows[j] { for r in 0..<2 { for c in 0..<2 {
+                let to = (2 * i + r) * n + 2 * j + c, from = (2 * a + r) * m + 2 * b + c
+                covariance[to] = 2 * known.covariance[from]
+            } } } }
             covariance[(2 * i + 1) * n + 2 * i + 1] += Self.hidden * Self.hidden + pow(known.walls[a].doubt, 2)
         }
-        covariance[(n - 2) * n + n - 2] = Self.inset * Self.inset; 
+        covariance[(n - 2) * n + n - 2] = Self.inset * Self.inset
         // Sans remesure, l'échelle est moins sûre : les surfaces de RoomPlan sont publiées 5 à 6 % trop petites.
         covariance[(n - 1) * n + n - 1] = pow(known == nil && prior == .unknown ? 0.0125 : prior.sigma, 2)
         func built(_ x: [Double]) -> Shape { frame.shape(w.indices.map { (pivots[$0], x[2 * $0], x[2 * $0 + 1]) }, inset: x[n - 2], scale: 1 + x[n - 1]) }
