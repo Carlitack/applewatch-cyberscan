@@ -67,7 +67,11 @@ final class TapTests: XCTestCase {
     }
     /// Une ligne de liste peut être sous le bord de l'écran.
     private func reveal(_ e: XCUIElement) {
-        for _ in 0..<8 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        // Un tiers d'écran à la fois, puis en remontant : un balayage complet saute des lignes.
+        for i in 0..<28 where !(e.exists && e.isHittable) {
+            let from = i < 14 ? 0.75 : 0.42, to = i < 14 ? 0.42 : 0.75
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)))
+        }
         XCTAssertTrue(e.exists && e.isHittable, "introuvable : \(visibleButtons())")
     }
     private func finishOuting() {
