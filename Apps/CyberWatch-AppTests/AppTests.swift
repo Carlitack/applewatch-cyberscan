@@ -164,7 +164,7 @@ final class AppTests: XCTestCase {
     /// Rendu hors écran : le bâtiment doit être dans le champ de la caméra, avec ses murs et ses fenêtres.
     /// Tirer un mur au doigt, reculer d'une étape, y revenir : chaque glissement compte pour une seule retouche.
     func testPlanIsEditedByFinger() throws {
-        let m = PlanEditModel(.example), salon = m.plan.rooms[0], wall = try XCTUnwrap(m.plan.walls(of: salon.id).max { $0.start.x + $0.end.x < $1.start.x + $1.end.x }), start = (wall.start + wall.end) / 2 + V2(0, 1.2)
+        let plan = FloorPlan.example, m = PlanEditModel(plan), salon = m.plan.rooms[0], wall = try XCTUnwrap(m.plan.walls(of: salon.id).max { $0.start.x + $0.end.x < $1.start.x + $1.end.x }), start = (wall.start + wall.end) / 2 + V2(0, 1.2)
         m.touch(start, storey: 0, reach: 0.05)
         XCTAssertEqual(m.choice, .wall(wall.id))
         XCTAssertFalse(m.grab(salon.center, storey: 0, reach: 0.05), "loin du mur, c'est la vue qui bouge")
@@ -178,7 +178,7 @@ final class AppTests: XCTestCase {
         m.release()
         XCTAssertEqual(m.plan.rooms[0].area, 22.8, accuracy: 0.05)
         m.undo(); XCTAssertEqual(m.plan.rooms[0].area, 22, accuracy: 0.05)
-        m.undo(); XCTAssertEqual(m.plan, .example); XCTAssertFalse(m.isChanged); XCTAssertFalse(m.canUndo)
+        m.undo(); XCTAssertEqual(m.plan, plan); XCTAssertFalse(m.isChanged); XCTAssertFalse(m.canUndo)
         m.redo(); XCTAssertEqual(m.plan.rooms[0].area, 22, accuracy: 0.05)
 
         // Un équipement posé, glissé, effacé.
@@ -225,12 +225,14 @@ final class AppTests: XCTestCase {
     }
     func testPlanPDFHasOnePagePerFloorThenTheTable() throws {
         let b = Building(name: "Maison", plan: .example), pdf = try XCTUnwrap(PDFDocument(data: PlanDrawing.pdf(b)))
-        XCTAssertEqual(pdf.pageCount, 3)
-        let pages = (0..<3).map { pdf.page(at: $0)?.string ?? "" }
+        XCTAssertGreaterThan(pdf.pageCount, 3)
+        let pages = (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }
         // Texte vectoriel : cherchable, et net à toute taille.
         XCTAssertTrue(pages[0].contains("Salon") && pages[0].contains("5,00") && pages[0].contains("Échelle 1:50"), pages[0])
         XCTAssertTrue(pages[1].contains("Niveau 2"), pages[1])
         XCTAssertTrue(pages[2].contains("44,0 m²") && pages[2].contains("Mur 4") && pages[2].contains("0,90 m × 2,04 m"), pages[2])
+        XCTAssertTrue(pages.dropFirst(2).contains { $0.contains("Portes et fenêtres") && $0.contains("P1") }, "le tableau des ouvertures manque")
+        XCTAssertTrue(pages.last?.contains("Murs vus de face") == true && pages.last?.contains("0,90 × 2,04") == true, pages.last ?? "")
         // À 1:50, un mètre mesure 2 cm sur le papier.
         XCTAssertEqual(PlanDrawing.perMetre(scale: 50) / 72 * 2.54, 2, accuracy: 1e-9)
         let a = XCTAttachment(data: PlanDrawing.pdf(b), uniformTypeIdentifier: "com.adobe.pdf")

@@ -169,13 +169,14 @@ struct CaptureView: View {
                     Text(m.marginText).font(.subheadline).foregroundStyle(CW.secondary)
                     Spacer()
                     Button("Garder") { name = ""; isKeeping = true }
-                    Button("Effacer") { scene.clear() }
                 } else {
-                    Text(c.dimensions).font(.headline.monospacedDigit()).foregroundStyle(CW.green)
+                    if scene.points.isEmpty { Text(c.dimensions).font(.headline.monospacedDigit()).foregroundStyle(CW.green) }
                     Spacer()
-                    Text(scene.points.isEmpty ? "Touchez deux points pour mesurer" : "Touchez le second point").font(.caption).foregroundStyle(CW.secondary)
+                    Text(scene.hint).font(.caption).foregroundStyle(CW.secondary).multilineTextAlignment(.trailing)
                 }
+                if !scene.points.isEmpty { Button("Effacer") { scene.clear() } }
             }.frame(minHeight: 36)
+            Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             if scene.awaitsPhotos {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
             }
@@ -288,6 +289,7 @@ final class SkinScene {
     /// Boîte gardée, en parts de la largeur, de la hauteur et de la profondeur.
     var low = [0.0, 0, 0] { didSet { slice() } }
     var high = [1.0, 1, 1] { didSet { slice() } }
+    var kind = MeasureKind.distance { didSet { if kind != oldValue { clear() } } }
     private(set) var points: [V3] = []
     private(set) var isReady = false
     private(set) var problem: String?
@@ -350,12 +352,22 @@ final class SkinScene {
 
     // MARK: Mesure
 
-    /// Deux points touchés donnent une longueur ; un troisième recommence.
+    /// Quoi toucher maintenant.
+    var hint: String {
+        switch kind {
+        case .distance: points.isEmpty ? "Touchez deux points pour mesurer" : "Touchez le second point"
+        case .height: points.isEmpty ? "Touchez un point bas, puis un point haut" : "Touchez le second point"
+        case .area: "Touchez chaque coin, dans l'ordre"
+        case .volume: "Touchez les coins de la base, puis un point du dessus"
+        case .angle: "Touchez un côté, le sommet, puis l'autre côté"
+        }
+    }
+    /// Une fois la mesure pleine, un point de plus en recommence une.
     func touch(_ p: CGPoint) {
         guard let skin else { return }
         let (o, d) = ray(p)
         guard let h = skin.hit(from: o, towards: d, low: box.low, high: box.high) else { return }
-        if points.count == 2 { points = [] }
+        if points.count == kind.limit { points = [] }
         points.append(V3(Double(h.x), Double(h.y), Double(h.z)))
         mark()
     }
@@ -391,15 +403,18 @@ final class SkinScene {
     }
     /// Marge calée sur les scans comparés au laser : 5 cm sur un mur de 4 m, 9 fois sur 10, et au moins la finesse du scan.
     var measure: Measure? {
-        guard points.count == 2 else { return nil }
-        let e = points[1] - points[0], range = max(1.5, (e * e).sum().squareRoot() / 2)
-        return Measure(.distance, points.map { Shot(position: $0, spread: voxel / 2, range: range) })
+        guard let f = points.first else { return nil }
+        let size = points.map { let e = $0 - f; return (e * e).sum().squareRoot() }.max() ?? 0
+        return Measure(kind, points.map { Shot(position: $0, spread: voxel / 2, range: max(1.5, size / 2)) })
     }
     private func mark() {
         marks.childNodes.forEach { $0.removeFromParentNode() }
         let green = UIColor(CW.green)
         for p in points { marks.addChildNode(MeterModel.ball(p, green)) }
-        if points.count == 2 { marks.addChildNode(MeterModel.rod(points[0], points[1], green)) }
+        for (a, b) in zip(points, points.dropFirst()) { marks.addChildNode(MeterModel.rod(a, b, green)) }
+        // Le contour se ferme ; le dernier point d'un volume est au-dessus de la base.
+        let ring = kind == .volume && measure != nil ? Array(points.dropLast()) : points
+        if kind == .area || kind == .volume, ring.count > 2 { marks.addChildNode(MeterModel.rod(ring[0], ring[ring.count - 1], green)) }
     }
 
     // MARK: Aspect

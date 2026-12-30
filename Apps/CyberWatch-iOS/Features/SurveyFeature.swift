@@ -158,6 +158,7 @@ struct BuildingView: View {
                 climb(p, to: s)
             }
             NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
+            NavigationLink { TakeoffView(plan: p) } label: { fact("Métré", Units.squareMetres(p.takeoffs.reduce(0) { $0 + $1.walls }) + " de murs", "peinture, sol, plinthes, ouvertures") }
             ForEach(p.checks) { c in
                 check(p, c)
             }
@@ -198,6 +199,7 @@ struct BuildingView: View {
         Section("Partager") {
             export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
             export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
+            export("Maquette d'architecte (IFC)", "building.2") { app.survey.export("\(b.name).ifc", b.ifc) }
             export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
             export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
             if app.survey.archive.hasRecording(id) { export("Relevé brut du LiDAR (sans photo)", "point.3.connected.trianglepath.dotted") { app.survey.exportRecording(b) } }
@@ -275,6 +277,7 @@ struct RoomView: View {
                         }
                     }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
                 }
+                if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let f = p.front(of: w.id) { FrontCard(front: f) }
                 if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let r = p.reliefs[w.id] { ReliefCard(relief: r, notes: p.flaws(of: w.id), holes: p.holes(in: w.id)) }
                 if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { ask(w.id) }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
             } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan et voir ses défauts. « Deux surfaces » : un meuble ou un renfoncement cache peut-être le vrai mur, sa marge est plus large.") }.listRowSeparatorTint(CW.stroke)

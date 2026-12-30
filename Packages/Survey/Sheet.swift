@@ -43,16 +43,5 @@ extension FloorPlan {
 
 extension FloorPlan {
     /// Portes et fenêtres d'un mur vu de la pièce : distance depuis son bord gauche et hauteur depuis son pied, comme les défauts.
-    public func holes(in wall: UUID) -> [(kind: Opening.Kind, low: V2, high: V2)] {
-        guard let w = walls.first(where: { $0.id == wall }), w.length > 0 else { return [] }
-        let middle = (w.start + w.end) / 2, d = (w.end - w.start) / w.length
-        var inside = V2(-d.y, d.x)
-        if let r = rooms.first(where: { $0.id == w.room }), !Polygon.contains(r.outline, middle + inside * 0.1) { inside = -inside }
-        // Face au mur, la droite.
-        let right = V2(inside.y, -inside.x)
-        return openings.filter { $0.wall == wall }.map { o in
-            let a = ((o.start - middle) * right).sum() + w.length / 2, b = ((o.end - middle) * right).sum() + w.length / 2, foot = o.base - w.base
-            return (o.kind, V2(min(a, b), foot), V2(max(a, b), foot + o.height))
-        }
-    }
+    public func holes(in wall: UUID) -> [(kind: Opening.Kind, low: V2, high: V2)] { front(of: wall)?.holes.map { ($0.kind, $0.low, $0.high) } ?? [] }
 }

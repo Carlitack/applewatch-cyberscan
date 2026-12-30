@@ -10,10 +10,12 @@ enum PlanDrawing {
         var floor: UIColor, wall: UIColor, ink: UIColor, item: UIColor, solid: UIColor, door: UIColor, window: UIColor, line: CGFloat, text: CGFloat
         /// Équipements ajoutés à la main.
         var fixture = UIColor.systemYellow
+        /// Fond de la feuille, sous les cotes.
+        var halo = UIColor(CW.surface)
         static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
         /// Vignette : la forme seule, un texte y serait illisible.
         static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 1.8, text: 0)
-        static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), solid: UIColor(white: 0.55, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5, fixture: UIColor(red: 0.65, green: 0.2, blue: 0, alpha: 1))
+        static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), solid: UIColor(white: 0.55, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5, fixture: UIColor(red: 0.65, green: 0.2, blue: 0, alpha: 1), halo: .white)
     }
 
     /// Points par mètre pour que le niveau tienne dans la zone.
@@ -98,7 +100,7 @@ enum PlanDrawing {
         }
     }
 
-    private static func write(_ lines: [(String, UIFont, UIColor)], at p: CGPoint, angle: Double = 0, halo: UIColor? = nil) {
+    static func write(_ lines: [(String, UIFont, UIColor)], at p: CGPoint, angle: Double = 0, halo: UIColor? = nil) {
         guard let g = UIGraphicsGetCurrentContext() else { return }
         g.saveGState()
         defer { g.restoreGState() }
@@ -171,6 +173,17 @@ enum PlanDrawing {
             for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200), (plan.marginText(opening: o), 280)], body) }
             for f in plan.fixtures where f.room == r.id { row([("\(f.kind.title) (\(f.kind.mark))", 50), ("à \(Units.metres(f.height)) du sol", 200), (plan.corner(of: f).map { "à \(Units.metres($0)) du coin" } ?? "", 280), (f.note, 375)], body) }
         }
+        if y > 700 { y = .infinity } else { y += 12 }
+        row([("Métré", 36), ("sol", 200), ("murs*", 280), ("plafond", 360), ("plinthes", 440)], strong)
+        for t in plan.takeoffs { row([(t.name, 50), (Units.squareMetres(t.floor), 200), (Units.squareMetres(t.walls), 280), (Units.squareMetres(t.ceiling), 360), (Units.metres(t.skirting), 440)], body) }
+        row([("* ouvertures déduites", 50)], small)
+        let holes = plan.holeRows
+        if !holes.isEmpty {
+            if y > 700 { y = .infinity } else { y += 8 }
+            row([("Portes et fenêtres", 36), ("largeur × hauteur", 280), ("bas au-dessus du sol", 400)], strong)
+            for h in holes { row([(h.mark, 50), (h.kind.title, 80), (h.rooms.joined(separator: " / "), 140), ("\(Units.metres(h.width)) × \(Units.metres(h.height))", 280), (Units.metres(h.sill), 400)], body) }
+        }
+        fronts(plan, "Murs vus de face · \(b.name)", note)
         UIGraphicsEndPDFContext()
         return data as Data
     }

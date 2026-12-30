@@ -88,15 +88,24 @@ Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, p
 - Les longueurs vont d'une face intérieure à l'autre. L'épaisseur des murs n'est pas mesurée.
 - Ce plan ne remplace pas un relevé de géomètre.
 
+## Métré
+
+Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, les surfaces de sol, de plafond et de murs (ouvertures déduites), la longueur de plinthes et le volume. L'app en tire les litres de peinture, les paquets de sol et les plinthes à prévoir ; le pouvoir couvrant, les chutes et la taille des paquets se règlent. Le tableau des portes et fenêtres donne largeur, hauteur et hauteur du bas.
+
+- Dans la fiche d'une pièce, touchez un mur pour le voir de face, coté, avec ses ouvertures et ses équipements.
+- Le plafond est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
+- Dans la maquette IFC, un mur dont l'épaisseur est inconnue en reçoit une de 10 cm, et le fichier le dit.
+
 ## Fichiers
 
 | Format | Pour |
 |---|---|
-| PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % |
+| PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % ; puis les pièces, le métré, les portes et fenêtres, et chaque mur vu de face |
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
+| IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
 | OBJ | logiciels 3D |
-| CSV | tableur |
-| PLY, GLB, OBJ, STL, XYZ, LAS | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
+| CSV | tableur : mesures, métré, portes et fenêtres |
+| PLY, GLB, OBJ, STL, XYZ, LAS, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
 | USDZ, GLB, OBJ avec photos | scan 3D libre habillé de ses photos |
 | Photos et positions | les photos du scan, leur position et un nuage de points, pour COLMAP, Nerfstudio ou RealityScan |
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |

@@ -3,7 +3,7 @@ import Foundation
 /// Fichiers d'un scan 3D. Longueurs en mètres, sauf STL.
 extension Skin {
     public enum Format: String, CaseIterable, Sendable, Identifiable {
-        case ply, glb, obj, stl, xyz, las
+        case ply, glb, obj, stl, xyz, las, e57
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -13,6 +13,7 @@ extension Skin {
             case .stl: "Impression 3D (STL)"
             case .xyz: "Nuage de points (XYZ)"
             case .las: "Nuage de points (LAS)"
+            case .e57: "Nuage de points (E57)"
             }
         }
         public var detail: String {
@@ -23,11 +24,12 @@ extension Skin {
             case .stl: "En millimètres, sans couleur"
             case .xyz: "Texte simple, une ligne par point"
             case .las: "Géomètres : AutoCAD, QGIS, CloudCompare"
+            case .e57: "Scanners laser : ReCap, Faro, Leica"
             }
         }
     }
     public func data(_ f: Format) -> Data {
-        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las }
+        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las; case .e57: E57.data(positions.map(Self.upright), colours) }
     }
 
     // MARK: PLY, aussi le format gardé par l'app

@@ -110,12 +110,22 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Fiche de précision"].waitForExistence(timeout: 5)); shot("67-fiche")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch.waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
+        // Métré : 45 m² de murs, moins une porte et une fenêtre.
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Métré'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Métré"].waitForExistence(timeout: 5)); shot("70-metre")
+        let door = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'P1 · Porte'")).firstMatch
+        for _ in 0..<5 where !door.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(door.exists, "la porte manque au tableau"); shot("71-ouvertures")
+        app.navigationBars.buttons.firstMatch.tap()
         let room = app.staticTexts["Salon"].firstMatch
         for _ in 0..<5 where !room.isHittable { app.swipeUp(velocity: .slow) }
         room.tap()
         let wall = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch
         for _ in 0..<6 where !(wall.exists && wall.isHittable) { app.swipeUp(velocity: .slow) }
         wall.tap()
+        let front = app.descendants(matching: .any)["Mur vu de face"]
+        for _ in 0..<5 where !(front.exists && front.isHittable) { app.swipeUp(velocity: .slow) }
+        shot("72-mur-de-face"); XCTAssertTrue(isPainted(front))
         let map = app.descendants(matching: .any)["Relief du mur"]
         for _ in 0..<5 where !(map.exists && map.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue((map.value as? String)?.hasPrefix("bosse de 17 mm") == true, "\(map.value ?? "")")
@@ -198,10 +208,13 @@ final class SmokeTests: XCTestCase {
             shot("82-scan3d-\(look)"); XCTAssertTrue(isDrawn, look)
         }
         app.buttons["Couleurs"].tap()
-        volume.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.5)).tap()
-        XCTAssertTrue(app.staticTexts["Touchez le second point"].waitForExistence(timeout: 5), "le premier point n'est pas pris")
-        volume.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Garder"].waitForExistence(timeout: 5), "aucune longueur"); shot("83-scan3d-mesure")
+        touch(volume, until: app.staticTexts["Touchez le second point"], "le premier point n'est pas pris")
+        touch(volume, until: app.buttons["Garder"], "aucune longueur"); shot("83-scan3d-mesure")
+        // Une surface : trois coins suffisent.
+        app.buttons["Surface"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Touchez chaque coin, dans l'ordre"].waitForExistence(timeout: 5))
+        touch(volume, until: app.buttons["Garder"], "aucune surface"); shot("83b-scan3d-surface")
+        app.buttons["Effacer"].tap()
         app.sliders["Hauteur de coupe"].adjust(toNormalizedSliderPosition: 0.4)
         sleep(1); shot("84-scan3d-coupe")
         app.buttons["Partager"].tap()
@@ -229,6 +242,15 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 5)); shot("87-projets-scans")
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 30), "la copie a perdu ses photos"); sleep(2); shot("88-scan3d-copie-photos")
+    }
+
+    /// Le scan d'essai a des trous : on touche le modèle ici et là jusqu'à ce que l'écran réponde.
+    private func touch(_ view: XCUIElement, until answer: XCUIElement, _ problem: String) {
+        for (x, y) in [(0.42, 0.5), (0.6, 0.45), (0.5, 0.56), (0.36, 0.58), (0.66, 0.54), (0.3, 0.44), (0.56, 0.62), (0.44, 0.66)] where !answer.exists {
+            view.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            _ = answer.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(answer.exists, problem)
     }
 
     func testMapPointIsPlacedAndEdited() {

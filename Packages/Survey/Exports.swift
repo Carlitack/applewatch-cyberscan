@@ -56,9 +56,16 @@ extension FloorPlan {
             if !ground.isEmpty { out += "\(r.storey + 1);\(cell(r.name));Sol;;;;\(cell(ground.joined(separator: ", ")))\n" }
             for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(isEdited(o.id) ? "" : Units.number(margin(opening: o), 3));\(isEdited(o.id) ? cell("saisi à la main") : "")\n" }
         }
-        guard !fixtures.isEmpty else { return out }
-        out += "\nNiveau;Pièce;Équipement;Hauteur du sol (m);Distance au coin (m);Note\n"
-        for r in rooms { for f in fixtures where f.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(f.kind.title);\(Units.number(f.height, 2));\(corner(of: f).map { Units.number($0, 2) } ?? "");\(cell(f.note))\n" } }
+        if !fixtures.isEmpty {
+            out += "\nNiveau;Pièce;Équipement;Hauteur du sol (m);Distance au coin (m);Note\n"
+            for r in rooms { for f in fixtures where f.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(f.kind.title);\(Units.number(f.height, 2));\(corner(of: f).map { Units.number($0, 2) } ?? "");\(cell(f.note))\n" } }
+        }
+        out += "\nNiveau;Pièce;Sol (m²);Plafond (m²);Murs sans les ouvertures (m²);Ouvertures (m²);Plinthes (m);Tour du plafond (m)\n"
+        for t in takeoffs { out += "\(t.storey + 1);\(cell(t.name));" + [t.floor, t.ceiling, t.walls, t.holes, t.skirting, t.coving].map { Units.number($0, 2) }.joined(separator: ";") + "\n" }
+        let rows = holeRows
+        guard !rows.isEmpty else { return out }
+        out += "\nRepère;Niveau;Ouverture;Pièces;Largeur (m);Hauteur (m);Bas au-dessus du sol (m);Surface (m²);Marge estimée (m)\n"
+        for h in rows { out += "\(h.mark);\(h.storey + 1);\(h.kind.title);\(cell(h.rooms.joined(separator: " / ")));" + [h.width, h.height, h.sill, h.area].map { Units.number($0, 2) }.joined(separator: ";") + ";\(h.margin.map { Units.number($0, 3) } ?? "")\n" }
         return out
     }
 }
