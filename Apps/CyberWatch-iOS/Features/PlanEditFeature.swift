@@ -259,9 +259,14 @@ struct PlanEditView: View {
             if let made { model.choice = .opening(made) }
         }.frame(maxWidth: .infinity).accessibilityLabel("Ajouter : \(name.lowercased())")
     }
+    private func replace(_ id: UUID, _ h: FloorPlan.Hole, _ change: (inout FloorPlan.Hole) -> Void) {
+        var n = h
+        change(&n)
+        model.apply { try $0.place(n, as: id) }
+    }
     @ViewBuilder private func opening(_ id: UUID, _ h: FloorPlan.Hole) -> some View {
         let p = model.plan
-        func put(_ change: (inout FloorPlan.Hole) -> Void) { var n = h; change(&n); model.apply { try $0.place(n, as: id) } }
+        let put = { (change: (inout FloorPlan.Hole) -> Void) in self.replace(id, h, change) }
         title(p.title(of: id), Units.metres(h.width))
         Picker("Type", selection: Binding(get: { h.kind }, set: { k in put { $0.kind = k } })) { ForEach(FloorPlan.Opening.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
         LengthRow(title: "Depuis le coin gauche", value: p.fromLeft(h), field: $field) { v in put { $0 = p.moved($0, fromLeft: v) } }
