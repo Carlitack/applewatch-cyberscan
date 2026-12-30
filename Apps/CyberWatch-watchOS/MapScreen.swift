@@ -33,7 +33,7 @@ struct MapScreen: View {
             else {
                 Map(position: $camera) {
                     UserAnnotation()
-                    ForEach.places { p in Marker(p.name, systemImage: p.symbol, coordinate: p.coordinate).tint(p.color) }
+                    ForEach(s.places) { p in Marker(p.name, systemImage: p.symbol, coordinate: p.coordinate).tint(p.color) }
                     if let d = s.destination { Marker(d.name, systemImage: "flag.checkered", coordinate: d.coordinate).tint(CW.red) }
                 }
                 .mapStyle(.standard(elevation: .flat))
@@ -55,7 +55,7 @@ struct MapScreen: View {
                     if let d = s.destination { Section("Destination") { row(d, "flag.checkered") } }
                     Section("Mes points") {
                         if s.places.isEmpty { Text("Ajoutez des points sur la carte de l'iPhone.").font(.caption).foregroundStyle(CW.secondary) }
-                        ForEach.places { row($0, $0.symbol) }
+                        ForEach(s.places) { row($0, $0.symbol) }
                     }
                 }.navigationTitle("Aller à")
             }
