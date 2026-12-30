@@ -6,6 +6,26 @@ import XCTest
 final class SurveyTests: XCTestCase {
     // MARK: Plan
 
+    func testARealDoorWidthChangesOnlyTheDoor() throws {
+        var p = FloorPlan.example
+        let before = p, door = try XCTUnwrap(p.openings.first { $0.kind == .door })
+        try p.check(door.id, actual: 0.83)
+        let now = try XCTUnwrap(p.openings.first { $0.id == door.id })
+        XCTAssertEqual(now.width, 0.83, accuracy: 1e-9)
+        XCTAssertEqual(norm((now.start + now.end) / 2 - (door.start + door.end) / 2), 0, accuracy: 1e-9)
+        XCTAssertLessThan(p.margin(opening: now), before.margin(opening: door))
+        XCTAssertEqual(p.walls, before.walls); XCTAssertEqual(p.area, before.area)
+        XCTAssertFalse(p.isScaled); XCTAssertNil(p.observedBias)
+        XCTAssertEqual(p.title(of: door.id), "Porte, Salon")
+        XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(p)), p)
+        XCTAssertThrowsError(try p.check(door.id, actual: 83))
+        // Le plan entier peut ensuite changer d'échelle : la porte garde sa vraie largeur.
+        try p.check(p.walls[0].id, actual: p.walls[0].length * 1.02)
+        XCTAssertEqual(try XCTUnwrap(p.openings.first { $0.id == door.id }).width, 0.83, accuracy: 1e-9); XCTAssertTrue(p.isScaled)
+        p.removeChecks()
+        XCTAssertEqual(p, before)
+    }
+
     func testDefectsReadInPlainWordsAndHolesAreSeenFromTheRoom() throws {
         let p = FloorPlan.example, salon = try XCTUnwrap(p.rooms.first), walls = p.walls(of: salon.id)
         // Mur du haut, regardé depuis la pièce : fenêtre de 1,40 m dont le bord gauche est à 0,80 m, à 0,90 m du sol.

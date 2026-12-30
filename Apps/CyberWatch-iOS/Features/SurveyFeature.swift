@@ -168,7 +168,7 @@ struct BuildingView: View {
     }
     private func tip(_ p: FloorPlan) -> String {
         let source = p.precision == nil ? "Murs tels que relevés par Apple, sans remesure au LiDAR. " : ""
-        return source + "La marge tient dans environ 9 cas sur 10. " + (p.checks.isEmpty ? "Pour plus de précision, mesurez un grand mur au laser ou au mètre, puis indiquez sa longueur dans sa pièce : tout le plan s'ajuste, et les scans suivants aussi." : "Une deuxième vraie mesure, dans l'autre sens ou dans une autre pièce, réduit encore les marges.")
+        return source + "La marge tient dans environ 9 cas sur 10. " + (!p.isScaled ? "Pour plus de précision, mesurez un grand mur au laser ou au mètre, puis indiquez sa longueur dans sa pièce : tout le plan s'ajuste, et les scans suivants aussi." : "Une deuxième vraie mesure, dans l'autre sens ou dans une autre pièce, réduit encore les marges.")
     }
     private func rooms(_ p: FloorPlan) -> some View {
         Section("Pièces") {
@@ -274,7 +274,21 @@ struct RoomView: View {
                 } header: { Text("Sol") } footer: { Text("Creux et bosses d'au moins 1 cm, à confirmer avec une grande règle. Un meuble ou un tapis peut se voir comme une bosse.") }.cyberRow()
             }
             let holes = p.openings.filter { $0.room == room }
-            if !holes.isEmpty { Section("Ouvertures") { ForEach(holes) { LabeledContent($0.kind.title, value: "\(Units.metres($0.width)) × \(Units.metres($0.height))") } }.cyberRow() }
+            if !holes.isEmpty {
+                Section {
+                    ForEach(holes) { o in
+                        Button { ask(o.id) } label: {
+                            HStack {
+                                Text(o.kind.title).foregroundStyle(.white)
+                                if p.checks.contains(where: { $0.target == o.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
+                                Spacer()
+                                Text("\(Units.metres(o.width)) × \(Units.metres(o.height))").monospacedDigit().foregroundStyle(CW.green)
+                                Text("± " + Units.centimetres(p.margin(opening: o))).font(.caption).foregroundStyle(CW.secondary)
+                            }
+                        }.accessibilityHint("Saisir sa vraie largeur")
+                    }
+                } header: { Text("Ouvertures") } footer: { Text("Largeur × hauteur, relevées par le scan d'Apple. Touchez une ouverture pour saisir sa vraie largeur.") }.cyberRow()
+            }
             let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title), names = items.keys.sorted()
             if !items.isEmpty { Section("Reconnu par l'iPhone") { ForEach(names, id: \.self) { LabeledContent($0, value: "\(items[$0]?.count ?? 0)") } }.cyberRow() }
         }
@@ -285,7 +299,7 @@ struct RoomView: View {
             TextField("En mètres, par exemple 4,25", text: $actual).keyboardType(.decimalPad)
             Button("Corriger", action: correct)
             Button("Annuler", role: .cancel) {}
-        } message: { Text("Mesurez d'une face à l'autre, sans la plinthe. Tout le plan s'ajustera à cette longueur.") }
+        } message: { Text(p.openings.contains { $0.id == target } ? "Mesurez la largeur de l'ouverture, d'un bord à l'autre. Seule cette ouverture change." : "Mesurez d'une face à l'autre, sans la plinthe. Tout le plan s'ajustera à cette longueur.") }
     }
     private func rename() {
         guard let old = app.survey.building(building)?.plan.rooms.first(where: { $0.id == room })?.name, old != name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }

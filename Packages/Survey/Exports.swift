@@ -48,7 +48,7 @@ extension FloorPlan {
             for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(Units.number(margin(wall: w.id), 3));\(cell(flaws(of: w.id).joined(separator: ", ")))\n" }
             let ground = flaws(of: r.id)
             if !ground.isEmpty { out += "\(r.storey + 1);\(cell(r.name));Sol;;;;\(cell(ground.joined(separator: ", ")))\n" }
-            for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(Units.number(margin(length: o.width), 3));\n" }
+            for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(Units.number(margin(opening: o), 3));\n" }
         }
         return out
     }

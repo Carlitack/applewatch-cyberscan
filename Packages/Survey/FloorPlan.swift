@@ -77,7 +77,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     /// Vraie mesure, au mètre ou au laser : un mur, ou la hauteur d'une pièce. Tout le plan s'y ajuste.
     public struct Check: Codable, Sendable, Equatable, Identifiable {
         public var id: UUID { target }
-        /// Mur ou pièce.
+        /// Mur, pièce (sa hauteur), porte ou fenêtre (sa largeur).
         public var target: UUID
         /// Ce que le scan seul donnait, et la vraie valeur.
         public var measured: Double, actual: Double, date: Date
@@ -244,8 +244,10 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     }
     /// Ajuste tout le plan à une vraie mesure. L'écart se répartit selon ce qui est le moins sûr : l'échelle de l'iPhone d'abord, puis les murs mal vus.
     public mutating func check(_ target: UUID, actual: Double, at date: Date = Date()) throws {
-        guard let scanned = surveyed.walls.first(where: { $0.id == target })?.length ?? surveyed.rooms.first(where: { $0.id == target })?.height, scanned > 0 else { return }
-        guard actual.isFinite, 0.85...1.15 ~= actual / scanned else { throw CheckError.unlikely(scanned) }
+        let hole = surveyed.openings.first { $0.id == target }?.width
+        guard let scanned = hole ?? surveyed.walls.first(where: { $0.id == target })?.length ?? surveyed.rooms.first(where: { $0.id == target })?.height, scanned > 0 else { return }
+        // Une porte est courte : l'erreur de ses bords y pèse plus que sur un mur.
+        guard actual.isFinite, (hole == nil ? 0.85...1.15 : 0.7...1.4) ~= actual / scanned else { throw CheckError.unlikely(scanned) }
         checks.removeAll { $0.target == target }
         checks.append(Check(target: target, measured: scanned, actual: actual, date: date, gap: 0, isDoubtful: false))
         adjust()
@@ -305,6 +307,11 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             }
         }
         shape = built(x)
+        // Une porte mesurée prend sa vraie largeur. Trop courte pour dire quoi que ce soit du reste du plan.
+        for c in checks { if let i = shape.openings.firstIndex(where: { $0.id == c.target }), shape.openings[i].width > 0 {
+            let o = shape.openings[i], middle = (o.start + o.end) / 2, half = (o.end - o.start) / o.width * (c.actual / 2)
+            shape.openings[i].start = middle - half; shape.openings[i].end = middle + half
+        } }
         let v = values(shape), j = slopes(v), sd = j.map { Update.variance(left, $0) }, r = rooms.count
         for k in checks.indices { if let t = targets[k] { checks[k].gap = v[t] - checks[k].actual } }
         margins = Margins()
@@ -322,6 +329,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     /// « Mur 2, Salon », comme dans la liste de la pièce.
     public func title(of target: UUID) -> String {
         if let r = rooms.first(where: { $0.id == target }) { return "Hauteur, \(r.name)" }
+        if let o = openings.first(where: { $0.id == target }), let r = rooms.first(where: { $0.id == o.room }) { return "\(o.kind.title), \(r.name)" }
         guard let w = walls.first(where: { $0.id == target }), let r = rooms.first(where: { $0.id == w.room }), let i = walls(of: r.id).firstIndex(where: { $0.id == target }) else { return "Mur" }
         return "Mur \(i + 1), \(r.name)"
     }
@@ -361,6 +369,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public func margin(area room: UUID) -> Double { margins.areas[room] ?? 0 }
     public func margin(height room: UUID) -> Double { margins.heights[room] ?? 0.06 }
     public var areaMargin: Double { margins.total }
+    public func margin(opening o: Opening) -> Double { checks.contains { $0.target == o.id } ? 2 * Self.tape : margin(length: o.width) }
+    /// Vrai si une mesure de mur ou de hauteur ajuste tout le plan.
+    public var isScaled: Bool { checks.contains { c in !openings.contains { $0.id == c.target } } }
     /// Pour une longueur quelconque, comme une porte : ses bords viennent du scan d'Apple, à 2 cm près chacun.
     public func margin(length: Double) -> Double { 2 * (2 * 0.02 * 0.02 + pow(bias.sigma * length, 2)).squareRoot() }
 

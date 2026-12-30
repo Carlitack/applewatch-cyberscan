@@ -26,9 +26,9 @@ extension FloorPlan {
             out.append(Fact(title: "Vraies mesures", value: "aucune", detail: "une seule, au mètre, resserre toutes les marges"))
         } else {
             let doubtful = checks.count(where: \.isDoubtful), gap = checks.map { abs($0.gap) }.max() ?? 0
-            out.append(Fact(title: "Vraies mesures", value: "\(checks.count)", detail: doubtful > 0 ? "\(doubtful) contredit le reste : à refaire" : "écart restant : \(Units.millimetres(gap)) au plus"))
+            out.append(Fact(title: "Vraies mesures", value: "\(checks.count)", detail: doubtful > 0 ? "\(doubtful) contredit le reste : à refaire" : !isScaled ? "portes et fenêtres seulement : mesurez aussi un grand mur" : "écart restant : \(Units.millimetres(gap)) au plus"))
         }
-        out.append(Fact(title: "Échelle de l'iPhone", value: (bias.scale < 0 ? "−" : "+") + percent(abs(bias.scale)), detail: "± \(percent(2 * bias.sigma)), " + (checks.isEmpty ? "apprise des plans déjà vérifiés, ou inconnue" : "d'après vos mesures")))
+        out.append(Fact(title: "Échelle de l'iPhone", value: (bias.scale < 0 ? "−" : "+") + percent(abs(bias.scale)), detail: "± \(percent(2 * bias.sigma)), " + (!isScaled ? "apprise des plans déjà vérifiés, ou inconnue" : "d'après vos mesures")))
         return out
     }
 
