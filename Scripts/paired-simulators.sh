@@ -52,7 +52,8 @@ for s in radar plans; do
   xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
 done
 # Télécommande du Plan 3D, comme en vrai : la montre est déjà sur l'écran quand un scan s'ouvre sur l'iPhone.
-xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey
+wake() { xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey; }
+wake
 survey=0; text=
 # Attend que la montre affiche le texte voulu, qui ne peut venir que de l'iPhone.
 shows() {
@@ -65,9 +66,19 @@ shows() {
   done
   return 1
 }
-if shows paire-plan3d-avant "*Scanner*"; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
+# Une montre simulée s'endort : heure figée et liaison coupée, comme un poignet baissé. La rouvrir la réveille.
+awake=0
+for _ in 1 2 3; do
+  if shows paire-plan3d-avant "*Scanner*"; then awake=1; break; fi
+  echo "Montre endormie, rouverte : $(tr '\n' '|' <<< "$text")"; wake
+done
+if [ $awake = 1 ]; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
 echo scan > "$order"
-if shows paire-plan3d "*Pi*ce 1*"; then survey=1; fi
+if shows paire-plan3d "*Pi*ce 1*"; then survey=1
+else
+  echo "Montre endormie pendant le scan, rouverte : $(tr '\n' '|' <<< "$text")"; wake
+  if shows paire-plan3d "*Pi*ce 1*"; then survey=1; fi
+fi
 echo "Scan inventé sur l'iPhone : $(cat "$order")"
 echo "App iPhone : $(pgrep -fl 'CyberWatch.app/CyberWatch' | cut -c1-20,80-400 || echo arrêtée)"
 xcrun simctl io "$phone" screenshot "$out/paire-iphone-apres.png" 2>/dev/null || true
