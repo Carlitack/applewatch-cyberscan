@@ -113,6 +113,7 @@ struct CaptureView: View {
     @State private var isKeeping = false
     @State private var file: ExportFile?
     @State private var isExporting = false
+    @State private var isEditing = false
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
@@ -131,12 +132,14 @@ struct CaptureView: View {
                 Section("En mètres, prêt pour un ordinateur") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } }
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting)
             Menu {
+                Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
             } label: { Label("Plus", systemImage: "ellipsis") }
         }
         .task { await scene.load(app.survey.archive, c) }
         .sheet(item: $file) { ShareSheet(file: $0) }
+        .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
         .alert("Nom du scan", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
             Button("Enregistrer") { app.survey.renameCapture(id, to: name) }
@@ -186,6 +189,70 @@ struct CaptureView: View {
     }
 }
 
+/// Recadrage et gomme. L'original n'est jamais modifié : le résultat est gardé à côté.
+struct CaptureEditView: View {
+    private enum Tool: String, CaseIterable { case crop = "Recadrer", eraser = "Gomme" }
+    private enum Axis: Int, CaseIterable, Identifiable {
+        case height = 1, width = 0, depth = 2
+        var id: Int { rawValue }
+        var title: String { switch self { case .height: "Hauteur"; case .width: "Largeur"; case .depth: "Profondeur" } }
+    }
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let capture: Capture
+    @State private var scene = SkinScene()
+    @State private var tool = Tool.crop
+    @State private var axis = Axis.height
+    @State private var radius: Float = 0.1
+    @State private var isSaving = false
+
+    var body: some View {
+        ZStack {
+            CW.background.ignoresSafeArea()
+            if scene.isReady { Hosted(view: scene.view).ignoresSafeArea(edges: .horizontal).gesture(SpatialTapGesture().onEnded { if tool == .eraser { scene.erase($0.location, radius: radius) } }) }
+            else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
+            else { ProgressView("Ouverture du scan…") }
+        }
+        .safeAreaInset(edge: .bottom) { if scene.isReady { panel } }
+        .navigationTitle("Recadrer et nettoyer").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                if isSaving { ProgressView() } else { Button("Garder une copie", action: save).disabled(!scene.isEdited) }
+            }
+        }
+        .task { await scene.load(app.survey.archive, capture) }
+    }
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Outil", selection: $tool) { ForEach(Tool.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+            if tool == .crop {
+                Picker("Sens", selection: $axis) { ForEach(Axis.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                bound("Début", $scene.low[axis.rawValue]); bound("Fin", $scene.high[axis.rawValue])
+            } else {
+                Text("Touchez ce qu'il faut effacer.").font(.callout).foregroundStyle(CW.secondary)
+                Picker("Taille de la gomme", selection: $radius) { Text("5 cm").tag(Float(0.05)); Text("10 cm").tag(Float(0.1)); Text("30 cm").tag(Float(0.3)); Text("60 cm").tag(Float(0.6)) }.pickerStyle(.segmented)
+                Button("Annuler le dernier coup de gomme", systemImage: "arrow.uturn.backward") { scene.undo() }.disabled(!scene.canUndo)
+            }
+        }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
+    }
+    private func bound(_ title: String, _ value: Binding<Double>) -> some View {
+        HStack { Text(title).font(.callout).frame(width: 52, alignment: .leading); Slider(value: value, in: 0...1).accessibilityLabel(title) }
+    }
+    private func save() {
+        isSaving = true
+        Task {
+            let s = await scene.edited()
+            if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
+            else {
+                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn)
+                if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) { dismiss() }
+            }
+            isSaving = false
+        }
+    }
+}
+
 /// Vue 3D d'un scan. Les faces vues de dos ne sont pas dessinées : de l'extérieur, une pièce s'ouvre comme une maison de poupée.
 @Observable
 final class SkinScene {
@@ -196,11 +263,17 @@ final class SkinScene {
     }
     var look = Look.colours { didSet { if look != oldValue { dress() } } }
     /// Part de la hauteur gardée, en partant du bas.
-    var cut = 1.0 { didSet { slice() } }
+    var cut: Double { get { high[1] } set { high[1] = newValue } }
+    /// Boîte gardée, en parts de la largeur, de la hauteur et de la profondeur.
+    var low = [0.0, 0, 0] { didSet { slice() } }
+    var high = [1.0, 1, 1] { didSet { slice() } }
     private(set) var points: [V3] = []
     private(set) var isReady = false
     private(set) var problem: String?
     @ObservationIgnored private(set) var skin: Skin?
+    /// Surfaces d'avant les derniers coups de gomme. Trois au plus : chacune peut peser une centaine de mégaoctets.
+    private var undone: [Skin] = []
+    private(set) var isErased = false
     @ObservationIgnored private(set) lazy var view = SCNView()
     @ObservationIgnored private let body = SCNNode()
     @ObservationIgnored private let marks = SCNNode()
@@ -235,14 +308,42 @@ final class SkinScene {
     /// Deux points touchés donnent une longueur ; un troisième recommence.
     func touch(_ p: CGPoint) {
         guard let skin else { return }
-        let a = view.unprojectPoint(SCNVector3(p.x, p.y, 0)), b = view.unprojectPoint(SCNVector3(p.x, p.y, 1))
-        let o = F3(a.x, a.y, a.z), d = F3(b.x, b.y, b.z) - o
-        guard let h = skin.hit(from: o, towards: d, below: height) else { return }
+        let (o, d) = ray(p)
+        guard let h = skin.hit(from: o, towards: d, low: box.low, high: box.high) else { return }
         if points.count == 2 { points = [] }
         points.append(V3(Double(h.x), Double(h.y), Double(h.z)))
         mark()
     }
     func clear() { points = []; mark() }
+    /// Du plan proche au plan lointain de la caméra, sous le doigt.
+    private func ray(_ p: CGPoint) -> (F3, F3) {
+        let a = view.unprojectPoint(SCNVector3(p.x, p.y, 0)), b = view.unprojectPoint(SCNVector3(p.x, p.y, 1)), o = F3(a.x, a.y, a.z)
+        return (o, F3(b.x, b.y, b.z) - o)
+    }
+
+    // MARK: Retouche
+
+    var canUndo: Bool { !undone.isEmpty }
+    var isEdited: Bool { isErased || low != [0, 0, 0] || high != [1, 1, 1] }
+    func erase(_ p: CGPoint, radius: Float) {
+        guard let skin else { return }
+        let (o, d) = ray(p)
+        guard let h = skin.hit(from: o, towards: d, low: box.low, high: box.high) else { return }
+        undone = undone.suffix(2) + [skin]
+        isErased = true
+        replace(skin.erased(around: h, radius: radius))
+    }
+    func undo() {
+        guard let s = undone.popLast() else { return }
+        replace(s)
+    }
+    private func replace(_ s: Skin) { skin = s; forms = [:]; dress() }
+    /// Ce qui reste, gomme et cadre appliqués.
+    func edited() async -> Skin {
+        guard let skin else { return Skin() }
+        let b = box
+        return await Task.detached(priority: .userInitiated) { skin.cropped(low: b.low, high: b.high) }.value
+    }
     /// Marge calée sur les scans comparés au laser : 5 cm sur un mur de 4 m, 9 fois sur 10, et au moins la finesse du scan.
     var measure: Measure? {
         guard points.count == 2 else { return nil }
@@ -258,14 +359,28 @@ final class SkinScene {
 
     // MARK: Aspect
 
-    private var height: Float { cut >= 1 ? .greatestFiniteMagnitude : bounds.min.y + (bounds.max.y - bounds.min.y) * Float(cut) }
+    /// Un bord laissé au bout ne coupe rien.
+    private var box: (low: F3, high: F3) {
+        let size = bounds.max - bounds.min
+        var l = F3(repeating: -Self.far), h = F3(repeating: Self.far)
+        for k in 0..<3 {
+            if low[k] > 0 { l[k] = bounds.min[k] + size[k] * Float(low[k]) }
+            if high[k] < 1 { h[k] = bounds.min[k] + size[k] * Float(high[k]) }
+        }
+        return (l, h)
+    }
+    private static let far: Float = 1e6
     private func dress() {
         guard let skin else { return }
         if forms[look] == nil { forms[look] = Self.form(skin, look) }
         body.geometry = forms[look]
         slice()
     }
-    private func slice() { body.geometry?.firstMaterial?.setValue(NSNumber(value: height), forKey: "cut") }
+    private func slice() { if let m = body.geometry?.firstMaterial { let b = box; Self.limit(m, b.low, b.high) } }
+    static func limit(_ m: SCNMaterial, _ low: F3, _ high: F3) {
+        m.setValue(NSValue(scnVector3: SCNVector3(low.x, low.y, low.z)), forKey: "low")
+        m.setValue(NSValue(scnVector3: SCNVector3(high.x, high.y, high.z)), forKey: "high")
+    }
 
     static func source(_ d: Data, _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
         SCNGeometrySource(data: d, semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: s == .color ? 4 : 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
@@ -289,12 +404,13 @@ final class SkinScene {
         m.diffuse.contents = look == .relief ? UIColor(white: 0.75, alpha: 1) : UIColor.white
         m.shaderModifiers = [.surface: """
         #pragma arguments
-        float cut;
+        float3 low;
+        float3 high;
         #pragma body
-        float4 place = scn_frame.inverseViewTransform * float4(_surface.position, 1.0);
-        if (place.y > cut) { discard_fragment(); }
+        float3 place = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+        if (any(place < low) || any(place > high)) { discard_fragment(); }
         """]
-        m.setValue(NSNumber(value: Float.greatestFiniteMagnitude), forKey: "cut")
+        limit(m, F3(repeating: -far), F3(repeating: far))
         g.materials = [m]
         return g
     }

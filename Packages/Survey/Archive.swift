@@ -15,8 +15,10 @@ public struct Capture: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID, name: String, createdAt: Date
     /// Largeur, hauteur et profondeur, surface totale, nombre de points, et finesse choisie, en mètres.
     public var size: V3, area: Double, points: Int, voxel: Double
-    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double) {
-        self.id = id; self.name = name; self.createdAt = createdAt; self.voxel = voxel
+    /// Angle dont la surface a été tournée pour s'aligner sur les murs.
+    public var turn: Float?
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double, turn: Float? = nil) {
+        self.id = id; self.name = name; self.createdAt = createdAt; self.voxel = voxel; self.turn = turn
         let b = skin.bounds, d = b.max - b.min
         size = V3(Double(d.x), Double(d.y), Double(d.z)); area = skin.area; points = skin.positions.count
     }

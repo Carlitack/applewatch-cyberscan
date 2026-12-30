@@ -135,13 +135,13 @@ final class FreeScanModel: SurveyStation {
         pause()
         phase = .working("Assemblage de la surface")
         await building?.value
-        let skin = await builder.finish()
+        let (skin, turn) = await builder.finish()
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
             phase = .paused
             return
         }
-        let c = Capture(name: "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel))
+        let c = Capture(name: "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
         if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) { finished = c.id }
         phase = .paused
     }
@@ -264,7 +264,8 @@ private actor SkinBuilder {
         for c in changes { areas[c.region] = c.skin.area }
         return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) })
     }
-    func finish() -> Skin { volume.skin().cleaned() }
+    /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
+    func finish() -> (Skin, Float) { let s = volume.skin().cleaned(), a = s.wallAngle; return (s.turned(-a), -a) }
 }
 
 extension DepthFrame {

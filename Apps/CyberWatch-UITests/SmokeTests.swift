@@ -175,8 +175,25 @@ final class SmokeTests: XCTestCase {
         let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STL'")).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 5)); shot("85-scan3d-formats")
         file.tap()
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
-        app.terminate()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+
+        // Retouche : la copie s'ajoute, l'original reste.
+        app.buttons["Plus"].tap()
+        app.buttons["Recadrer et nettoyer"].tap()
+        let end = app.sliders["Fin"]
+        XCTAssertTrue(end.waitForExistence(timeout: 20))
+        end.adjust(toNormalizedSliderPosition: 0.6)
+        app.buttons["Gomme"].tap()
+        app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Annuler le dernier coup de gomme"].isEnabled); sleep(1); shot("86-scan3d-retouche")
+        app.buttons["Garder une copie"].tap()
+        XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 20))
+        app.navigationBars.buttons.firstMatch.tap()
+        open("Projets")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 5)); shot("87-projets-scans")
     }
 
     func testMapPointIsPlacedAndEdited() {

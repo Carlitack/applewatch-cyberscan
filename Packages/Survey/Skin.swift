@@ -41,8 +41,46 @@ public struct Skin: Sendable, Equatable {
         return kept { i in let r = Int(root(Int32(i))); return Double(size[r]) >= share * Double(most) || (high[r] - low[r]).max() >= 0.2 }
     }
 
-    /// Premier point touché par un rayon, du côté visible et sous la hauteur `below`.
-    public func hit(from o: F3, towards d: F3, below: Float = .infinity) -> F3? {
+    /// Angle des murs avec les axes, en radians, de -45° à 45°. Nul si aucune direction ne domine.
+    public var wallAngle: Float {
+        // Surface tournée vers chaque degré, à 90° près : les murs d'une pièce tombent au même endroit.
+        var bins = [Double](repeating: 0, count: 90), sides: [(angle: Double, area: Double)] = []
+        let quarter = Double.pi / 2
+        for i in stride(from: 0, to: triangles.count, by: 3) {
+            let a = positions[Int(triangles[i])], n = crossed(positions[Int(triangles[i + 1])] - a, positions[Int(triangles[i + 2])] - a), l = length(n)
+            guard l > 0, abs(n.y) < 0.2 * l else { continue }
+            let t = atan2(Double(n.z), Double(n.x)), m = t - (t / quarter).rounded(.down) * quarter
+            bins[min(89, Int(m / quarter * 90))] += Double(l); sides.append((m, Double(l)))
+        }
+        func around(_ i: Int) -> Double { (-2...2).reduce(0.0) { $0 + bins[(i + $1 + 90) % 90] } }
+        let total = bins.reduce(0, +), peak = (0..<90).max { around($0) < around($1) } ?? 0
+        guard total > 0, around(peak) > 0.15 * total else { return 0 }
+        let middle = (Double(peak) + 0.5) / 90 * quarter
+        var sum = 0.0, weight = 0.0
+        for s in sides {
+            var e = s.angle - middle
+            if e > quarter / 2 { e -= quarter } else if e < -quarter / 2 { e += quarter }
+            if abs(e) < 0.05 { sum += e * s.area; weight += s.area }
+        }
+        let t = middle + (weight > 0 ? sum / weight : 0)
+        return Float(t > quarter / 2 ? t - quarter : t)
+    }
+    /// Tourne autour de la verticale, de l'axe x vers l'axe z.
+    public func turned(_ angle: Float) -> Skin {
+        guard angle != 0 else { return self }
+        let c = Float(cos(Double(angle))), s = Float(sin(Double(angle)))
+        func turn(_ p: F3) -> F3 { F3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) }
+        var out = self
+        for i in positions.indices { out.positions[i] = turn(positions[i]); out.normals[i] = turn(normals[i]) }
+        return out
+    }
+    /// Ne garde que ce qui est dans la boîte.
+    public func cropped(low: F3, high: F3) -> Skin { kept { let p = positions[$0]; return all(low .<= p) && all(p .<= high) } }
+    /// Efface tout autour d'un point.
+    public func erased(around c: F3, radius: Float) -> Skin { kept { let e = positions[$0] - c; return dotted(e, e) > radius * radius } }
+
+    /// Premier point touché par un rayon, du côté visible et dans la boîte.
+    public func hit(from o: F3, towards d: F3, low: F3 = F3(repeating: -.infinity), high: F3 = F3(repeating: .infinity)) -> F3? {
         var best = Float.infinity
         positions.withUnsafeBufferPointer { p in triangles.withUnsafeBufferPointer { t in
             for i in stride(from: 0, to: t.count, by: 3) {
@@ -54,7 +92,9 @@ public struct Skin: Sendable, Equatable {
                 let r = crossed(s, u), y = dotted(d, r)
                 guard y >= 0, x + y <= det else { continue }
                 let k = dotted(v, r) / det
-                if k > 0, k < best, o.y + d.y * k <= below { best = k }
+                guard k > 0, k < best else { continue }
+                let p = o + d * k
+                if all(low .<= p), all(p .<= high) { best = k }
             }
         } }
         return best < .infinity ? o + d * best : nil

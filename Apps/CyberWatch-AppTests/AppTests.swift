@@ -65,7 +65,7 @@ final class AppTests: XCTestCase {
         r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true
         func pixels(_ look: SkinScene.Look, cut: Float) throws -> [[Int]] {
             let g = SkinScene.form(s, look), n = SCNNode(geometry: g)
-            g.firstMaterial?.setValue(NSNumber(value: cut), forKey: "cut")
+            if let m = g.firstMaterial { SkinScene.limit(m, F3(-9, -9, -9), F3(9, cut, 9)) }
             scene.rootNode.addChildNode(n)
             defer { n.removeFromParentNode() }
             let image = try XCTUnwrap(r.snapshot(atTime: 0, with: CGSize(width: 64, height: 64), antialiasingMode: .none).cgImage)
@@ -73,7 +73,7 @@ final class AppTests: XCTestCase {
             p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64)) }
             return [48, 16].map { row in (0..<3).map { Int(p[(row * 64 + 32) * 4 + $0]) } }
         }
-        let whole = try pixels(.colours, cut: .greatestFiniteMagnitude), half = try pixels(.colours, cut: 1), relief = try pixels(.relief, cut: .greatestFiniteMagnitude)
+        let whole = try pixels(.colours, cut: 9), half = try pixels(.colours, cut: 1), relief = try pixels(.relief, cut: 9)
         for (seen, asked) in zip(whole, [[128, 64, 200], [30, 180, 90]]) { for (a, b) in zip(seen, asked) { XCTAssertEqual(a, b, accuracy: 6, "\(whole)") } }
         XCTAssertEqual(half[0], whole[0], "\(half)"); XCTAssertLessThan(half[1].max() ?? 255, 8, "la moitié haute doit être cachée")
         XCTAssertGreaterThan(relief[0][0], 40, "\(relief)")
@@ -97,6 +97,12 @@ final class AppTests: XCTestCase {
         let view = SkinScene()
         await view.load(a.survey.archive, c)
         XCTAssertTrue(view.isReady, view.problem ?? "")
+        // Recadrer ne touche pas à l'original.
+        XCTAssertFalse(view.isEdited)
+        view.high[1] = 0.5
+        let low = await view.edited()
+        XCTAssertTrue(view.isEdited); XCTAssertFalse(low.isEmpty)
+        XCTAssertEqual(Double(low.bounds.max.y - low.bounds.min.y), c.size.y / 2, accuracy: 0.1); XCTAssertEqual(try a.survey.archive.loadSkin(c.id), s)
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
     }
 

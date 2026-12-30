@@ -91,8 +91,35 @@ final class VolumeTests: XCTestCase {
         let ball = try XCTUnwrap(s.hit(from: F3(1.85, 6, 1.3), towards: F3(0, -2, 0)))
         XCTAssertEqual(ball.y, 0.4 + (0.16 as Float - 0.0225).squareRoot(), accuracy: 0.01)
         // Coupé à 70 cm, le haut de la balle ne compte plus.
-        XCTAssertLessThan(s.hit(from: F3(1.85, 6, 1.3), towards: F3(0, -1, 0), below: 0.7)?.y ?? 0, 0.7)
+        XCTAssertLessThan(s.hit(from: F3(1.85, 6, 1.3), towards: F3(0, -1, 0), high: F3(9, 0.7, 9))?.y ?? 0, 0.7)
         XCTAssertNil(s.hit(from: F3(10, 1, 1), towards: F3(1, 0, 0)))
+    }
+
+    /// Le scan commence dans n'importe quelle direction : il est redressé sur les murs, et ses dimensions sont celles de la pièce.
+    func testScanIsSquaredOnTheWalls() {
+        let box = ExampleRoom(), v = Volume(voxel: 0.03)
+        box.scan(into: v)
+        let s = v.skin().cleaned()
+        XCTAssertEqual(s.wallAngle, 0, accuracy: 0.004)
+        for degrees in [Float(-40), -12, 7, 33] {
+            let a = degrees * .pi / 180, t = s.turned(a), back = t.turned(-t.wallAngle), size = back.bounds.max - back.bounds.min
+            XCTAssertEqual(t.wallAngle, a, accuracy: 0.004, "\(degrees)°")
+            XCTAssertEqual(size.x, 3, accuracy: 0.05); XCTAssertEqual(size.z, 2.6, accuracy: 0.05); XCTAssertEqual(size.y, 2.4, accuracy: 0.05)
+        }
+        XCTAssertEqual(Skin().wallAngle, 0)
+    }
+
+    func testCropAndEraserKeepOnlyWhatIsAsked() {
+        let v = Volume(voxel: 0.03)
+        ExampleRoom().scan(into: v)
+        let s = v.skin().cleaned(), half = s.cropped(low: F3(-1, 0.1, -1), high: F3(4, 1, 4))
+        XCTAssertGreaterThan(half.positions.count, 1000)
+        XCTAssertFalse(half.positions.contains { $0.y < 0.1 || $0.y > 1 }, "le sol et le plafond sont partis")
+        XCTAssertFalse(half.triangles.contains { $0 >= half.positions.count })
+        let c = F3(1.6, 0.4, 1.3), hole = s.erased(around: c, radius: 0.2)
+        XCTAssertLessThan(hole.positions.count, s.positions.count)
+        XCTAssertFalse(hole.positions.contains { length($0 - c) <= 0.2 })
+        XCTAssertEqual(s.positions.count { length($0 - c) > 0.25 }, hole.positions.count { length($0 - c) > 0.25 }, "le reste est intact")
     }
 
     func testFloatingCrumbsAreRemoved() {
