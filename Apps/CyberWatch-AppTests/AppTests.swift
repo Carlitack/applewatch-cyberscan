@@ -142,6 +142,20 @@ final class AppTests: XCTestCase {
         XCTAssertNotNil(m.problem); XCTAssertNil(m.choice)
     }
 
+    /// Tout part dans un fichier et revient sur un iPhone vide ; une deuxième fois, rien n'est doublé.
+    func testLibraryIsSavedAndRestored() async throws {
+        let old = try app(), new = try app(), file = URL.temporaryDirectory.appending(path: "essai-\(UUID()).zip")
+        defer { try? FileManager.default.removeItem(at: file) }
+        old.map.store(Place(name: "Départ", point: GeoPoint(latitude: 48, longitude: 2)))
+        let own = Set(new.survey.buildings.map(\.id)), plan = try XCTUnwrap(old.survey.buildings.first)
+        try await old.backup(to: file)
+        let first = try await new.restore(from: file)
+        XCTAssertEqual(first, "Retrouvé : 1 plan, 1 point ou trajet.")
+        XCTAssertEqual(Set(new.survey.buildings.map(\.id)), own.union([plan.id])); XCTAssertEqual(new.map.atlas.places.map(\.name), ["Départ"])
+        let second = try await new.restore(from: file)
+        XCTAssertEqual(second, "Rien à ajouter : tout est déjà sur cet iPhone.")
+    }
+
     func testSceneShowsTheBuilding() throws {
         let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), (scene, camera, _) = PlanScene.scene(.example, nil), r = SCNRenderer(device: gpu)
         r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true

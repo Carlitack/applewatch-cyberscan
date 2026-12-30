@@ -98,4 +98,6 @@ Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, p
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |
 | USDZ | modèle d'Apple avec le mobilier, visible en réalité augmentée |
 
+**Sauvegarde** : Réglages › **Sauvegarder toute la bibliothèque** met plans, scans, mesures, points et trajets dans un seul fichier ZIP. **Restaurer** ajoute ce qui manque, sans rien remplacer. Le fichier n'est pas chiffré.
+
 La fiche rédigée par Apple Intelligence décrit les pièces ; les chiffres sont ajoutés par l'app. Un texte où le modèle a écrit un nombre est écarté.

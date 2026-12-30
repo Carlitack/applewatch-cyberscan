@@ -19,6 +19,7 @@ struct BiometricGate {
 struct ExportFile: Identifiable {
     let id = UUID()
     let url: URL
+    init(url: URL) { self.url = url }
     init(name: String, data: Data) throws {
         let safe = String(name.map { $0.isLetter || $0.isNumber || "._-".contains($0) ? $0 : "-" })
         url = URL.temporaryDirectory.appending(path: safe)

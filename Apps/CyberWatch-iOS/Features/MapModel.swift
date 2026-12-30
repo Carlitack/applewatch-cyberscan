@@ -347,6 +347,15 @@ final class MapModel {
         services.message = "« \(name) » est sur la carte, à ± \(margin) m."
     }
     func delete(_ p: Place) { atlas.places.removeAll { $0.id == p.id }; save() }
+    /// Ajoute les points et trajets absents. Ceux déjà là ne changent pas.
+    func merge(_ other: Atlas) -> Int {
+        guard !isReadOnly else { return 0 }
+        let p = other.places.filter { n in !atlas.places.contains { $0.id == n.id } }, t = other.tracks.filter { n in !atlas.tracks.contains { $0.id == n.id } }
+        guard !p.isEmpty || !t.isEmpty else { return 0 }
+        atlas.places += p; atlas.tracks += t
+        save()
+        return p.count + t.count
+    }
     func delete(_ t: Track) { if shown?.id == t.id { shown = nil }; atlas.tracks.removeAll { $0.id == t.id }; save() }
     func export() -> ExportFile? {
         services.attempt { try ExportFile(name: "cyberwatch-carte.gpx", data: GPX.export(places: atlas.places, tracks: atlas.tracks)) }

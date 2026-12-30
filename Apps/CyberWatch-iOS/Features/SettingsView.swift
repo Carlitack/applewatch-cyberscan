@@ -31,6 +31,7 @@ private struct SettingsForm: View {
             Section {
                 Stepper("Historique du radar : \(settings.retentionDays) jours", value: $settings.retentionDays, in: 7...365, step: 7).cyberRow()
             } footer: { Text("Les plans, les mesures, la carte et les trajets sont gardés tant que vous ne les supprimez pas.") }
+            BackupSection()
             Section("Apple Watch") {
                 LabeledContent("App installée", value: app.watch.link.isCounterpartInstalled ? "Oui" : "Non").cyberRow()
                 LabeledContent("Joignable", value: app.watch.link.isReachable ? "Oui" : "Non").cyberRow()

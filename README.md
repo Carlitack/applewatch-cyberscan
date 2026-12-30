@@ -62,7 +62,7 @@ L'app iPhone fonctionne sans montre. L'interface est en français. L'iPad n'est 
 **Sans Mac** : GitHub construit une IPA non signée, qu'AltStore-Watch signe avec un compte Apple gratuit. Guide : [docs/ALTSTORE.md](docs/ALTSTORE.md).
 
 > [!TIP]
-> Mettez toujours à jour **par-dessus** l'app installée. La supprimer efface vos plans.
+> Mettez toujours à jour **par-dessus** l'app installée. La supprimer efface vos plans. Réglages › Sauvegarder toute la bibliothèque les garde dans un fichier.
 
 ## Vie privée
 

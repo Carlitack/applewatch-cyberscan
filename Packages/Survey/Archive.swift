@@ -99,7 +99,7 @@ public struct SurveyArchive: Sendable {
         try write(JSONEncoder().encode(m), to: kept)
     }
 
-    private func write(_ d: Data, to url: URL) throws {
+    func write(_ d: Data, to url: URL) throws {
         #if canImport(Darwin)
         try d.write(to: url, options: [.atomic, .completeFileProtection])
         #else
