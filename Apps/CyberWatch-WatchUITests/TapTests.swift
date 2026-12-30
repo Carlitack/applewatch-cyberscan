@@ -65,13 +65,17 @@ final class TapTests: XCTestCase {
         app.launchArguments += extra
         app.launch()
     }
+    /// Descend par tiers d'écran, puis remonte. Le doigt s'arrête avant de se lever : sans cela, l'élan de la liste saute des lignes.
+    private func scroll(until found: () -> Bool) {
+        for i in 0..<48 where !found() {
+            let from = i < 24 ? 0.75 : 0.42, to = i < 24 ? 0.42 : 0.75
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+    }
     /// Une ligne de liste peut être sous le bord de l'écran.
     private func reveal(_ e: XCUIElement) {
-        // Un tiers d'écran à la fois, puis en remontant : un balayage complet saute des lignes.
-        for i in 0..<28 where !(e.exists && e.isHittable) {
-            let from = i < 14 ? 0.75 : 0.42, to = i < 14 ? 0.42 : 0.75
-            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)))
-        }
+        scroll { e.exists && e.isHittable }
         XCTAssertTrue(e.exists && e.isHittable, "introuvable : \(visibleButtons())")
     }
     private func finishOuting() {
@@ -141,12 +145,8 @@ final class TapTests: XCTestCase {
         app.buttons["Choisir une figure"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch.waitForExistence(timeout: 15), "la liste ne s'ouvre pas : \(visibleButtons())")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        // Un tiers d'écran à la fois : un balayage complet saute des lignes.
-        // Descend, puis remonte si l'élan a dépassé la ligne ; `tap` finit d'amener à l'écran une ligne à demi visible.
-        for i in 0..<28 where !row.exists {
-            let from = i < 14 ? 0.75 : 0.42, to = i < 14 ? 0.42 : 0.75
-            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)))
-        }
+        // `tap` finit d'amener à l'écran une ligne à demi visible.
+        scroll { row.exists }
         if !row.exists { shot("cyma-liste-\(name)"); XCTFail("\(name) introuvable : \(visibleButtons())") }
         row.tap()
     }
