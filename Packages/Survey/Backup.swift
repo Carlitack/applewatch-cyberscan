@@ -10,14 +10,20 @@ extension SurveyArchive {
         /// Autres fichiers de l'archive, par nom : les points de la carte, par exemple.
         public var others: [String: Data] = [:]
     }
-    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan"], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg"]
+    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan"], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin"]
+    /// « photo-0012.jpg » ou « page-3.jpg » : une lettre de plus, et le fichier est ignoré.
+    private static func isPicture(_ n: String) -> Bool {
+        for (head, digits) in [("photo-", 4), ("page-", 1)] where n.hasPrefix(head) && n.hasSuffix(".jpg") && n.utf8.count == head.utf8.count + digits + 4 { return n.dropFirst(head.count).prefix(digits).utf8.allSatisfy { (48...57).contains($0) } }
+        return false
+    }
 
     /// `others` : ce que l'app garde ailleurs que dans les plans.
     public func backup(to url: URL, others: [String: Data] = [:]) throws {
         let m = FileManager.default
         var files: [(name: String, data: () throws -> Data)] = [("sauvegarde.json", { try JSONEncoder().encode(Header()) })]
         func add(_ folder: URL, _ path: String, _ names: Set<String>) {
-            for n in names.sorted() { let f = folder.appending(path: n); if m.fileExists(atPath: f.path) { files.append(("\(path)/\(n)", { try Data(contentsOf: f, options: .mappedIfSafe) })) } }
+            let all = (try? m.contentsOfDirectory(atPath: folder.path)) ?? []
+            for n in all.sorted() where names.contains(n) || Self.isPicture(n) { let f = folder.appending(path: n); files.append(("\(path)/\(n)", { try Data(contentsOf: f, options: .mappedIfSafe) })) }
         }
         for b in try load() { add(directory.appending(path: b.id.uuidString), "Plans/\(b.id.uuidString)", Self.planFiles) }
         for c in try loadCaptures() { add(directory.appending(path: "Scans/\(c.id.uuidString)"), "Scans/\(c.id.uuidString)", Self.captureFiles) }
@@ -35,21 +41,21 @@ extension SurveyArchive {
             // Seuls des identifiants et des noms connus deviennent des chemins : une archive piégée ne peut pas écrire ailleurs.
             let folders = Dictionary(grouping: entries.compactMap { e -> (UUID, String, Zip.Entry)? in
                 let p = e.name.split(separator: "/", omittingEmptySubsequences: false)
-                guard p.count == 3, p[0] == kind, let id = UUID(uuidString: String(p[1])), names.contains(String(p[2])) else { return nil }
+                guard p.count == 3, p[0] == kind, let id = UUID(uuidString: String(p[1])), names.contains(String(p[2])) || (kind == "Scans" && Self.isPicture(String(p[2]))) else { return nil }
                 return (id, String(p[2]), e)
             }, by: \.0)
             for (id, files) in folders {
                 let home = kind == "Plans" ? directory.appending(path: id.uuidString) : directory.appending(path: "Scans/\(id.uuidString)")
                 guard !FileManager.default.fileExists(atPath: home.path) else { out.present += 1; continue }
-                var body: [String: Data] = [:]
-                for f in files { body[f.1] = try Zip.content(f.2, in: d) }
+                func read(_ n: String) throws -> Data? { try files.first { $0.1 == n }.map { try Zip.content($0.2, in: d) } }
                 // Un dossier sans fiche lisible ne s'afficherait jamais.
-                if kind == "Plans" { guard let p = body["plan.json"], (try? JSONDecoder().decode(Building.self, from: p))?.id == id else { throw Zip.Problem.damaged("plan illisible") } }
-                else { guard let p = body["scan.json"], (try? JSONDecoder().decode(Capture.self, from: p))?.id == id, body["scan.ply"] != nil else { throw Zip.Problem.damaged("scan illisible") } }
+                if kind == "Plans" { guard let p = try read("plan.json"), (try? JSONDecoder().decode(Building.self, from: p))?.id == id else { throw Zip.Problem.damaged("plan illisible") } }
+                else { guard let p = try read("scan.json"), (try? JSONDecoder().decode(Capture.self, from: p))?.id == id, files.contains(where: { $0.1 == "scan.ply" }) else { throw Zip.Problem.damaged("scan illisible") } }
                 do {
                     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-                    // La fiche en dernier : tant qu'elle manque, le dossier n'est pas montré.
-                    for (n, b) in body.sorted(by: { ($0.key.hasSuffix(".json") ? 1 : 0, $0.key) < ($1.key.hasSuffix(".json") ? 1 : 0, $1.key) }) { try write(b, to: home.appending(path: n)) }
+                    // Un fichier à la fois : des centaines de photos ne tiendraient pas en mémoire. La fiche en dernier : tant qu'elle manque, le dossier n'est pas montré.
+                    let last = kind == "Plans" ? "plan.json" : "scan.json"
+                    for f in files.sorted(by: { ($0.1 == last ? 1 : 0, $0.1) < ($1.1 == last ? 1 : 0, $1.1) }) { try write(Zip.content(f.2, in: d), to: home.appending(path: f.1)) }
                 } catch { try? FileManager.default.removeItem(at: home); throw error }
                 if kind == "Plans" { out.plans += 1 } else { out.captures += 1 }
             }

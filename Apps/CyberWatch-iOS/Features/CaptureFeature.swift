@@ -1,4 +1,5 @@
 import CyberDesign
+import QuickLook
 import SceneKit
 import Survey
 import SwiftUI
@@ -27,7 +28,7 @@ struct FreeScanView: View {
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
                     if let p = model.problem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange) }
-                    controls($model.fineness)
+                    controls($model.fineness, $model.keepsPhotos)
                 }.padding().overCamera(.rect(cornerRadius: 22)).padding()
             }.animation(.snappy, value: model.advice?.text)
         }
@@ -40,11 +41,12 @@ struct FreeScanView: View {
         .onDisappear { model.disappear() }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
     }
-    @ViewBuilder private func controls(_ fineness: Binding<FreeScanModel.Fineness>) -> some View {
+    @ViewBuilder private func controls(_ fineness: Binding<FreeScanModel.Fineness>, _ photos: Binding<Bool>) -> some View {
         switch model.phase {
         case .ready:
             Picker("Taille", selection: fineness) { ForEach(FreeScanModel.Fineness.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             Text(model.fineness.advice).font(.callout).foregroundStyle(CW.secondary)
+            Toggle(isOn: photos) { VStack(alignment: .leading) { Text("Garder les photos"); Text("Pour un rendu net. Elles restent sur cet iPhone.").font(.caption).foregroundStyle(CW.secondary) } }
             main("Commencer", "viewfinder") { Task { await model.start() } }
         case .scanning:
             progress
@@ -67,6 +69,7 @@ struct FreeScanView: View {
         HStack {
             Text("\(Units.squareMetres(model.area)) relevés").font(.headline).contentTransition(.numericText())
             Spacer()
+            if model.keepsPhotos { Label("\(model.photos)", systemImage: "camera").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary).accessibilityLabel("\(model.photos) photos") }
             Text(Duration.seconds(model.elapsed), format: .time(pattern: .minuteSecond)).monospacedDigit().foregroundStyle(CW.secondary)
         }
     }
@@ -114,6 +117,7 @@ struct CaptureView: View {
     @State private var file: ExportFile?
     @State private var isExporting = false
     @State private var isEditing = false
+    @State private var augmented: URL?
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
@@ -129,9 +133,11 @@ struct CaptureView: View {
         .navigationTitle(c.name).navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
         .toolbar {
             Menu {
-                Section("En mètres, prêt pour un ordinateur") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } }
+                if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
+                Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } }
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting)
             Menu {
+                if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
@@ -139,6 +145,7 @@ struct CaptureView: View {
         }
         .task { await scene.load(app.survey.archive, c) }
         .sheet(item: $file) { ShareSheet(file: $0) }
+        .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
         .alert("Nom du scan", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
@@ -169,13 +176,21 @@ struct CaptureView: View {
                     Text(scene.points.isEmpty ? "Touchez deux points pour mesurer" : "Touchez le second point").font(.caption).foregroundStyle(CW.secondary)
                 }
             }.frame(minHeight: 36)
-            Picker("Aspect", selection: $scene.look) { ForEach(SkinScene.Look.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+            Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
                 Slider(value: $scene.cut, in: 0.02...1).accessibilityLabel("Hauteur de coupe")
                 Text(scene.cut >= 1 ? "Entier" : Units.metres(c.size.y * scene.cut)).font(.caption.monospacedDigit()).foregroundStyle(CW.secondary).frame(width: 56, alignment: .trailing)
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
+    }
+    private func export(_ c: Capture, _ f: PhotoFormat) {
+        isExporting = true
+        Task { file = await app.survey.export(c, f); isExporting = false }
+    }
+    private func augment(_ c: Capture) {
+        isExporting = true
+        Task { augmented = await app.survey.export(c, .usdz)?.url; isExporting = false }
     }
     private func export(_ c: Capture, _ f: Skin.Format) {
         guard let skin = scene.skin else { return }
@@ -221,7 +236,7 @@ struct CaptureEditView: View {
                 if isSaving { ProgressView() } else { Button("Garder une copie", action: save).disabled(!scene.isEdited) }
             }
         }
-        .task { await scene.load(app.survey.archive, capture) }
+        .task { await scene.load(app.survey.archive, capture, withPhotos: false) }
     }
     private var panel: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -246,7 +261,10 @@ struct CaptureEditView: View {
             if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
             else {
                 let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn)
-                if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) { dismiss() }
+                if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
+                    if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole) }
+                    dismiss()
+                }
             }
             isSaving = false
         }
@@ -257,9 +275,9 @@ struct CaptureEditView: View {
 @Observable
 final class SkinScene {
     enum Look: String, CaseIterable, Identifiable {
-        case colours, relief, points
+        case photos, colours, relief, points
         var id: String { rawValue }
-        var title: String { switch self { case .colours: "Couleurs"; case .relief: "Relief"; case .points: "Points" } }
+        var title: String { switch self { case .photos: "Photos"; case .colours: "Couleurs"; case .relief: "Relief"; case .points: "Points" } }
     }
     var look = Look.colours { didSet { if look != oldValue { dress() } } }
     /// Part de la hauteur gardée, en partant du bas.
@@ -270,7 +288,11 @@ final class SkinScene {
     private(set) var points: [V3] = []
     private(set) var isReady = false
     private(set) var problem: String?
+    private(set) var hasPhotos = false
+    var looks: [Look] { Look.allCases.filter { $0 != .photos || hasPhotos } }
     @ObservationIgnored private(set) var skin: Skin?
+    /// Surface à l'ouverture, avant la gomme.
+    @ObservationIgnored private(set) var original: Skin?
     /// Surfaces d'avant les derniers coups de gomme. Trois au plus : chacune peut peser une centaine de mégaoctets.
     private var undone: [Skin] = []
     private(set) var isErased = false
@@ -281,11 +303,13 @@ final class SkinScene {
     @ObservationIgnored private var bounds: (min: F3, max: F3) = (.zero, .zero)
     @ObservationIgnored private var voxel = 0.01
 
-    func load(_ archive: SurveyArchive, _ c: Capture) async {
+    func load(_ archive: SurveyArchive, _ c: Capture, withPhotos: Bool = true) async {
         guard skin == nil else { return }
         do {
             let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id) }.value
-            skin = s; voxel = c.voxel; bounds = s.bounds
+            // Un habillage abîmé n'empêche pas de voir le scan.
+            if withPhotos, archive.hasPainting(c.id), let (p, images) = try? await SurveyModel.painting(archive, c.id) { forms[.photos] = Self.form(p, images); hasPhotos = true; look = .photos }
+            skin = s; original = s; voxel = c.voxel; bounds = s.bounds
             let (scene, camera, middle) = Self.stage(s, body)
             scene.rootNode.addChildNode(marks)
             view.backgroundColor = .clear
@@ -376,7 +400,7 @@ final class SkinScene {
         body.geometry = forms[look]
         slice()
     }
-    private func slice() { if let m = body.geometry?.firstMaterial { let b = box; Self.limit(m, b.low, b.high) } }
+    private func slice() { let b = box; for m in body.geometry?.materials ?? [] { Self.limit(m, b.low, b.high) } }
     static func limit(_ m: SCNMaterial, _ low: F3, _ high: F3) {
         m.setValue(NSValue(scnVector3: SCNVector3(low.x, low.y, low.z)), forKey: "low")
         m.setValue(NSValue(scnVector3: SCNVector3(high.x, high.y, high.z)), forKey: "high")
@@ -402,6 +426,30 @@ final class SkinScene {
         let g = SCNGeometry(sources: sources, elements: [e]), m = SCNMaterial()
         m.lightingModel = look == .relief ? .lambert : .constant
         m.diffuse.contents = look == .relief ? UIColor(white: 0.75, alpha: 1) : UIColor.white
+        clip(m)
+        g.materials = [m]
+        return g
+    }
+    /// Une image par page, plaquée sur ses triangles.
+    static func form(_ p: Painting, _ images: [UIImage]) -> SCNGeometry {
+        let n = p.positions.count, used = p.pages.indices.filter { !p.pages[$0].isEmpty }
+        let spots = SCNGeometrySource(data: p.spots.withUnsafeBytes { Data($0) }, semantic: .texcoord, vectorCount: n, usesFloatComponents: true, componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8)
+        let g = SCNGeometry(sources: [source(p.positions.withUnsafeBytes { Data($0) }, .vertex, n), spots], elements: used.map { k in
+            SCNGeometryElement(data: p.triangles[p.pages[k]].withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: p.pages[k].count / 3, bytesPerIndex: 4)
+        })
+        g.materials = used.map { k in
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = images[k]
+            m.diffuse.wrapS = .clamp; m.diffuse.wrapT = .clamp
+            m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8
+            clip(m)
+            return m
+        }
+        return g
+    }
+    /// Ne dessine que l'intérieur de la boîte.
+    private static func clip(_ m: SCNMaterial) {
         m.shaderModifiers = [.surface: """
         #pragma arguments
         float3 low;
@@ -411,11 +459,10 @@ final class SkinScene {
         if (any(place < low) || any(place > high)) { discard_fragment(); }
         """]
         limit(m, F3(repeating: -far), F3(repeating: far))
-        g.materials = [m]
-        return g
     }
-    static func stage(_ s: Skin, _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) {
-        let scene = SCNScene(), b = s.bounds, m = (b.min + b.max) / 2, c = SCNVector3(m.x, m.y, m.z), r = max((b.max - b.min).max(), 0.1), camera = SCNNode()
+    static func stage(_ s: Skin, _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) { stage(s.bounds, body) }
+    private static func stage(_ b: (min: F3, max: F3), _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) {
+        let scene = SCNScene(), m = (b.min + b.max) / 2, c = SCNVector3(m.x, m.y, m.z), r = max((b.max - b.min).max(), 0.1), camera = SCNNode()
         scene.rootNode.addChildNode(body)
         camera.camera = SCNCamera()
         camera.camera?.zNear = Double(r) * 0.01
@@ -425,12 +472,19 @@ final class SkinScene {
         scene.rootNode.addChildNode(camera)
         return (scene, camera, c)
     }
-    static func image(_ s: Skin, side: CGFloat) -> UIImage {
-        let (scene, camera, _) = stage(s, SCNNode(geometry: form(s, .colours))), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    static func image(_ s: Skin, side: CGFloat) -> UIImage { image(form(s, .colours), s.bounds, side) }
+    static func image(_ p: Painting, _ images: [UIImage], side: CGFloat) -> UIImage {
+        var s = Skin()
+        s.positions = p.positions
+        return image(form(p, images), s.bounds, side)
+    }
+    private static func image(_ g: SCNGeometry, _ b: (min: F3, max: F3), _ side: CGFloat) -> UIImage {
+        let (scene, camera, _) = stage(b, SCNNode(geometry: g)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         scene.background.contents = UIColor(CW.background)
         r.scene = scene
         r.pointOfView = camera
         return r.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
     }
+    static func thumbnail(_ p: Painting, _ images: [UIImage]) -> Data? { image(p, images, side: 320).jpegData(compressionQuality: 0.8) }
     static func thumbnail(_ s: Skin) -> Data? { image(s, side: 320).jpegData(compressionQuality: 0.8) }
 }

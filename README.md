@@ -30,7 +30,7 @@ Une app native iPhone + Apple Watch : plans 3D au LiDAR avec leur marge d'erreur
 | Onglet | Ce que vous obtenez |
 |---|---|
 | **Projets** | Vos plans, vos scans 3D et vos mesures. Plan coté et modifiable, vue 3D, fiche par pièce, vraies mesures, partage en PDF à l'échelle, DXF, OBJ, CSV, USDZ |
-| **Scanner** | Un bâtiment pièce par pièce et étage par étage ; un scan 3D libre en couleurs d'une pièce ou d'un objet ; une mesure seule : longueur, hauteur, surface, volume, angle |
+| **Scanner** | Un bâtiment pièce par pièce et étage par étage ; un scan 3D libre d'une pièce ou d'un objet, habillé de vraies photos ; une mesure seule : longueur, hauteur, surface, volume, angle |
 | **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
 | **Outils** | Radar Bluetooth avec guide « chaud / froid », réglages, diagnostic |
 
@@ -67,7 +67,7 @@ L'app iPhone fonctionne sans montre. L'interface est en français. L'iPad n'est 
 ## Vie privée
 
 - Aucun compte, aucun serveur : plans, mesures, points et trajets restent sur l'iPhone et la montre, sauf si vous les partagez.
-- Aucune photo n'est gardée par un scan. Un scan 3D libre garde la surface en couleurs : on y reconnaît la pièce.
+- Un plan ne garde aucune photo. Un scan 3D libre garde les siennes sur l'iPhone, sauf si vous désactivez « Garder les photos ».
 - Seule la carte utilise Internet : Plans d'Apple ; Wikipédia et les photos aériennes (IGN, EOX) après votre accord.
 - Face ID peut verrouiller l'app.
 

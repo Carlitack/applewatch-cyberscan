@@ -38,6 +38,9 @@ Sans remesure possible, le plan d'Apple est gardé et ses marges sont plus large
 1. Toutes les 100 ms au mieux, `FreeScanModel` copie la profondeur et la photo réduite d'une image, si ARKit est sûr de sa position.
 2. `Volume` ajoute l'image à des petits cubes de 5 mm, 1 ou 2 cm qui retiennent leur distance à la surface. Seuls les blocs proches d'une surface existent.
 3. `Volume.updates` ne redessine que les régions changées. `Volume.skin` donne la surface finale, `Skin` l'écrit en PLY, GLB, OBJ, STL, XYZ et LAS.
+4. `PhotoPicker` garde une photo à chaque nouvel angle, quand l'image est nette. À la fin, `Painter.align` recale les photos entre elles sur la surface, puis `Painter.paint` les pose sur la surface allégée par `Skin.lightened`, en une à quatre grandes images.
+
+Une copie retouchée garde la surface d'avant (`decor.ply`) : elle seule dit quel objet cachait quel mur sur chaque photo.
 
 Après une interruption, ARKit doit retrouver sa position avant que le scan continue. La dérive du trajet n'y est pas encore corrigée après coup, contrairement au plan.
 
@@ -53,7 +56,7 @@ Après une interruption, ARKit doit retrouver sa position avant que le scan cont
 | Quoi | Où |
 |---|---|
 | Plans, mesures, relevés bruts, modèles d'Apple | `Application Support/Plans` |
-| Scans 3D libres : fiche, surface PLY, aperçu | `Application Support/Plans/Scans` |
+| Scans 3D libres : fiche, surface PLY, aperçu, photos et habillage | `Application Support/Plans/Scans` |
 | Points et trajets | `Application Support/Atlas/atlas.json` |
 | Réglages, historique Bluetooth | `Application Support/Carnet.store` (SwiftData, `SchemaV2`) |
 | Sorties de la montre | `Application Support/Sorties`, sur la montre |

@@ -3,6 +3,7 @@ import BluetoothAnalyzer
 import CyberCore
 @testable import CyberWatch
 import Database
+import ModelIO
 import PDFKit
 import SceneKit
 import Survey
@@ -104,6 +105,50 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(view.isEdited); XCTAssertFalse(low.isEmpty)
         XCTAssertEqual(Double(low.bounds.max.y - low.bounds.min.y), c.size.y / 2, accuracy: 0.1); XCTAssertEqual(try a.survey.archive.loadSkin(c.id), s)
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
+    }
+
+    /// Des photos JPEG passent par le recalage, le placage, le disque et la vue ; le fichier de réalité augmentée est relu par les outils d'Apple.
+    func testPhotosDressTheScan() async throws {
+        let a = try app(), v = Volume(voxel: 0.04), room = ExampleRoom()
+        for i in 0..<ExampleRoom.count { v.add(room.frame(i, noise: 0)) }
+        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), album = PhotoAlbum()
+        for i in 0..<ExampleRoom.count { let n = await album.add(room.photo(i)); XCTAssertEqual(n, i + 1) }
+        let isKept = await a.survey.store(c, s, thumbnail: nil), shots = await album.close(turn: 0), archive = a.survey.archive
+        XCTAssertTrue(isKept)
+        await a.survey.dress(c, s, files: shots.files, views: shots.views)
+        XCTAssertNil(a.services.message); XCTAssertTrue(archive.hasPainting(c.id)); XCTAssertNotNil(UIImage(contentsOfFile: archive.thumbnail(c.id).path))
+        let (p, images) = try await SurveyModel.painting(archive, c.id)
+        XCTAssertGreaterThan(p.covered, 0.6); XCTAssertEqual(images.count, p.pages.count)
+        let shown = XCTAttachment(image: SkinScene.image(p, images, side: 640))
+        shown.name = "scan3d-photos.png"; shown.lifetime = .keepAlways
+        add(shown)
+        // Une page relue vaut la page écrite : le sol peint reste rouge.
+        let page = try XCTUnwrap(Pixels.read(archive.photo(c.id, 0)))
+        XCTAssertEqual(page.width, 480); XCTAssertEqual(page.rgb.count, 480 * 360 * 3)
+        let truth = room.photo(0).rgb, gap = zip(page.rgb, truth).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / truth.count
+        XCTAssertLessThan(gap, 6, "les couleurs ont changé en passant par le JPEG")
+
+        let view = SkinScene()
+        await view.load(archive, c)
+        XCTAssertTrue(view.hasPhotos); XCTAssertEqual(view.look, .photos); XCTAssertEqual(view.looks.count, 4)
+        for f in PhotoFormat.allCases {
+            let e = await a.survey.export(c, f), file = try XCTUnwrap(e)
+            XCTAssertGreaterThan(try Data(contentsOf: file.url).count, 10_000, f.title)
+            if f == .usdz {
+                let m = MDLAsset(url: file.url), faces = (m.childObjects(of: MDLMesh.self) as? [MDLMesh] ?? []).flatMap { $0.submeshes as? [MDLSubmesh] ?? [] }.reduce(0) { $0 + $1.indexCount / 3 }
+                XCTAssertEqual(faces, p.triangles.count / 3, "les outils d'Apple ne relisent pas toutes les faces")
+                let scene = try SCNScene(url: file.url)
+                var materials: [SCNMaterial] = []
+                scene.rootNode.enumerateHierarchy { n, _ in materials += n.geometry?.materials ?? [] }
+                XCTAssertFalse(materials.isEmpty)
+            }
+            try? FileManager.default.removeItem(at: file.url)
+        }
+        // La copie retouchée garde ses photos.
+        let half = s.cropped(low: F3(repeating: -9), high: F3(9, 1.2, 9)), copy = Capture(name: "Copie", skin: half, voxel: 0.04), isCopied = await a.survey.store(copy, half, thumbnail: nil)
+        XCTAssertTrue(isCopied)
+        await a.survey.dress(copy, half, from: c, before: s)
+        XCTAssertNil(a.services.message); XCTAssertTrue(archive.hasPainting(copy.id)); XCTAssertGreaterThan(try archive.painting(copy.id).painting.covered, 0.6)
     }
 
     // MARK: Plan 3D

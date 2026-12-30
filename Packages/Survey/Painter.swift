@@ -9,6 +9,8 @@ public struct Photo: Sendable {
     public var small: [UInt8]
     /// Netteté de chaque carré de 16 pixels, mesurée sur la grande photo.
     public var detail: [Float]
+    /// Correction de lumière déjà connue, après un premier recalage.
+    public var gain: Float = 1, lift: Float = 0
     static let shrink = 4, cell = 16
     public init(camera: DepthCamera, width: Int, height: Int, small: [UInt8], detail: [Float]) { self.camera = camera; self.width = width; self.height = height; self.small = small; self.detail = detail }
 
@@ -64,7 +66,7 @@ public final class Painter: @unchecked Sendable {
     private var depths: [[Float]] = []
     private static let coarse = 8
 
-    public init(_ s: Skin, photos p: [Photo]) { skin = s; photos = p; eyes = p.map { Eye($0.camera) } }
+    public init(_ s: Skin, photos p: [Photo]) { skin = s; photos = p; eyes = p.map { var e = Eye($0.camera); e.gain *= $0.gain; e.lift += $0.lift; return e } }
 
     private static func each(_ n: Int, _ body: @Sendable (Int) -> Void) { DispatchQueue.concurrentPerform(iterations: n, execute: body) }
     private static func gathered<T: Sendable>(_ n: Int, _ body: @Sendable (Int) -> T) -> [T] {
@@ -253,12 +255,11 @@ public final class Painter: @unchecked Sendable {
         let mean = tones(body), choice = choose(body, mean), n = body.positions.count
         var patches = gather(body, choice)
         // Faces qu'aucune photo ne montre bien : un petit carré chacune, à la couleur relevée pendant le scan.
-        let bare = (0..<choice.count).filter { choice[$0] < 0 }, tile = 4, row = side / tile, bareRows = (bare.count + row - 1) / row
+        let bare = (0..<choice.count).filter { choice[$0] < 0 }, tile = 4
 
-        // Rangement : du plus haut au plus bas, par étagères. Si tout ne tient pas, toutes les photos rétrécissent d'autant.
+        // Rangement : du plus haut au plus bas, par étagères. Rend la hauteur prise dans chaque page, petits carrés compris, et leur début.
         patches.sort { ($0.h, $0.w, $1.photo) > ($1.h, $1.w, $0.photo) }
-        var scale: Float = 1, pages = 0, bareAt = 0
-        while true {
+        func lay(_ side: Int, _ scale: Float) -> (ends: [Int], bareAt: Int) {
             var shelves: [(page: Int, v: Int, tall: Int, used: Int)] = [], ends = [0]
             for i in patches.indices {
                 let w = min(side, Int((Float(patches[i].w) * scale).rounded(.up)) + 4), h = min(side, Int((Float(patches[i].h) * scale).rounded(.up)) + 4)
@@ -272,10 +273,19 @@ public final class Painter: @unchecked Sendable {
                 shelves[k].used += w
             }
             // Les petits carrés prennent la fin de la dernière page.
-            if ends[ends.count - 1] + bareRows * tile > side { ends.append(0) }
-            if ends.count <= most || scale < 0.1 { pages = ends.count; bareAt = ends[pages - 1]; break }
-            scale *= 0.93
+            let row = side / tile, rows = (bare.count + row - 1) / row * tile
+            if ends[ends.count - 1] + rows > side { ends.append(0) }
+            let at = ends[ends.count - 1]
+            ends[ends.count - 1] += rows
+            return (ends, at)
         }
+        // Un petit scan tient dans une image plus petite ; un grand demande de réduire les photos.
+        var side = side, scale: Float = 1
+        let widest = patches.reduce(0) { max($0, $1.w, $1.h) } + 4
+        while side > 512, side % 2 == 0, side / 2 >= widest, case let l = lay(side / 2, 1), l.ends.count == 1, l.ends[0] <= side / 2 { side /= 2 }
+        var laid = lay(side, scale)
+        while laid.ends.count > most, scale >= 0.1 { scale *= 0.93; laid = lay(side, scale) }
+        let pages = laid.ends.count, bareAt = laid.bareAt, row = side / tile
 
         var out = Painting(), fixes: [[F3]] = [], places: [[Int32]] = []
         out.side = side
@@ -309,11 +319,11 @@ public final class Painter: @unchecked Sendable {
         measure(body, choice, scale, &out)
 
         // Les pixels, une photo ouverte à la fois.
-        var sheets = [[UInt8]](repeating: [UInt8](repeating: 128, count: side * side * 3), count: pages)
+        var sheets = [[UInt8]](repeating: [UInt8](repeating: 128, count: side * side * 3), count: pages), marks = [[Bool]](repeating: [Bool](repeating: false, count: side * side), count: pages)
         for (k, list) in Dictionary(grouping: patches.indices, by: { patches[$0].photo }).sorted(by: { $0.key < $1.key }) {
             let rgb = try picture(k), w = photos[k].width, h = photos[k].height
             guard rgb.count == w * h * 3 else { continue }
-            for q in list { fill(&sheets[patches[q].page], side, patches[q], scale, eyes[k], rgb, w, h, body, places[q], fixes[q]) }
+            for q in list { fill(&sheets[patches[q].page], &marks[patches[q].page], side, patches[q], scale, eyes[k], rgb, w, h, body, places[q], fixes[q]) }
         }
         for (k, f) in bare.enumerated() {
             let c = (0..<3).map { i -> F3 in let v = Int(body.triangles[f * 3 + i]), t = mean[v], o = body.colours[v]; return t.x.isFinite ? t : F3(Float(o.x), Float(o.y), Float(o.z)) }
@@ -321,9 +331,10 @@ public final class Painter: @unchecked Sendable {
             for b in 0..<tile { for a in 0..<tile {
                 let u = Float(a) / 2, v = Float(b) / 2, m = c[0] * (1 - u - v) + c[1] * u + c[2] * v, o = ((y + b) * side + x + a) * 3
                 for z in 0..<3 { sheets[pages - 1][o + z] = UInt8(max(0, min(255, m[z]))) }
+                marks[pages - 1][o / 3] = true
             } }
         }
-        for i in 0..<pages { try page(i, sheets[i]); sheets[i] = [] }
+        for i in 0..<pages { Self.spread(&sheets[i], marks[i], side); marks[i] = []; try page(i, sheets[i]); sheets[i] = [] }
         return out
     }
 
@@ -465,11 +476,41 @@ public final class Painter: @unchecked Sendable {
 
     // MARK: Pixels
 
-    private func fill(_ sheet: inout [UInt8], _ side: Int, _ p: Patch, _ scale: Float, _ e: Eye, _ rgb: [UInt8], _ w: Int, _ h: Int, _ body: Skin, _ verts: [Int32], _ fix: [F3]) {
+    /// Les vides entre deux morceaux prennent la couleur voisine : vue de loin, une image réduite mélange les pixels proches, et du gris ferait des liserés.
+    static func spread(_ sheet: inout [UInt8], _ marks: [Bool], _ side: Int) {
+        var sizes = [side]
+        while let s = sizes.last, s > 1, s % 2 == 0 { sizes.append(s / 2) }
+        var colours: [[UInt8]] = [[]], known: [[Bool]] = [marks]
+        for k in sizes.indices.dropFirst() {
+            let s = sizes[k], t = sizes[k - 1]
+            var c = [UInt8](repeating: 128, count: s * s * 3), m = [Bool](repeating: false, count: s * s)
+            (k == 1 ? sheet : colours[k - 1]).withUnsafeBufferPointer { from in known[k - 1].withUnsafeBufferPointer { has in
+                for y in 0..<s { for x in 0..<s {
+                    var r = 0, g = 0, b = 0, n = 0
+                    for i in [(2 * y) * t + 2 * x, (2 * y) * t + 2 * x + 1, (2 * y + 1) * t + 2 * x, (2 * y + 1) * t + 2 * x + 1] where has[i] { r += Int(from[i * 3]); g += Int(from[i * 3 + 1]); b += Int(from[i * 3 + 2]); n += 1 }
+                    guard n > 0 else { continue }
+                    let o = y * s + x
+                    c[o * 3] = UInt8(r / n); c[o * 3 + 1] = UInt8(g / n); c[o * 3 + 2] = UInt8(b / n); m[o] = true
+                } }
+            } }
+            colours.append(c); known.append(m)
+        }
+        for k in sizes.indices.dropFirst().reversed() {
+            let s = sizes[k], t = sizes[k - 1], from = colours[k]
+            func give(_ out: inout [UInt8]) {
+                out.withUnsafeMutableBufferPointer { out in from.withUnsafeBufferPointer { from in known[k - 1].withUnsafeBufferPointer { has in
+                    for y in 0..<t { for x in 0..<t where !has[y * t + x] { let o = (y * t + x) * 3, i = ((y / 2) * s + x / 2) * 3; out[o] = from[i]; out[o + 1] = from[i + 1]; out[o + 2] = from[i + 2] } }
+                } } }
+            }
+            if k == 1 { give(&sheet) } else { give(&colours[k - 1]) }
+        }
+    }
+
+    private func fill(_ sheet: inout [UInt8], _ marks: inout [Bool], _ side: Int, _ p: Patch, _ scale: Float, _ e: Eye, _ rgb: [UInt8], _ w: Int, _ h: Int, _ body: Skin, _ verts: [Int32], _ fix: [F3]) {
         var local: [Int32: Int] = [:]
         for (i, v) in verts.enumerated() { local[v] = i }
         let at = verts.map { v -> SIMD2<Float> in let s = e.see(body.positions[Int(v)]); return SIMD2((s.x - Float(p.x) + 0.5) * scale + 2, (s.y - Float(p.y) + 0.5) * scale + 2) }
-        sheet.withUnsafeMutableBufferPointer { out in rgb.withUnsafeBufferPointer { rgb in
+        sheet.withUnsafeMutableBufferPointer { out in marks.withUnsafeMutableBufferPointer { marks in rgb.withUnsafeBufferPointer { rgb in
             for f in p.faces {
                 let i = (0..<3).map { local[Int32(bitPattern: body.triangles[Int(f) * 3 + $0])]! }, a = at[i[0]], b = at[i[1]], c = at[i[2]]
                 let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
@@ -489,9 +530,10 @@ public final class Painter: @unchecked Sendable {
                         let top = Float(rgb[s + z]) * (1 - fx) + Float(rgb[s + 3 + z]) * fx, low = Float(rgb[s + w * 3 + z]) * (1 - fx) + Float(rgb[s + w * 3 + 3 + z]) * fx
                         out[o + z] = UInt8(max(0, min(255, (top * (1 - fy) + low * fy) * e.gain[z] + e.lift[z] + d[z] + 0.5)))
                     }
+                    marks[o / 3] = true
                 } }
             }
-        } }
+        } } }
     }
 
     private func measure(_ body: Skin, _ choice: [Int32], _ scale: Float, _ out: inout Painting) {

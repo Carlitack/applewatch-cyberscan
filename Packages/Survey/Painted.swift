@@ -3,6 +3,8 @@ import Foundation
 /// Photo gardée avec un scan : d'où elle a été prise, et sa taille.
 public struct Viewpoint: Codable, Sendable, Equatable {
     public var camera: DepthCamera, width: Int, height: Int
+    /// Lumière ramenée à celle des autres photos : multiplier, puis ajouter.
+    public var gain: Float = 1, lift: Float = 0
     public init(camera: DepthCamera, width: Int, height: Int) { self.camera = camera; self.width = width; self.height = height }
     /// Tourne avec la surface autour de la verticale, comme `Skin.turned`.
     public func turned(_ angle: Float) -> Viewpoint {
@@ -14,13 +16,61 @@ public struct Viewpoint: Codable, Sendable, Equatable {
     }
 }
 
+/// Choisit les photos à garder pendant un scan : assez pour tout montrer, nettes de préférence.
+public struct PhotoPicker: Sendable {
+    /// Écart entre deux photos, en mètres, et nombre à ne pas dépasser.
+    public let step: Double, most: Int
+    private var kept: [(place: V3, look: V3)] = []
+    private var last: (time: Double, pose: Pose)?
+    public init(step: Double = 0.12, most: Int = 400) { self.step = step; self.most = most }
+
+    /// À appeler à chaque image. `exposure` en secondes, `focal` en pixels de la photo.
+    public mutating func wants(_ p: Pose, at t: Double, exposure: Double, focal: Double) -> Bool {
+        defer { last = (t, p) }
+        guard kept.count < most, let last, t > last.time, t - last.time < 0.5 else { return false }
+        func angle(_ a: V3, _ b: V3) -> Double { acos(max(-1, min(1, dot(a, b)))) }
+        // Flou de bougé, en pixels, sur ce qui se trouve à 1,50 m.
+        let pace = (max(angle(p.z, last.pose.z), angle(p.x, last.pose.x)) + norm(p.center - last.pose.center) / 1.5) / (t - last.time), blur = pace * exposure * focal
+        // De plus en plus espacées : un long scan garde de la place jusqu'au bout.
+        let need = 1 + Double(kept.count) / 150, gap = kept.map { norm(p.center - $0.place) / step + angle(p.z, $0.look) / (10 * .pi / 180) }.min() ?? .infinity
+        guard gap >= need, blur < 2 || (gap >= 2 * need && blur < 6) else { return false }
+        kept.append((p.center, p.z))
+        return true
+    }
+}
+
+/// Partage d'un scan avec ses photos.
+public enum PhotoFormat: String, CaseIterable, Sendable, Identifiable {
+    case usdz, glb, obj, photos
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .usdz: "Réalité augmentée (USDZ)"
+        case .glb: "Modèle avec photos (GLB)"
+        case .obj: "Modèle avec photos (OBJ)"
+        case .photos: "Photos et positions"
+        }
+    }
+    public var detail: String {
+        switch self {
+        case .usdz: "S'ouvre sur tout iPhone, iPad ou Mac"
+        case .glb: "Blender, Windows, sites web"
+        case .obj: "Archive : modèle et images séparés"
+        case .photos: "Pour COLMAP, Nerfstudio, RealityScan"
+        }
+    }
+    /// Fin du nom de fichier.
+    public var ending: String { switch self { case .usdz: ".usdz"; case .glb: " - photos.glb"; case .obj: " - photos.zip"; case .photos: " - photos et positions.zip" } }
+}
+
 extension Painter {
-    /// Positions des photos après recalage.
+    /// Positions et lumières des photos après recalage.
     public func viewpoints(_ v: [Viewpoint]) -> [Viewpoint] {
         zip(v, eyes).map { v, e in
             func d(_ f: F3) -> V3 { V3(Double(f.x), Double(f.y), Double(f.z)) }
             var out = v
             out.camera.pose = Pose(x: d(e.x), y: d(e.y), z: d(e.z), center: d(e.o))
+            out.gain = e.gain.x; out.lift = e.lift.x
             return out
         }
     }

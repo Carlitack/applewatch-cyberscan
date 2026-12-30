@@ -88,12 +88,13 @@ public struct ExampleRoom: Sendable {
         }
         return (Viewpoint(camera: c, width: w, height: h), rgb)
     }
+    public func photo(_ i: Int, width: Int = 480, height: Int = 360) -> (view: Viewpoint, rgb: [UInt8]) {
+        let ring = i / 12, eye = V3(1 + 0.25 * Double(ring), 1.3, i % 2 == 0 ? 1.1 : 1.5), yaw: Double = Double(i) * Double.pi / 6 + 0.17 * Double(ring)
+        return photo(from: eye, yaw: yaw, pitch: Double(ring) * 0.5 - 0.6, width: width, height: height)
+    }
     /// Trois tours de douze photos : chaque endroit est vu sur trois ou quatre, comme dans un vrai scan.
     public func photos(width: Int = 480, height: Int = 360) -> [(view: Viewpoint, rgb: [UInt8])] {
-        (0..<36).map { i in
-            let ring = i / 12, eye = V3(1 + 0.25 * Double(ring), 1.3, i % 2 == 0 ? 1.1 : 1.5), yaw: Double = Double(i) * Double.pi / 6 + 0.17 * Double(ring)
-            return photo(from: eye, yaw: yaw, pitch: Double(ring) * 0.5 - 0.6, width: width, height: height)
-        }
+        (0..<Self.count).map { photo($0, width: width, height: height) }
     }
     /// Deux tours de la pièce, en regardant le sol, les murs puis le plafond.
     public static let count = 36

@@ -183,13 +183,15 @@ final class SmokeTests: XCTestCase {
         app.buttons["Commencer"].tap()
         XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 10))
         let seen = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch
-        XCTAssertTrue(seen.waitForExistence(timeout: 60), "la surface ne grandit pas"); shot("81-scan3d-en-cours")
+        XCTAssertTrue(seen.waitForExistence(timeout: 60), "la surface ne grandit pas")
+        let photos = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[1-9][0-9] photos'")).firstMatch
+        XCTAssertTrue(photos.waitForExistence(timeout: 60), "aucune photo n'est gardée"); shot("81-scan3d-en-cours")
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 5))
         app.buttons["Terminer"].tap()
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
-        XCTAssertTrue(volume.waitForExistence(timeout: 60), "le scan ne s'ouvre pas")
-        for look in ["Couleurs", "Relief", "Points"] {
+        XCTAssertTrue(volume.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
+        for look in ["Photos", "Couleurs", "Relief", "Points"] {
             app.buttons[look].tap()
             var isDrawn = false
             for _ in 0..<8 where !isDrawn { sleep(1); isDrawn = isPainted(volume) }
@@ -221,10 +223,12 @@ final class SmokeTests: XCTestCase {
         app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["Annuler le dernier coup de gomme"].isEnabled); sleep(1); shot("86-scan3d-retouche")
         app.buttons["Garder une copie"].tap()
-        XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 240))
         app.navigationBars.buttons.firstMatch.tap()
         open("Projets")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 5)); shot("87-projets-scans")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 30), "la copie a perdu ses photos"); sleep(2); shot("88-scan3d-copie-photos")
     }
 
     func testMapPointIsPlacedAndEdited() {

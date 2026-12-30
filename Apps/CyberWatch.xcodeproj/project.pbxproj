@@ -636,7 +636,7 @@
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets.";
-				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner une pièce et mesurer avec le LiDAR. Aucune image n’est gardée.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR. Les photos d’un scan 3D restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
@@ -666,7 +666,7 @@
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets.";
-				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner une pièce et mesurer avec le LiDAR. Aucune image n’est gardée.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR. Les photos d’un scan 3D restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};

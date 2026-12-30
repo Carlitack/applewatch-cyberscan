@@ -18,6 +18,8 @@ final class FreeScanModel: SurveyStation {
         /// Côté d'un petit cube, et portée utile, en mètres.
         var voxel: Float { switch self { case .object: 0.005; case .room: 0.01; case .house: 0.02 } }
         var reach: Float { self == .object ? 2 : 4.5 }
+        /// Une photo tous les combien, en mètres, et combien au plus.
+        var picker: PhotoPicker { switch self { case .object: PhotoPicker(step: 0.06, most: 300); case .room: PhotoPicker(step: 0.12, most: 400); case .house: PhotoPicker(step: 0.18, most: 600) } }
         var advice: String {
             switch self {
             case .object: "Détail de 5 mm. Restez entre 30 cm et 1 m, et tournez lentement tout autour, en haut puis en bas."
@@ -28,12 +30,16 @@ final class FreeScanModel: SurveyStation {
     }
 
     var fineness = Fineness.room
+    /// Sans photos, le scan garde ses couleurs relevées, moins nettes.
+    var keepsPhotos = UserDefaults.standard.object(forKey: "cwScanPhotos") as? Bool ?? true { didSet { UserDefaults.standard.set(keepsPhotos, forKey: "cwScanPhotos") } }
     private(set) var phase = Phase.ready { didSet { if phase != oldValue { survey.statusChanged() } } }
     /// Surface relevée, en mètres carrés.
     private(set) var area = 0.0
     private(set) var advice: (text: String, isUrgent: Bool)?
     private(set) var problem: String?
     private(set) var elapsed: TimeInterval = 0
+    /// Photos gardées, qui seront posées sur la surface.
+    private(set) var photos = 0
     /// Scan gardé, à ouvrir.
     private(set) var finished: UUID?
     let survey: SurveyModel
@@ -50,6 +56,10 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var drawnAt = Date.distantPast
     @ObservationIgnored private var isFull = false
     @ObservationIgnored private let watcher = Relocalizer()
+    @ObservationIgnored private var album = PhotoAlbum()
+    @ObservationIgnored private var picker = PhotoPicker()
+    @ObservationIgnored private var shooting: Task<Void, Never>?
+    @ObservationIgnored private var isShooting = false
 
     static var isSupported: Bool { MeterModel.isSupported }
 
@@ -98,6 +108,7 @@ final class FreeScanModel: SurveyStation {
         view.session.pause()
         UIApplication.shared.isIdleTimerDisabled = false
         survey.close(self)
+        Task { [album] in await album.discard() }
     }
 
     /// Commence, ou reprend après une pause : le repérage n'a pas cessé, la suite s'ajoute au même endroit.
@@ -105,8 +116,9 @@ final class FreeScanModel: SurveyStation {
         guard phase == .ready || phase == .paused else { return }
         problem = nil
         if builder == nil {
-            guard Self.freeSpace > 500_000_000 else { problem = "Moins de 500 Mo libres sur l'iPhone. Faites de la place avant de scanner."; return }
+            guard Self.freeSpace > 1_000_000_000 else { problem = "Moins de 1 Go libre sur l'iPhone. Faites de la place avant de scanner."; return }
             builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach)
+            picker = fineness.picker
         }
         phase = .scanning
         last = nil
@@ -118,7 +130,15 @@ final class FreeScanModel: SurveyStation {
                 guard !Task.isCancelled, let self else { return }
                 elapsed += 0.1
                 #if DEBUG
-                if isDemonstration { if !isBusy, turn < ExampleRoom.count { feed(ExampleRoom().frame(turn)); turn += 1 }; continue }
+                if isDemonstration {
+                    if !isBusy, !isShooting, turn < ExampleRoom.count {
+                        let i = turn
+                        turn += 1
+                        feed(ExampleRoom().frame(i))
+                        if keepsPhotos { shoot { await $0.add(ExampleRoom().photo(i)) } }
+                    }
+                    continue
+                }
                 #endif
                 look()
             }
@@ -135,6 +155,7 @@ final class FreeScanModel: SurveyStation {
         pause()
         phase = .working("Assemblage de la surface")
         await building?.value
+        await shooting?.value
         let (skin, turn) = await builder.finish()
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
@@ -142,7 +163,14 @@ final class FreeScanModel: SurveyStation {
             return
         }
         let c = Capture(name: "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
-        if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) { finished = c.id }
+        if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) {
+            let shots = await album.close(turn: turn)
+            if shots.views.count >= Dresser.few {
+                phase = .working("Pose des \(shots.views.count) photos")
+                await survey.dress(c, skin, files: shots.files, views: shots.views)
+            }
+            finished = c.id
+        }
         phase = .paused
     }
 
@@ -151,12 +179,28 @@ final class FreeScanModel: SurveyStation {
     /// Une image toutes les 100 ms au mieux, seulement quand le repérage est sûr et la précédente rangée.
     private func look() {
         guard phase == .scanning, let f = view.session.currentFrame, f.timestamp != last?.time else { return }
-        let p = Pose(f.camera.transform).center, before = last
+        let pose = Pose(f.camera.transform), p = pose.center, before = last
         last = (f.timestamp, p)
         let speed = before.map { b in let e = p - b.position; return (e * e).sum().squareRoot() / max(f.timestamp - b.time, 0.01) } ?? 0
         watchOver(f, speed)
-        guard case .normal = f.camera.trackingState, !isBusy, !isFull, let d = DepthFrame(f) else { return }
+        guard case .normal = f.camera.trackingState, !isFull else { return }
+        let k = f.camera.intrinsics, size = f.camera.imageResolution
+        if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
+            // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.
+            let v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height)), h = PhotoAlbum.Held(buffer: f.capturedImage)
+            shoot { await $0.add(h, v) }
+        }
+        guard !isBusy, let d = DepthFrame(f) else { return }
         feed(d)
+    }
+    /// Une photo à la fois : ARKit s'arrête si l'app retient trop d'images.
+    private func shoot(_ take: @escaping @Sendable (PhotoAlbum) async -> Int) {
+        isShooting = true
+        shooting = Task { [weak self, album] in
+            let n = await take(album)
+            self?.photos = n
+            self?.isShooting = false
+        }
     }
     private func feed(_ d: DepthFrame) {
         guard let builder else { return }

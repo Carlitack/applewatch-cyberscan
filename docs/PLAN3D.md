@@ -33,7 +33,9 @@ Touchez **Scan 3D libre**, choisissez la finesse, puis tournez lentement autour 
 
 La surface apparaît en orange, puis en vert une fois vue d'assez près et assez souvent. L'app prévient si vous allez trop vite, si l'iPhone perd ses repères, s'il chauffe, ou si la place manque.
 
-Le scan gardé se regarde en couleurs, en relief ou en points. Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
+Pendant le scan, l'app prend aussi des photos nettes, bien réparties. À la fin, elle les recale entre elles, égalise leur lumière et les pose sur la surface. Pour scanner sans photos, désactivez **Garder les photos** : le scan garde ses couleurs relevées, moins nettes.
+
+Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
 
 Comparé à un scanner laser dans 15 pièces d'[ARKitScenes](https://github.com/apple/ARKitScenes) (iPad Pro, finesse de 1 cm) :
 
@@ -95,9 +97,11 @@ Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, p
 | OBJ | logiciels 3D |
 | CSV | tableur |
 | PLY, GLB, OBJ, STL, XYZ, LAS | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
+| USDZ, GLB, OBJ avec photos | scan 3D libre habillé de ses photos |
+| Photos et positions | les photos du scan, leur position et un nuage de points, pour COLMAP, Nerfstudio ou RealityScan |
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |
 | USDZ | modèle d'Apple avec le mobilier, visible en réalité augmentée |
 
-**Sauvegarde** : Réglages › **Sauvegarder toute la bibliothèque** met plans, scans, mesures, points et trajets dans un seul fichier ZIP. **Restaurer** ajoute ce qui manque, sans rien remplacer. Le fichier n'est pas chiffré.
+**Sauvegarde** : Réglages › **Sauvegarder toute la bibliothèque** met plans, scans et leurs photos, mesures, points et trajets dans un seul fichier ZIP. **Restaurer** ajoute ce qui manque, sans rien remplacer. Le fichier n'est pas chiffré.
 
 La fiche rédigée par Apple Intelligence décrit les pièces ; les chiffres sont ajoutés par l'app. Un texte où le modèle a écrit un nombre est écarté.

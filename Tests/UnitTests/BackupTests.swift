@@ -41,6 +41,38 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(again.plans, 0); XCTAssertEqual(again.present, 2); XCTAssertEqual(try new.load().map(\.name), ["Ma maison"])
     }
 
+    /// Photos, positions et habillage font partie du scan ; un nom inventé est ignoré.
+    func testPhotosAreSavedAndRestored() throws {
+        let (a, _, c) = try filled("ancien"), file = root.appending(path: "tout.zip"), new = SurveyArchive(directory: root.appending(path: "neuf"))
+        let views = [ExampleRoom().photo(0, width: 32, height: 24).view, ExampleRoom().photo(5, width: 32, height: 24).view]
+        let shots = try views.indices.map { i in let u = root.appending(path: "\(i).tmp"); try Data(repeating: UInt8(i + 1), count: 900).write(to: u); return u }
+        try a.take(photos: shots, views, for: c.id)
+        XCTAssertFalse(a.hasPainting(c.id)); XCTAssertThrowsError(try a.painting(c.id))
+        var p = Painting()
+        p.positions = [F3(0, 0, 0), F3(1, 0, 0), F3(0, 1, 0)]; p.normals = p.positions.map { _ in F3(0, 0, 1) }; p.spots = p.positions.map { SIMD2($0.x, $0.y) }; p.triangles = [0, 1, 2]; p.side = 64; p.pages = [0..<3]
+        try a.save(p, pages: [Data([9, 9])], for: c.id)
+        try a.backup(to: file)
+        XCTAssertEqual(try new.restore(from: file).captures, 1)
+        XCTAssertEqual(new.viewpoints(c.id), views); XCTAssertEqual(try Data(contentsOf: new.photo(c.id, 1)), Data(repeating: 2, count: 900))
+        XCTAssertEqual(try new.painting(c.id).painting, p); XCTAssertEqual(try new.painting(c.id).pages, [Data([9, 9])])
+
+        // Une copie retouchée emporte les photos et la surface d'avant.
+        let s = try new.loadSkin(c.id), half = s.cropped(low: F3(repeating: -9), high: F3(9, 1, 9)), copy = Capture(name: "Copie", skin: half, voxel: 0.05)
+        XCTAssertNil(new.decor(c.id))
+        try new.save(copy, half); try new.copyPhotos(from: c.id, to: copy.id, before: s)
+        XCTAssertEqual(new.viewpoints(copy.id), views); XCTAssertEqual(new.decor(copy.id)?.positions.count, s.positions.count)
+        for f in PhotoFormat.allCases {
+            let u = root.appending(path: "x" + f.ending)
+            try new.export(c.id, f, to: u)
+            let d = try Data(contentsOf: u)
+            if f == .glb { XCTAssertEqual(d.prefix(4), Data("glTF".utf8)) } else { XCTAssertGreaterThan(try Zip.entries(d).count, 1) }
+        }
+        try Zip.write([("sauvegarde.json", { Data("{\"version\":1,\"date\":0}".utf8) })] + ["scan.json", "scan.ply", "photo-12.jpg", "page-x.jpg", "photo-00a1.jpg", "autre.jpg"].map { n in ("Scans/\(c.id.uuidString)/\(n)", { n == "scan.json" ? try JSONEncoder().encode(c) : Data([1]) }) }, to: file)
+        let third = SurveyArchive(directory: root.appending(path: "trois"))
+        XCTAssertEqual(try third.restore(from: file).captures, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "trois/Scans/\(c.id.uuidString)").path).sorted(), ["scan.json", "scan.ply"])
+    }
+
     /// L'archive s'ouvre avec un outil ordinaire, pas seulement avec notre lecteur.
     func testOtherToolsReadTheArchive() throws {
         let (a, b, _) = try filled("a"), file = root.appending(path: "tout.zip")

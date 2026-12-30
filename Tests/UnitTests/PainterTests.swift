@@ -61,6 +61,7 @@ final class PainterTests: XCTestCase {
     func testGoodPhotosStay() {
         let p = Painter(Self.skin, photos: Self.shots.map { Self.photo($0) })
         p.align()
+        XCTAssertTrue(p.viewpoints(Self.shots.map(\.view)).allSatisfy { abs($0.gain - 1) < 0.1 && abs($0.lift) < 12 })
         for (a, b) in zip(p.viewpoints(Self.shots.map(\.view)), Self.shots) { XCTAssertLessThan(norm(a.camera.pose.center - b.view.camera.pose.center), 0.004) }
     }
 
@@ -87,7 +88,32 @@ final class PainterTests: XCTestCase {
     func testWithoutPhotosScanColoursRemain() {
         var pages = 0
         let p = Painter(Self.skin, photos: []).paint(Self.skin.lightened(tolerance: 0.008), side: 1024, picture: { _ in [] }, page: { _, _ in pages += 1 })
-        XCTAssertEqual(p.covered, 0); XCTAssertEqual(p.triangles.count, Self.skin.lightened(tolerance: 0.008).triangles.count); XCTAssertGreaterThan(pages, 0)
+        XCTAssertEqual(p.covered, 0); XCTAssertEqual(p.side, 512); XCTAssertEqual(p.triangles.count, Self.skin.lightened(tolerance: 0.008).triangles.count); XCTAssertGreaterThan(pages, 0)
+    }
+
+    /// Vue de loin, l'image réduite ne doit pas ramener de gris entre deux morceaux.
+    func testGapsTakeTheNearestColour() {
+        let side = 16
+        var sheet = [UInt8](repeating: 128, count: side * side * 3), marks = [Bool](repeating: false, count: side * side)
+        for y in 2..<6 { for x in 2..<6 { let i = y * side + x; marks[i] = true; sheet[i * 3] = 200; sheet[i * 3 + 1] = 10; sheet[i * 3 + 2] = 30 } }
+        Painter.spread(&sheet, marks, side)
+        for i in 0..<(side * side) { XCTAssertEqual(Array(sheet[(i * 3)..<(i * 3 + 3)]), [200, 10, 30]) }
+    }
+    /// Une photo tous les pas, jamais pendant un geste brusque, et jamais plus que prévu.
+    func testPhotosAreSpacedAndSharp() {
+        func pose(_ x: Double, _ a: Double = 0) -> Pose { Pose(x: V3(cos(a), 0, -sin(a)), y: V3(0, 1, 0), z: V3(sin(a), 0, cos(a)), center: V3(x, 0, 0)) }
+        var walk = PhotoPicker(), taken = 0
+        for i in 0...100 where walk.wants(pose(Double(i) * 0.03), at: Double(i) * 0.1, exposure: 0.004, focal: 1400) { taken += 1 }
+        XCTAssertTrue((18...26).contains(taken), "\(taken)")
+        var still = PhotoPicker(), one = 0
+        for i in 0...50 where still.wants(pose(0), at: Double(i) * 0.1, exposure: 0.01, focal: 1400) { one += 1 }
+        XCTAssertEqual(one, 1)
+        // 90 degrés par seconde, un trentième de pose : 70 pixels de flou.
+        var spin = PhotoPicker()
+        XCTAssertFalse((0...20).contains { spin.wants(pose(0, Double($0) * 0.157), at: Double($0) * 0.1, exposure: 0.033, focal: 1400) })
+        var long = PhotoPicker(step: 0.01, most: 30), many = 0
+        for i in 0...400 where long.wants(pose(Double(i) * 0.03), at: Double(i) * 0.1, exposure: 0.001, focal: 1400) { many += 1 }
+        XCTAssertEqual(many, 30)
     }
 
     // MARK: Fichiers

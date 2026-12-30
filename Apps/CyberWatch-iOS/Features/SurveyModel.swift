@@ -36,6 +36,7 @@ final class SurveyModel {
         if testing { s.attempt { try archive.save(Building(name: "Bâtiment d'essai", plan: .example)) } }
         #endif
         reload()
+        PhotoAlbum.sweep()
         #if DEBUG
         followDemonstration()
         #endif

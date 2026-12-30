@@ -16,7 +16,7 @@ Rien d'autre. Plans, mesures, points et trajets restent entre l'iPhone et la mon
 | Risque | Mesure |
 |---|---|
 | Plan d'un logement vu par un tiers | Verrouillage Face ID ; l'écran verrouillé remplace l'interface, feuilles comprises |
-| Photos de l'intérieur | Aucune photo n'est gardée. Un plan ne contient que des points et des murs ; un scan 3D libre contient la surface en couleurs, où la pièce se reconnaît |
+| Photos de l'intérieur | Un plan ne contient que des points et des murs, jamais de photo. Un scan 3D libre garde la surface en couleurs et ses photos, illisibles tant que l'iPhone est verrouillé et absentes d'iCloud ; « Garder les photos » se désactive avant le scan |
 | Diagnostic trop bavard | Ni nom, ni adresse, ni position, ni dimension ; contenu affiché avant l'envoi |
 | Chiffre inventé par le modèle d'Apple | Un texte contenant un nombre est écarté ; l'app ajoute elle-même les mesures |
 | Interception HTTPS | ATS sans exception, TLS 1.2 minimum, redirections HTTP refusées |
