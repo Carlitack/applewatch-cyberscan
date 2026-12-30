@@ -33,18 +33,25 @@ final class LabTests: XCTestCase {
     /// Descend jusqu'à la ligne : SwiftUI ne crée pas ce qui est hors de l'écran.
     private func tap(_ label: String) {
         // Un titre de section peut porter le même nom : la ligne qui s'ouvre est un bouton.
-        let link = app.buttons[label].firstMatch, row = link.waitForExistence(timeout: 2) ? link : app.staticTexts[label].firstMatch
+        let link = app.buttons[label].firstMatch
+        if !link.waitForExistence(timeout: 2), passwordOffer.exists { passwordOffer.tap(); _ = link.waitForExistence(timeout: 5) }
+        let row = link.exists ? link : app.staticTexts[label].firstMatch
         reach(row)
         see(row, label, 5)
         row.tap()
     }
     private func reach(_ e: XCUIElement) {
         for _ in 0..<6 {
+            // Cette fenêtre d'iOS cache toute l'app, y compris aux tests.
+            if passwordOffer.exists { passwordOffer.tap(); _ = e.waitForExistence(timeout: 5) }
             if e.exists, e.isHittable { return }
             app.swipeUp()
         }
     }
     private func text(containing part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
+
+    /// Le refus dans la fenêtre d'iOS « Enregistrer le mot de passe ? », dans la langue du simulateur.
+    private var passwordOffer: XCUIElement { app.buttons.matching(NSPredicate(format: "label IN {'Not Now', 'Plus tard', 'Pas maintenant'}")).firstMatch }
 
     private func pair() {
         app.tabBars.buttons["Outils"].tap()
@@ -67,10 +74,9 @@ final class LabTests: XCTestCase {
         secret.tap(); secret.typeText("demonstration")
         shot("63-connexion")
         app.buttons["Se connecter"].tap()
-        // iOS peut proposer d'enregistrer le mot de passe, dans la langue du simulateur.
-        let later = app.buttons.matching(NSPredicate(format: "label IN {'Not Now', 'Plus tard', 'Pas maintenant'}")).firstMatch
-        if later.waitForExistence(timeout: 6) { later.tap() }
-        see(app.navigationBars["Labo de démonstration"], "vue d'ensemble")
+        see(app.navigationBars["Labo de démonstration"], "vue d'ensemble", 30)
+        // iOS propose d'enregistrer le mot de passe quand il veut, parfois après l'ouverture de la page.
+        if passwordOffer.waitForExistence(timeout: 6) { passwordOffer.tap() }
     }
 
     func testEveryScreenOfTheLab() {
