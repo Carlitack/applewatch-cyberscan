@@ -7,6 +7,9 @@
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>workout-processing</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
 		<string>location</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>

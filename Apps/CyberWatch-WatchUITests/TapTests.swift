@@ -123,9 +123,10 @@ final class TapTests: XCTestCase {
 
     private var figure: XCUIElement { app.images["Figure calculée"] }
     private func openCymatics() {
+        // La liste ne crée pas les lignes hors de l'écran : attendre la première, puis descendre.
+        XCTAssertTrue(app.buttons["Carte"].firstMatch.waitForExistence(timeout: 30))
         let row = app.buttons["Cymatique"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
-        for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        reveal(row)
         row.tap()
         XCTAssertTrue(figure.waitForExistence(timeout: 60), "aucune figure")
     }
