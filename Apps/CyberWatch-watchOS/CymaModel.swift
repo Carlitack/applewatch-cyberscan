@@ -37,6 +37,8 @@ final class CymaModel {
     @ObservationIgnored private var isWorking = false
     @ObservationIgnored private var wanted: Subject?
     @ObservationIgnored private var slow = false
+    /// Change à chaque nouveau choix : un calcul lancé pour l'ancien n'est plus affiché.
+    @ObservationIgnored private var choice = 0
     @ObservationIgnored private let output = ToneOutput()
 
     func start() async {
@@ -72,6 +74,8 @@ final class CymaModel {
     private func position(_ f: Double) -> Double { let r = bench.range; return Self.dial * log(f / r.lowerBound) / log(r.upperBound / r.lowerBound) }
 
     private func reset() {
+        // Jamais l'ancienne figure sous le nouveau titre.
+        choice += 1; image = nil; figure = nil
         let p: Double
         switch (bench, mode) {
         case (.rose, .chord): p = 12
@@ -111,14 +115,15 @@ final class CymaModel {
         let clock = ContinuousClock()
         while let s = wanted, let engine {
             wanted = nil
-            if slow { await show(s, engine, 160); if wanted != nil { continue } }
+            let current = choice
+            if slow { await show(s, engine, 160, current); if wanted != nil { continue } }
             let from = clock.now
-            await show(s, engine, 380)
+            await show(s, engine, 380, current)
             slow = clock.now - from > .milliseconds(60)
         }
     }
-    private func show(_ s: Subject, _ engine: CymaticsEngine, _ size: Int) async {
-        guard let f = await engine.figure(s, size: size) else { return }
+    private func show(_ s: Subject, _ engine: CymaticsEngine, _ size: Int, _ asked: Int) async {
+        guard let f = await engine.figure(s, size: size), asked == choice else { return }
         guard let provider = CGDataProvider(data: Data(f.pixels) as CFData),
               let cg = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }

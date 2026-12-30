@@ -52,7 +52,7 @@ struct CymaScreen: View {
         .digitalCrownRotation($model.crown, from: model.crownRange.lowerBound, through: model.crownRange.upperBound, by: model.countsNotes ? 1 : nil,
                               sensitivity: model.countsNotes ? .low : .high, isContinuous: false, isHapticFeedbackEnabled: model.countsNotes)
         // Les bornes changent avec la figure : la couronne repart sur une vue neuve.
-        .id("\(model.bench.id) \(model.mode.id) \(model.rose?.symmetry ?? 0)")
+        .id("\(model.bench.id) \(model.mode.id) \(model.rose?.id ?? "")")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isImage)
         .accessibilityLabel(model.image == nil ? "Calcul en cours" : "Figure calculée").accessibilityValue("\(value), \(detail)")
     }

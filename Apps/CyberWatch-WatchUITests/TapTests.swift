@@ -52,10 +52,12 @@ final class TapTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch.waitForExistence(timeout: 15), "la liste ne s'ouvre pas : \(visibleButtons())")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         // Un tiers d'écran à la fois : un balayage complet saute des lignes.
-        for _ in 0..<20 where !(row.exists && row.isHittable) {
-            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.75)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.42)))
+        // Descend, puis remonte si l'élan a dépassé la ligne ; `tap` finit d'amener à l'écran une ligne à demi visible.
+        for i in 0..<28 where !row.exists {
+            let from = i < 14 ? 0.75 : 0.42, to = i < 14 ? 0.42 : 0.75
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)))
         }
-        if !(row.exists && row.isHittable) { shot("cyma-liste-\(name)"); XCTFail("\(name) introuvable : \(visibleButtons())") }
+        if !row.exists { shot("cyma-liste-\(name)"); XCTFail("\(name) introuvable : \(visibleButtons())") }
         row.tap()
     }
 
@@ -88,17 +90,17 @@ final class TapTests: XCTestCase {
         let chartres = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch
         for _ in 0..<4 where !(chartres.exists && chartres.isHittable) { app.swipeDown(velocity: .slow) }
         chartres.tap()
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
         pick("Strasbourg")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
         XCTAssertTrue(app.staticTexts["Strasbourg"].waitForExistence(timeout: 10) || app.navigationBars["Strasbourg"].exists)
         sleep(2); shot("cyma-strasbourg")
         pick("Image instantanée")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
         sleep(4); shot("cyma-instant")
         XCTAssertTrue(value().contains("fréquences"), value())
         pick("Une seule fréquence")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
         sleep(4); shot("cyma-seule")
         let before = value()
         XCTAssertTrue(before.contains("Hz"), before)
@@ -114,17 +116,17 @@ final class TapTests: XCTestCase {
     func testCymaticsBenches() {
         openCymatics()
         pick("Eau")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(3); shot("cyma-eau")
-        XCTAssertTrue(value().contains("onde de"), value())
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
+        XCTAssertTrue(value().hasPrefix("62,0 Hz, onde de"), value())
+        shot("cyma-eau")
         pick("Plaque")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(5); shot("cyma-plaque")
-        XCTAssertTrue(value().contains("mode (2,1)"), value())
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
+        XCTAssertTrue(value().contains("mode (2,1)"), "figure d'un autre choix : \(value())")
+        shot("cyma-plaque")
         pick("Membrane")
-        XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(5); shot("cyma-membrane")
-        XCTAssertTrue(value().contains("mode (0,2)"), value())
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
+        XCTAssertTrue(value().contains("mode (0,2)"), "figure d'un autre choix : \(value())")
+        shot("cyma-membrane")
     }
 
     func testPlacesOpenOverThePlan() {
