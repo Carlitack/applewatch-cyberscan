@@ -10,6 +10,18 @@ public struct KeptMeasure: Codable, Sendable, Equatable, Identifiable {
     public init(id: UUID = UUID(), name: String, date: Date = Date(), measure: Measure) { self.id = id; self.name = name; self.date = date; self.measure = measure }
 }
 
+/// Scan 3D libre : la surface en couleurs est dans un fichier à côté.
+public struct Capture: Codable, Sendable, Equatable, Identifiable {
+    public var id: UUID, name: String, createdAt: Date
+    /// Largeur, hauteur et profondeur, surface totale, nombre de points, et finesse choisie, en mètres.
+    public var size: V3, area: Double, points: Int, voxel: Double
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double) {
+        self.id = id; self.name = name; self.createdAt = createdAt; self.voxel = voxel
+        let b = skin.bounds, d = b.max - b.min
+        size = V3(Double(d.x), Double(d.y), Double(d.z)); area = skin.area; points = skin.positions.count
+    }
+}
+
 /// Plans gardés sur l'iPhone, un dossier par bâtiment. Illisibles tant que l'iPhone est verrouillé.
 public struct SurveyArchive: Sendable {
     public let directory: URL
@@ -48,6 +60,29 @@ public struct SurveyArchive: Sendable {
     public func delete(_ id: UUID) throws {
         guard FileManager.default.fileExists(atPath: folder(id).path) else { return }
         try FileManager.default.removeItem(at: folder(id))
+    }
+
+    // MARK: Scans 3D
+
+    private var captures: URL { directory.appending(path: "Scans") }
+    public func skin(_ id: UUID) -> URL { captures.appending(path: id.uuidString).appending(path: "scan.ply") }
+    /// La surface d'abord : la fiche n'existe que si le scan est entier.
+    public func save(_ c: Capture, _ skin: Skin) throws {
+        try FileManager.default.createDirectory(at: captures.appending(path: c.id.uuidString), withIntermediateDirectories: true)
+        try write(skin.data(.ply), to: self.skin(c.id))
+        try save(c)
+    }
+    public func save(_ c: Capture) throws { try write(JSONEncoder().encode(c), to: captures.appending(path: c.id.uuidString).appending(path: "scan.json")) }
+    public func loadCaptures() throws -> [Capture] {
+        guard FileManager.default.fileExists(atPath: captures.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: captures, includingPropertiesForKeys: nil)
+            .compactMap { try? JSONDecoder().decode(Capture.self, from: Data(contentsOf: $0.appending(path: "scan.json"))) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+    public func loadSkin(_ id: UUID) throws -> Skin { try Skin(ply: Data(contentsOf: skin(id), options: .mappedIfSafe)) }
+    public func deleteCapture(_ id: UUID) throws {
+        let f = captures.appending(path: id.uuidString)
+        if FileManager.default.fileExists(atPath: f.path) { try FileManager.default.removeItem(at: f) }
     }
 
     private var kept: URL { directory.appending(path: "mesures.json") }
