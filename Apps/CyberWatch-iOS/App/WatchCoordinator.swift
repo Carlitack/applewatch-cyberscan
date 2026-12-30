@@ -31,8 +31,8 @@ final class WatchCoordinator {
         link.onFile = { [weak self] in self?.map.receive($0) }
         link.onStateChange = { [weak self] in self?.republish() }
         survey.onStatus = { [weak self] s in
-            guard let link = self?.link, link.isReachable else { return }
-            // État instantané : inutile de le livrer plus tard.
+            guard let link = self?.link else { return }
+            // `send` vérifie lui-même la liaison. État instantané : inutile de le livrer plus tard, la montre le redemande.
             Task { _ = try? await link.send(WatchMessage(module: .securityCenter, payload: .survey(s))) }
         }
         lab.onChange { [weak self] in self?.link.publish(lab: $0) }
@@ -46,6 +46,8 @@ final class WatchCoordinator {
             defer { background.end() }
             return await lab.answer(message)
         }
+        // Simple lecture, redemandée toutes les deux secondes : elle n'a rien à faire dans le registre des commandes.
+        if case .action(.survey(.status)) = message.payload { return WatchMessage(module: .securityCenter, payload: .survey(survey.status)) }
         let decision = ledger.receive(message)
         // Persisté avant exécution : en cas d'arrêt brutal, la commande ne sera pas rejouée.
         UserDefaults.standard.set(try? JSONEncoder().encode(ledger), forKey: Self.ledgerKey)
@@ -65,7 +67,7 @@ final class WatchCoordinator {
             return WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed()))
         case .execute(.survey(let command)):
             // Un geste, pas une opération : rien au journal, et jamais en retard.
-            guard command == .status || message.date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return WatchMessage(module: .securityCenter, payload: .failure("Geste arrivé trop tard. Recommencez.")) }
+            guard message.date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return WatchMessage(module: .securityCenter, payload: .failure("Geste arrivé trop tard. Recommencez.")) }
             return WatchMessage(module: .securityCenter, payload: .survey(survey.answer(command)))
         case .execute(.stopAll):
             return reply(message, .completed, "\(services.operations.stopAll()) opération(s) interrompue(s)")

@@ -228,6 +228,10 @@ final class AppTests: XCTestCase {
         let after = await remote(.undo, a)
         XCTAssertEqual(after, .survey(.closed))
         XCTAssertEqual(m.shots.count, 1)
+        // La montre redemande l'état sans arrêt : seuls les gestes entrent au registre.
+        let ledger = UserDefaults.standard.data(forKey: "watch.ledger")
+        _ = await remote(.status, a)
+        XCTAssertEqual(UserDefaults.standard.data(forKey: "watch.ledger")?.count, ledger?.count)
         // Rien au journal des opérations.
         XCTAssertEqual(try a.services.repository.fetch(nil as Predicate<CommandHistoryRecord>?).count, 0)
     }

@@ -15,7 +15,8 @@ final class WatchModel {
     let lab: FieldModel
     /// Un écran du labo est ouvert : son état est redemandé tant que l'app est à l'écran.
     @ObservationIgnored private var isInLab = false
-    @ObservationIgnored private var isInSurvey = false
+    /// L'écran Plan 3D est ouvert : son état est redemandé jusqu'à ce qu'on le quitte.
+    @ObservationIgnored private var follower: Task<Void, Never>?
     private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
     private(set) var pending = PendingCommands()
     var message: String?
@@ -46,10 +47,26 @@ final class WatchModel {
         if isInLab { lab.follow() } else if lab.snapshot != nil { Task { await lab.refresh() } }
     }
 
-    func enterSurvey() { isInSurvey = true; ask(.status) }
-    func leaveSurvey() { isInSurvey = false }
+    /// L'iPhone annonce ses changements une seule fois ; une annonce perdue laisserait l'écran sur un vieil état.
+    func enterSurvey() {
+        ask(.status)
+        follower?.cancel()
+        follower = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                await checkSurvey()
+            }
+        }
+    }
+    func leaveSurvey() { follower?.cancel(); follower = nil }
+    /// Sans `isAsking`, pour ne jamais bloquer un bouton. La réponse à un geste, plus récente, prévaut.
+    private func checkSurvey() async {
+        guard !isDemonstrating, !isAsking, link.isReachable, let r = try? await link.send(.command(.survey(.status))), !isAsking else { return }
+        receive(r)
+    }
     /// Au retour à l'écran, l'état du Plan 3D a pu changer sur l'iPhone.
-    func resumeSurvey() { if isInSurvey { ask(.status) } }
+    func resumeSurvey() { if follower != nil { ask(.status) } }
 
     func start() {
         guard ticker == nil else { return }

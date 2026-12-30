@@ -68,6 +68,7 @@ shows() {
 if shows paire-plan3d-avant "*Outils*"; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
 echo scan > "$order"
 if shows paire-plan3d "*Pi*ce 1*"; then survey=1; fi
+echo "Scan inventé sur l'iPhone : $(cat "$order")"
 echo "App iPhone : $(pgrep -fl 'CyberWatch.app/CyberWatch' | cut -c1-20,80-400 || echo arrêtée)"
 xcrun simctl io "$phone" screenshot "$out/paire-iphone-apres.png" 2>/dev/null || true
 echo "PLAN 3D au poignet : $(tr '\n' '|' <<< "$text")"

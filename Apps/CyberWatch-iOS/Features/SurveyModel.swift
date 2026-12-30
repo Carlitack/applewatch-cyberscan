@@ -51,6 +51,7 @@ final class SurveyModel {
             s.demonstrate()
             demonstration = s
             open(s)
+            try? "ouvert".write(to: order, atomically: true, encoding: .utf8)
         }
     }
     #endif
