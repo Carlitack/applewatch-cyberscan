@@ -23,7 +23,7 @@ struct Loaded<Value: Sendable, Content: View, Always: View>: View {
         self.always = always()
     }
 
-    private struct Question: Hashable { var key: String?, revision: Int }
+    private struct Question: Hashable { var key: String?; var revision: Int }
 
     var body: some View {
         List {

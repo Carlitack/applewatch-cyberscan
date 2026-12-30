@@ -100,7 +100,7 @@ struct SatelliteButton: View {
 /// Photo aérienne : le doigt déplace, la couronne zoome.
 struct AerialMap: View {
     /// Ce qu'une sortie ajoute à la photo : son tracé, l'itinéraire, le départ et l'arrivée. Elle donne aussi sa position, sans second GPS.
-    struct Trip { var here: GeoPoint?, lines: [[GeoPoint]], route: [GeoPoint], start: GeoPoint?, target: GeoPoint? }
+    struct Trip { var here: GeoPoint?; var lines: [[GeoPoint]]; var route: [GeoPoint]; var start: GeoPoint?; var target: GeoPoint? }
     struct Photo { let image: UIImage, view: AerialView, size: CGSize, credit: String }
     struct Request: Hashable { let latitude: Double, longitude: Double, zoom: Double, width: Double, height: Double }
 
