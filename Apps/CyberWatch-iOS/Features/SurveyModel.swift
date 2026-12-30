@@ -35,10 +35,25 @@ final class SurveyModel {
         #endif
         reload()
         #if DEBUG
-        // Simulateurs jumelés : un scan inventé reste ouvert, pour vérifier que la montre en reçoit l'état.
-        if testing, UserDefaults.standard.string(forKey: "cwSurvey") == "scan" { let s = ScanModel(self); demonstration = s; open(s) }
+        followDemonstration()
         #endif
     }
+    #if DEBUG
+    /// Simulateurs jumelés : `Scripts/paired-simulators.sh` écrit « scan » dans ce fichier pendant que la montre regarde.
+    /// Un fichier plutôt qu'une option de lancement : la montre peut réveiller l'app, et elle démarre alors sans options.
+    private func followDemonstration() {
+        let order = URL.libraryDirectory.appending(path: "cwSurvey")
+        guard FileManager.default.fileExists(atPath: order.path) else { return }
+        Task { [weak self] in
+            while (try? String(contentsOf: order, encoding: .utf8))?.hasPrefix("scan") != true { try? await Task.sleep(for: .seconds(1)) }
+            guard let self else { return }
+            let s = ScanModel(self)
+            s.demonstrate()
+            demonstration = s
+            open(s)
+        }
+    }
+    #endif
 
     func reload() {
         do { buildings = try archive.load(); measures = try archive.measures() }

@@ -18,6 +18,9 @@ xcrun simctl boot "$phone" & xcrun simctl boot "$watch" & wait
 xcrun simctl bootstatus "$phone" >/dev/null & xcrun simctl bootstatus "$watch" >/dev/null & wait
 xcrun simctl install "$phone" "$phone_app"
 xcrun simctl install "$watch" "$watch_app"
+# Lu par l'app iPhone (SurveyModel.followDemonstration) : « scan » y ouvre un scan inventé.
+order="$(xcrun simctl get_app_container "$phone" com.carlitack.cyberwatch data)/Library/cwSurvey"
+echo attendre > "$order"
 launch() {
   xcrun simctl launch --terminate-running-process "$phone" com.carlitack.cyberwatch -uiTesting
   xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp
@@ -48,23 +51,25 @@ for s in radar internet sites cve; do
   sleep 9
   xcrun simctl io "$watch" screenshot "$out/watch-$s.png"
 done
-# Télécommande du Plan 3D : l'état affiché au poignet vient de l'iPhone, par le vrai lien.
-# La montre d'abord arrêtée : un message d'elle pendant la relance réveillerait l'app iPhone sans ces options.
-xcrun simctl terminate "$watch" com.carlitack.cyberwatch.watchkitapp 2>/dev/null || true
-xcrun simctl terminate "$phone" com.carlitack.cyberwatch 2>/dev/null || true
-sleep 3
-pid=$(xcrun simctl launch "$phone" com.carlitack.cyberwatch -uiTesting -cwSurvey scan | awk '{print $NF}')
-echo "App iPhone lancée avec : $(ps -ww -o args= -p "$pid" | grep -o -- ' -.*' || echo 'aucune option')"
-sleep 6
+# Télécommande du Plan 3D, comme en vrai : la montre est déjà sur l'écran quand un scan s'ouvre sur l'iPhone.
 xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey
 survey=0; text=
-for _ in $(seq 12); do
-  sleep 5
-  xcrun simctl io "$watch" screenshot "$out/paire-plan3d.png" 2>/dev/null || continue
-  text=$("$products/lire" "$out/paire-plan3d.png") || continue
-  # « Pièce 1 » ne peut venir que de l'iPhone : la montre ne connaît pas le scan.
-  if [[ $text == *Pi?ce\ 1* ]]; then survey=1; break; fi
-done
+# Attend que la montre affiche le texte voulu, qui ne peut venir que de l'iPhone.
+shows() {
+  for _ in $(seq 18); do
+    sleep 3
+    xcrun simctl io "$watch" screenshot "$out/$1.png" 2>/dev/null || continue
+    text=$("$products/lire" "$out/$1.png") || continue
+    # Motif voulu, sans guillemets. shellcheck disable=SC2053
+    [[ $text == $2 ]] && return 0
+  done
+  return 1
+}
+if shows paire-plan3d-avant "*Outils*"; then echo "PLAN 3D : la montre attend un scan"; else echo "PLAN 3D avant le scan : $(tr '\n' '|' <<< "$text")"; fi
+echo scan > "$order"
+if shows paire-plan3d "*Pi*ce 1*"; then survey=1; fi
+echo "App iPhone : $(pgrep -fl 'CyberWatch.app/CyberWatch' | cut -c1-20,80-400 || echo arrêtée)"
+xcrun simctl io "$phone" screenshot "$out/paire-iphone-apres.png" 2>/dev/null || true
 echo "PLAN 3D au poignet : $(tr '\n' '|' <<< "$text")"
 received && ok=1
 if [ $ok = 1 ]; then

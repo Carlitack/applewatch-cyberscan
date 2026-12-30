@@ -97,7 +97,7 @@ final class ScanModel: SurveyStation {
 
     #if DEBUG
     private(set) var isDemonstration = false
-    private func demonstrate() {
+    func demonstrate() {
         isDemonstration = true
         phase = .scanning
         counts = Counts(walls: 4, doors: 1, windows: 2, items: 3)
