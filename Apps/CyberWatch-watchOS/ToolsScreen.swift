@@ -229,10 +229,9 @@ struct WaypointScreen: View {
     }
 }
 
-/// Balayage d'une pièce : ce qui émet en Bluetooth, puis les inconnus du réseau vus par l'iPhone, puis l'inspection à la main.
+/// Balayage d'une pièce : ce qui émet en Bluetooth, puis l'inspection à la main.
 struct SweepScreen: View {
     @Environment(RadarModel.self) private var radar
-    @Environment(WatchModel.self) private var model
     @AppStorage("sweep.mine") private var mine = ""
     @State private var started: Date?
     @State private var results: [SweepItem]?
@@ -267,17 +266,6 @@ struct SweepScreen: View {
                         }
                         .swipeActions { Button("À moi", systemImage: "checkmark") { mine += r.id.uuidString + ","; self.results?.removeAll { $0.id == r.id } }.tint(CW.green) }
                     }
-                }
-                Section("Réseau (dernière analyse iPhone)") {
-                    let s = model.snapshot, unknown = s.devices.filter { $0.severity != nil }
-                    if let date = s.networkDate {
-                        NetworkOrigin(name: s.networkName, date: date)
-                        if let n = s.unknownDevices, n == 0 { Text("Aucun inconnu parmi \(s.deviceCount) appareil(s).").font(.caption2) }
-                        ForEach(unknown) { d in
-                            VStack(alignment: .leading) { Text(d.title).font(.caption.bold()); Text(d.detail).font(.caption2).foregroundStyle(CW.secondary) }
-                        }
-                        if let n = s.unknownDevices, n > unknown.count { Text("Et \(n - unknown.count) autre(s), à voir sur l'iPhone.").font(.caption2).foregroundStyle(CW.orange) }
-                    } else { Text("Lancez une analyse réseau sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
                 }
                 Section("À la main") { NavigationLink { MagnetScreen() } label: { Label("Chercher un aimant", systemImage: "wave.3.right") } }
             }
