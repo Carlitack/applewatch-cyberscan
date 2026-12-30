@@ -71,6 +71,8 @@ final class SurveyModel {
     private func set(_ m: [KeptMeasure]) { services.attempt { try archive.save(m); measures = m } }
 
     func export(_ name: String, _ data: @autoclosure () throws -> Data) -> ExportFile? { services.attempt { try ExportFile(name: name, data: data()) } }
+    /// Modèle d'Apple, tel que RoomPlan l'a écrit.
+    func exportModel(_ b: Building) -> ExportFile? { services.attempt { try ExportFile(name: "\(b.name).usdz", data: Data(contentsOf: archive.model(b.id))) } }
     func report(_ text: String) { services.message = text }
 
     // MARK: Montre

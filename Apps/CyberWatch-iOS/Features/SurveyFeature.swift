@@ -143,7 +143,7 @@ struct BuildingView: View {
             export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
             export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
             if app.survey.archive.hasModel(id) {
-                export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.export("\(b.name).usdz", try Data(contentsOf: app.survey.archive.model(id))) }
+                export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.exportModel(b) }
                 Button("Voir le modèle chez vous, en vrai", systemImage: "arkit") { preview = app.survey.archive.model(id) }
             }
         }
