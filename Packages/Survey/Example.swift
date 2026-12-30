@@ -1,4 +1,5 @@
 #if DEBUG
+import Dispatch
 import Foundation
 
 extension FloorPlan {
@@ -67,6 +68,32 @@ public struct ExampleRoom: Sendable {
             depth.append(Float(r.0 + k * noise)); colour += r.1
         } }
         return DepthFrame(camera: c, width: w, height: h, depth: depth, confidence: [UInt8](repeating: 2, count: w * h), colour: colour, colourWidth: w, colourHeight: h)
+    }
+    /// Même pièce, avec un motif peint partout : ce que verrait l'appareil photo.
+    func paint(_ p: V3, _ base: [UInt8]) -> [UInt8] {
+        let a: Double = sin(p.x * 21 + 2 * sin(p.z * 9)), b: Double = sin(p.y * 19 + 2 * sin(p.x * 7)), c: Double = sin(p.z * 23 + 2 * sin(p.y * 8)), k = (a + b + c) * 14 + 60
+        return base.map { v -> UInt8 in UInt8(max(0, min(255, Double(v) * 0.6 + k))) }
+    }
+    /// Vue et image, rouge, vert, bleu.
+    public func photo(from o: V3, yaw: Double, pitch: Double, width w: Int = 640, height h: Int = 480) -> (view: Viewpoint, rgb: [UInt8]) {
+        let forward = V3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)), right = V3(-sin(yaw), 0, cos(yaw)), up = cross(right, forward), f = Double(w) * 0.8
+        let c = DepthCamera(fx: f, fy: f, cx: Double(w - 1) / 2, cy: Double(h - 1) / 2, pose: Pose(x: right, y: up, z: -forward, center: o))
+        var rgb = [UInt8](repeating: 0, count: w * h * 3)
+        rgb.withUnsafeMutableBufferPointer { out in
+            nonisolated(unsafe) let out = out
+            DispatchQueue.concurrentPerform(iterations: h) { v in for u in 0..<w {
+                let d = forward + right * ((Double(u) - c.cx) / f) - up * ((Double(v) - c.cy) / f), r = hit(o, d), p = paint(o + d * r.0, r.1)
+                for k in 0..<3 { out[(v * w + u) * 3 + k] = p[k] }
+            } }
+        }
+        return (Viewpoint(camera: c, width: w, height: h), rgb)
+    }
+    /// Trois tours de douze photos : chaque endroit est vu sur trois ou quatre, comme dans un vrai scan.
+    public func photos(width: Int = 480, height: Int = 360) -> [(view: Viewpoint, rgb: [UInt8])] {
+        (0..<36).map { i in
+            let ring = i / 12, eye = V3(1 + 0.25 * Double(ring), 1.3, i % 2 == 0 ? 1.1 : 1.5), yaw: Double = Double(i) * Double.pi / 6 + 0.17 * Double(ring)
+            return photo(from: eye, yaw: yaw, pitch: Double(ring) * 0.5 - 0.6, width: width, height: height)
+        }
     }
     /// Deux tours de la pièce, en regardant le sol, les murs puis le plafond.
     public static let count = 36

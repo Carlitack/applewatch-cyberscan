@@ -172,12 +172,12 @@ extension Skin {
     }
 }
 
-private extension Data {
+extension Data {
     mutating func append<T: FixedWidthInteger>(_ v: T) { Swift.withUnsafeBytes(of: v.littleEndian) { append(contentsOf: $0) } }
 }
 
 /// Nombres écrits à la main : `String(format:)` prendrait une minute pour un million de points.
-private struct TextBytes {
+struct TextBytes {
     private var bytes: [UInt8] = []
     init(capacity: Int) { bytes.reserveCapacity(capacity) }
     var data: Data { Data(bytes) }
@@ -191,7 +191,7 @@ private struct TextBytes {
         bytes.append(contentsOf: digits.reversed())
     }
     mutating func add(_ v: Double, _ digits: Int) {
-        let unit = [1, 10, 100, 1000, 10_000][digits], n = Int((abs(v) * Double(unit)).rounded())
+        let unit = [1, 10, 100, 1000, 10_000, 100_000, 1_000_000][digits], n = Int((abs(v) * Double(unit)).rounded())
         if v < 0, n > 0 { bytes.append(45) }
         add(n / unit); bytes.append(46)
         var rest = n % unit, k = unit / 10

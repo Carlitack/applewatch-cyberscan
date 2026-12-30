@@ -91,7 +91,7 @@ public struct Measure: Codable, Sendable, Equatable {
 }
 
 /// Du pixel de profondeur au point de l'espace.
-public struct DepthCamera: Sendable {
+public struct DepthCamera: Codable, Sendable, Equatable {
     /// Focales et centre optique, dans l'unité des pixels de l'image de profondeur.
     public var fx: Double, fy: Double, cx: Double, cy: Double, pose: Pose
     public init(fx: Double, fy: Double, cx: Double, cy: Double, pose: Pose) { self.fx = fx; self.fy = fy; self.cx = cx; self.cy = cy; self.pose = pose }
