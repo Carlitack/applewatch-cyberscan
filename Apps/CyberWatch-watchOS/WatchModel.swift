@@ -15,6 +15,7 @@ final class WatchModel {
     let lab: FieldModel
     /// Un écran du labo est ouvert : son état est redemandé tant que l'app est à l'écran.
     @ObservationIgnored private var isInLab = false
+    @ObservationIgnored private var isInSurvey = false
     private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
     private(set) var pending = PendingCommands()
     var message: String?
@@ -45,6 +46,11 @@ final class WatchModel {
         if isInLab { lab.follow() } else if lab.snapshot != nil { Task { await lab.refresh() } }
     }
 
+    func enterSurvey() { isInSurvey = true; ask(.status) }
+    func leaveSurvey() { isInSurvey = false }
+    /// Au retour à l'écran, l'état du Plan 3D a pu changer sur l'iPhone.
+    func resumeSurvey() { if isInSurvey { ask(.status) } }
+
     func start() {
         guard ticker == nil else { return }
         link.onMessage = { [weak self] in self?.receive($0); return nil }
@@ -65,6 +71,8 @@ final class WatchModel {
         for m in pending.resendable() { Task { await transmit(m) } }
         refresh()
         resumeLab()
+        // La liaison arrive souvent après l'écran, par exemple au poignet levé.
+        resumeSurvey()
     }
 
     func refresh() {
@@ -94,7 +102,14 @@ final class WatchModel {
         Task {
             defer { isAsking = false }
             do { if let r = try await link.send(.command(.survey(c))) { receive(r) } }
-            catch { survey = nil }
+            catch {
+                survey = nil
+                // La liaison a pu revenir pendant cette attente : l'écran ne doit pas rester sur « injoignable ».
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    if survey == nil { resumeSurvey() }
+                }
+            }
         }
     }
     private func show(_ s: SurveyStatus) {

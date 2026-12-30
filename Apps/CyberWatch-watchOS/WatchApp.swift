@@ -32,7 +32,7 @@ struct CyberWatchWatchApp: App {
                 }
         }
         .onChange(of: phase) { _, p in
-            if p == .active { model.refresh(); model.resumeLab() }
+            if p == .active { model.refresh(); model.resumeLab(); model.resumeSurvey() }
             // watchOS suspend l'app : inutile de garder la radio ouverte.
             if p == .background { radar.stop(); model.lab.rest(); ToolTrace.clear() }
         }

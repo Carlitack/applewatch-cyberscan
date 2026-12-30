@@ -29,7 +29,8 @@ struct SurveyScreen: View {
             }.frame(maxWidth: .infinity)
         }
         .navigationTitle("Plan 3D")
-        .onAppear { model.ask(.status) }
+        .onAppear { model.enterSurvey() }
+        .onDisappear { model.leaveSurvey() }
     }
     @ViewBuilder private func button(_ c: SurveyCommand, isMain: Bool) -> some View {
         let b = Button { model.ask(c) } label: { Label(c.title, systemImage: c.symbol).frame(maxWidth: .infinity) }.disabled(model.isAsking)

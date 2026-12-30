@@ -24,17 +24,21 @@ launch() {
 }
 # Preuve de communication : l'app Watch n'écrit cet instantané qu'après réception d'un message de l'iPhone.
 received() {
-  local group
+  local group content
   group=$(xcrun simctl get_app_container "$watch" com.carlitack.cyberwatch.watchkitapp groups 2>/dev/null | awk '/group.com.carlitack.cyberwatch/{print $NF}')
-  [ -n "$group" ] && plutil -p "$group/Library/Preferences/group.com.carlitack.cyberwatch.plist" 2>/dev/null | grep -q snapshot
+  # Lu en entier avant la recherche : avec pipefail, grep -q couperait plutil et ferait croire à une absence.
+  content=$(plutil -p "$group/Library/Preferences/group.com.carlitack.cyberwatch.plist" 2>/dev/null) || return 1
+  [[ $content == *snapshot* ]]
 }
 # Une paire neuve met jusqu'à quelques minutes à se connecter.
 for _ in $(seq 30); do xcrun simctl list pairs | grep -A3 "$pair" | grep -q '(active, connected)' && break; sleep 3; done
 xcrun simctl list pairs | grep -A3 "$pair"
+swiftc Scripts/read-text.swift -o "$products/lire"
 ok=0
-for _ in 1 2 3 4; do
+# Une machine chargée met plus d'une minute à ouvrir les deux apps : les relancer trop tôt les empêcherait d'aboutir.
+for _ in 1 2 3; do
   launch
-  for _ in $(seq 15); do if received; then ok=1; break 2; fi; sleep 3; done
+  for _ in $(seq 30); do if received; then ok=1; break 2; fi; sleep 3; done
 done
 sleep 5
 xcrun simctl io "$phone" screenshot "$out/paire-iphone.png"
@@ -48,8 +52,16 @@ done
 xcrun simctl launch --terminate-running-process "$phone" com.carlitack.cyberwatch -uiTesting -cwSurvey scan
 sleep 6
 xcrun simctl launch --terminate-running-process "$watch" com.carlitack.cyberwatch.watchkitapp -cwScreen survey
-sleep 12
-xcrun simctl io "$watch" screenshot "$out/paire-plan3d.png"
+survey=0; text=
+for _ in $(seq 12); do
+  sleep 5
+  xcrun simctl io "$watch" screenshot "$out/paire-plan3d.png" 2>/dev/null || continue
+  text=$("$products/lire" "$out/paire-plan3d.png") || continue
+  # « Pièce 1 » ne peut venir que de l'iPhone : la montre ne connaît pas le scan.
+  if [[ $text == *Pi?ce\ 1* ]]; then survey=1; break; fi
+done
+echo "PLAN 3D au poignet : $(tr '\n' '|' <<< "$text")"
+received && ok=1
 if [ $ok = 1 ]; then
   echo "WATCHCONNECTIVITY: instantané de l'iPhone reçu par la montre"
 else
@@ -59,3 +71,4 @@ else
   echo "error: WATCHCONNECTIVITY: aucun instantané reçu sur la paire de simulateurs"
   exit 1
 fi
+if [ $survey = 0 ]; then echo "error: PLAN 3D: la montre n'affiche pas l'état du scan de l'iPhone"; exit 1; fi
