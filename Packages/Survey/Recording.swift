@@ -25,8 +25,9 @@ public struct Recording: Sendable {
     public init(scans: [RoomScan], frames: [Keyframe]) { self.scans = scans; self.frames = frames }
 
     /// Plan aux murs remesurés. Sans points exploitables, celui d'Apple, avec ses marges plus larges.
+    /// `bias` a été appris sur des murs remesurés : il ne dit rien des longueurs d'Apple.
     public func plan(bias: Bias = .unknown) -> FloorPlan {
-        guard let r = Refiner().refine(scans, frames: frames) else { return FloorPlan(scans: scans, bias: bias) }
+        guard let r = Refiner().refine(scans, frames: frames) else { return FloorPlan(scans: scans) }
         return FloorPlan(scans: r.scans, precision: r.precision, bias: bias)
     }
 

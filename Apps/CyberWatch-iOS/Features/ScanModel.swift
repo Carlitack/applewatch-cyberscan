@@ -225,7 +225,7 @@ final class ScanModel: SurveyStation {
             rooms.append(room.scan(altitude: altitude))
             problem = error.map(Self.explain)
             // Gardé tout de suite, puis remplacé par le plan remesuré.
-            keep(FloorPlan(scans: rooms, bias: survey.phoneBias))
+            keep(FloorPlan(scans: rooms))
             phase = .working("Mesure des murs")
             keep(await measured(rooms))
         } catch let failure { recorder.forget(after: before); problem = Self.explain(error ?? failure) }

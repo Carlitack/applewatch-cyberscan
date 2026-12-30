@@ -157,7 +157,7 @@ final class RefinerTests: XCTestCase {
         XCTAssertEqual(p.survey(of: p.walls[3].id), .asScanned)
         XCTAssertEqual(p.survey(of: p.walls[1].id), .remeasured)
         // Sans aucun point, le plan d'Apple reste, avec ses marges plus larges.
-        let bare = Recording(scans: [start], frames: []).plan()
+        let bare = Recording(scans: [start], frames: []).plan(bias: Bias(scale: 0.01, sigma: 0.004))
         XCTAssertNil(bare.precision)
         XCTAssertEqual(bare.walls[1].length, 4, accuracy: 1e-9)
         XCTAssertGreaterThan(bare.margin(wall: bare.walls[1].id), p.margin(wall: p.walls[1].id))
