@@ -24,18 +24,22 @@ private struct Studio {
     func scan(center: V2 = V2(2.5, 2), radius: Double = 0.9, noise: Double = 0.004, drift: Double = 0, scale: Double = 1, laps: Double = 1, seed: UInt64 = 7) -> [Keyframe] {
         var g = Dice(state: seed), slip = V2.zero, turn = 0.0
         return (0..<300).map { i in
-            let a = Double(i) / 300 * 2 * .pi * laps, pitch = 0.45 * sin(a * 7), at = V3(center.x + radius * cos(a), 0.05 * sin(a * 3), center.y + radius * sin(a))
+            let a: Double = Double(i) / 300 * 2 * Double.pi * laps, pitch: Double = 0.45 * sin(a * 7)
+            let x: Double = center.x + radius * cos(a), y: Double = 0.05 * sin(a * 3), z: Double = center.y + radius * sin(a), at = V3(x, y, z)
             func pose(_ yaw: Double, _ c: V3) -> Pose {
-                let forward = V3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)), right = V3(-sin(yaw), 0, cos(yaw))
+                let level: Double = cos(pitch), east: Double = cos(yaw) * level, south: Double = sin(yaw) * level
+                let forward = V3(east, sin(pitch), south), right = V3(-sin(yaw), 0, cos(yaw))
                 return Pose(x: right, y: cross(right, forward), z: -forward, center: c)
             }
             let real = pose(a + 0.6, at)
             slip += V2(g.normal(), g.normal()) * drift; turn += g.normal() * drift * 0.2
-            let told = pose(a + 0.6 + turn, V3(at.x + slip.x, at.y, at.z + slip.y) * scale), lens = DepthCamera(fx: 79, fy: 79, cx: 48, cy: 36, pose: told)
+            let moved: V3 = at + V3(slip.x, 0, slip.y), told = pose(a + 0.6 + turn, moved * scale), lens = DepthCamera(fx: 79, fy: 79, cx: 48, cy: 36, pose: told)
             // Chaque pixel reçoit son bruit une fois pour toutes, plus une part commune à l'image.
             let common = g.normal() * noise / 2, values = (0..<(72 * 96)).map { k -> Double in
-                let ray = real.x * ((Double(k % 96) - 48) / 79) - real.y * ((Double(k / 96) - 36) / 79) - real.z
-                return (depth(from: at, toward: ray) + g.normal() * noise + common) * scale
+                let u: Double = (Double(k % 96) - 48) / 79, v: Double = (Double(k / 96) - 36) / 79
+                let side: V3 = real.x * u, rise: V3 = real.y * v, ray: V3 = side - rise - real.z
+                let seen: Double = depth(from: at, toward: ray) + g.normal() * noise
+                return (seen + common) * scale
             }
             return Keyframe(time: Double(i) * 0.2, camera: lens, width: 96, height: 72, depth: { values[$1 * 96 + $0] }, confidence: { _, _ in 2 })
         }
@@ -43,8 +47,9 @@ private struct Studio {
     /// Ce qu'Apple rendrait, avec une erreur connue sur chaque mur.
     func plan(shift: [Double], angle: [Double], height: Double = 0) -> RoomScan {
         RoomScan(name: "Salon", surfaces: walls.prefix(4).enumerated().map { i, w in
-            let t = (w.1 - w.0) / norm(w.1 - w.0), n = V2(-t.y, t.x), a = angle[i] * .pi / 180, u = V2(cos(a) * t.x - sin(a) * t.y, sin(a) * t.x + cos(a) * t.y), c = (w.0 + w.1) / 2 + n * shift[i]
-            return .init(kind: .wall, pose: Pose(x: V3(u.x, 0, u.y), y: V3(0, 1, 0), z: V3(-u.y, 0, u.x), center: V3(c.x, (floor + ceiling + height) / 2, c.y)), width: norm(w.1 - w.0), height: ceiling - floor + height)
+            let t: V2 = (w.1 - w.0) / norm(w.1 - w.0), n = V2(-t.y, t.x), a: Double = angle[i] * Double.pi / 180, co: Double = cos(a), si: Double = sin(a)
+            let ux: Double = co * t.x - si * t.y, uy: Double = si * t.x + co * t.y, u = V2(ux, uy), middle: V2 = (w.0 + w.1) / 2, c: V2 = middle + n * shift[i]
+            return RoomScan.Surface(kind: .wall, pose: Pose(x: V3(u.x, 0, u.y), y: V3(0, 1, 0), z: V3(-u.y, 0, u.x), center: V3(c.x, (floor + ceiling + height) / 2, c.y)), width: norm(w.1 - w.0), height: ceiling - floor + height)
         }, objects: [])
     }
 }
@@ -67,7 +72,7 @@ final class RefinerTests: XCTestCase {
         XCTAssertGreaterThan(f.points.count, 300)
         for p in f.points {
             let w = f.pose.world(p.position)
-            let off = min(abs(w.x), abs(w.x - 5), min(abs(w.z), abs(w.z - 4)), min(abs(w.y + 1.4), abs(w.y - 1.1)))
+            let gaps: [Double] = [w.x, w.x - 5, w.z, w.z - 4, w.y + 1.4, w.y - 1.1], off = gaps.map { abs($0) }.min()!
             XCTAssertLessThan(off, 0.002)
             // La normale regarde l'appareil.
             XCTAssertLessThan(dot(p.normal, p.position), 0)
