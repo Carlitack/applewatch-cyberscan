@@ -65,6 +65,7 @@ Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est 
 | Suivi de 12 sites : état, certificat | Podomètre | Baromètre et tendance |
 | Recherche de CVE, catalogue CISA | Chronomètre, lampe | Sonomètre (approximatif), secousses |
 | | | Fréquence cardiaque en direct |
+| | | Cymatique : figures de vibration, accords de six roses de cathédrales, avec le son |
 
 La montre lance aussi les analyses de l'iPhone, affiche ses alertes et peut **tout arrêter** d'un geste.
 

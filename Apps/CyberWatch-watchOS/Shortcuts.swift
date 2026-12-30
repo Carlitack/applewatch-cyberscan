@@ -5,7 +5,7 @@ import AppIntents
 final class WatchRouter {
     enum Screen: String, Identifiable {
         case radar, internet, sites, cve
-        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart, map
+        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart, map, cyma
         case lab, labStop, settings
         var id: String { rawValue }
     }
