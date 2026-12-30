@@ -1,104 +1,71 @@
 # Architecture
 
-## Vue d'ensemble
-
-Monolithe modulaire en Swift 6 (concurrence stricte) : un paquet Swift unique à la racine, une cible par module, et un projet Xcode mince sous `Apps/`.
+Un paquet Swift 6 unique (concurrence stricte), une cible par module, et un projet Xcode mince sous `Apps/`. Aucune dépendance externe.
 
 ```
-Package.swift                 Moteurs (testables sous macOS et Linux)
 Packages/
-  CyberCore                   Types communs, périmètre autorisé, opérations, HTTP, limitation de débit
-  CyberDesign                 Thème et composants SwiftUI partagés iPhone / Watch
-  CryptoSecurity              Trousseau, biométrie, coffre de preuves, journal chaîné
-  NetworkScanner  WiFiAnalyzer  BluetoothAnalyzer  OSINT
-  VulnerabilityMonitor  SSHManager  PentestManager  SecurityEngine
-  ServiceAudit                Audit de la configuration des services (TLS, SSH, SMB, HTTP…)
-  AppAudit                    Analyse statique d'une app .ipa
-  CaptureAnalyzer             Captures Wi-Fi et fichiers du Flipper, hors ligne
-  SensorKit                   Calculs des outils capteurs de la montre
-  Atlas                       Points, trajets GPX, guidage et lieux à découvrir de la carte
-  WatchBridge                 Protocole typé et enveloppe WatchConnectivity
-  Lab/                        Section Labo, facultative : client d'un serveur CYBER WATCH X
-    LabCore                   Types du contrat de l'API, textes, messages montre-iPhone
-    LabClient                 Serveur reconnu à l'empreinte de son autorité, réponses gardées, fichiers en attente
-    LabEngine                 Session, espace de travail, décisions, trousseau
-    LabLink                   État du labo au poignet, relevé Bluetooth en preuve
-    LabScreens                Écrans iPhone
-  Database                    Schéma SwiftData et Repository
-  CResolver                   Accès C à la liste des serveurs DNS du système
-Apps/
-  CyberWatch.xcodeproj
-  CyberWatch-iOS  CyberWatch-watchOS  CyberWatch-Widgets  Shared
-  CyberWatch-AppTests  CyberWatch-UITests
-  Config/                     Info.plist et entitlements
-Tests/UnitTests  IntegrationTests  SecurityTests  LabTests
+  Survey             Plans et mesures : géométrie, remesure des murs, marges, archive, exports
+  Atlas              Points, trajets GPX, guidage, lieux à découvrir, photos aériennes
+  SensorKit          Calculs des capteurs de la montre
+  Cymatics           Figures de vibration et accords des roses
+  BluetoothAnalyzer  Écoute, identification et suivi des appareils BLE
+  WatchBridge        Protocole typé et enveloppe WatchConnectivity
+  Database           Réglages et historique Bluetooth (SwiftData)
+  CyberCore          Erreurs et HTTP
+  CyberDesign        Thème et composants SwiftUI partagés
+Apps/                CyberWatch-iOS, CyberWatch-watchOS, CyberWatch-Widgets, Shared, tests
+Tests/               UnitTests, IntegrationTests
 ```
 
 ## Règles
 
-- Les moteurs ne connaissent ni SwiftUI ni la base. `Database` dépend d'eux pour enregistrer leurs résultats, jamais l'inverse.
-- Les effets externes passent par des protocoles (`HTTPClient`, `PortProbing`, `NameResolving`, `ServiceBrowsing`, `TLSInspecting`, `RemoteExecuting`, `SecretStore`) injectés par initialiseur. `AppModel` est la racine de composition.
-- MVVM : un modèle `@Observable` par module (`NetworkModel`, `ServersModel`…). Les vues lisent la base par `@Query` ; les écritures passent par `Repository`.
-- Toute action longue passe par `OperationCenter`, qui fournit états, annulation, arrêt d'urgence, anti-doublon et journalisation.
-- Toute connexion active vers une cible passe par `ScopePolicy` (voir SECURITY.md).
+- Les moteurs ne connaissent ni SwiftUI ni la base. Ils se testent sous Linux.
+- Un modèle `@Observable` par écran, assemblés dans `AppModel`. Un onglet : `AppModel.Page`.
+- La caméra et RoomPlan vivent dans l'app iPhone (`ScanModel`, `FreeScanModel`, `MeterModel`) ; tout calcul va dans `Survey`.
 
-## Flux d'une commande Watch
+## Du scan au plan
 
-1. La montre crée un `WatchMessage` (UUID, date, module, action) et l'affiche « En attente ».
-2. `sendMessageData` réveille l'app iPhone. `CommandLedger` rejette les doublons et les commandes de plus de 120 s ; il est écrit sur disque avant exécution.
-3. L'iPhone répond « en attente », puis envoie `running` et l'état final au fil des changements réels du moteur.
-4. Montre injoignable : le résultat final part par `transferUserInfo` ; l'état général par `updateApplicationContext`.
-5. Sans confirmation, la montre renvoie la commande avec le même UUID à la reconnexion, puis la déclare en échec après 120 s. Une commande confirmée mais muette pendant 5 minutes devient « résultat inconnu ». Ces deux échecs sont des suppositions : un résultat arrivé plus tard les remplace.
-6. Si l'app iPhone a redémarré, elle répond d'après le journal ; sans trace, elle annonce « résultat inconnu » et ne relance rien.
+1. RoomPlan donne les murs. Pendant ce temps, `Recorder` garde environ 5 images de profondeur par seconde.
+2. `Refiner` résout ensemble la position de chaque mur et la dérive du trajet, par moindres carrés robustes.
+3. `FloorPlan` garde le relevé d'origine et recalcule tout depuis lui à chaque vraie mesure (`adjust`).
+4. `Refiner.reliefs` compare chaque mur et le sol à un plan parfait, par carreaux de 10 cm.
+5. `Bias.learned` déduit l'erreur d'échelle de l'iPhone des plans déjà vérifiés.
 
-## Labo
+Sans remesure possible, le plan d'Apple est gardé et ses marges sont plus larges.
 
-- La section est à part : elle a son propre magasin de données, son service de trousseau et son registre d'ordres. Rien d'autre dans l'app ne dépend d'elle, sauf la composition (`AppModel.lab`) et les boutons « Garder dans le labo ».
-- `Models.swift`, `French.swift` et `cases.json` sont écrits par le dépôt du serveur (`make app`), depuis son contrat OpenAPI. Une valeur inconnue devient `unknown` : l'iPhone est mis à jour après le serveur.
-- Les messages du labo passent par la liaison existante (`MessagePayload.lab`) et sont traités avant `CommandLedger`, car `WristLedger` a ses propres règles : un ordre a un numéro, n'est exécuté qu'une fois et expire après une minute.
-- La montre ne parle jamais au serveur et ne peut que ralentir : refuser, annuler, mettre en pause, arrêter.
-- `demo-lab.json` contient les réponses d'un vrai serveur sur un labo inventé. `LabTests` vérifie qu'elles sont toutes comprises, et les tests d'interface ouvrent chaque écran avec elles.
+## Du scan libre à la surface
 
-## États d'un résultat
+1. Toutes les 100 ms au mieux, `FreeScanModel` copie la profondeur et la photo réduite d'une image, si ARKit est sûr de sa position.
+2. `Volume` ajoute l'image à des petits cubes de 5 mm, 1 ou 2 cm qui retiennent leur distance à la surface. Seuls les blocs proches d'une surface existent.
+3. `Volume.updates` ne redessine que les régions changées. `Volume.skin` donne la surface finale, `Skin` l'écrit en PLY, GLB, OBJ, STL, XYZ et LAS.
 
-Un résultat est **vérifié**, **partiel** ou **non vérifiable**, et l'écran le dit. Un résultat partiel n'est jamais présenté comme bon.
+Après une interruption, ARKit doit retrouver sa position avant que le scan continue. La dérive du trajet n'y est pas encore corrigée après coup, contrairement au plan.
 
-| Cas | Conduite |
+## Montre
+
+- L'iPhone publie un `PhoneSnapshot` (points, plans, destination) à chaque changement ; le système ne garde que le dernier.
+- Pendant un scan, l'iPhone envoie son état et la montre le redemande toutes les deux secondes. Un geste n'est jamais mis en file : après 8 secondes, il est refusé.
+- Les deux apps vérifient la version du protocole. Une différence s'affiche en clair.
+- Les sorties GPS partent en fichier vers l'iPhone, qui ne garde un trajet qu'une fois.
+
+## Données
+
+| Quoi | Où |
 |---|---|
-| Analyse sans aucune réponse, machine éteinte | Échec, rien n'est enregistré |
-| Réponse manquante pendant l'audit d'un service | « Contrôle incomplet » ; un constat précédent n'est pas déclaré corrigé |
-| Fichier du Flipper reçu en partie, capture coupée | Refusé, ou analysé avec la mention « partielle » |
-| Commande de la montre sans nouvelles | « Résultat inconnu », remplacé par le vrai résultat s'il arrive |
+| Plans, mesures, relevés bruts, modèles d'Apple | `Application Support/Plans` |
+| Scans 3D libres : fiche, surface PLY, aperçu | `Application Support/Plans/Scans` |
+| Points et trajets | `Application Support/Atlas/atlas.json` |
+| Réglages, historique Bluetooth | `Application Support/Carnet.store` (SwiftData, `SchemaV2`) |
+| Sorties de la montre | `Application Support/Sorties`, sur la montre |
 
-## Correspondance avec les modules de la mission
-
-Les noms d'origine sont gardés : renommer toucherait tout le projet sans rien apporter.
-
-| Module demandé | Module du dépôt | Manque encore |
-|---|---|---|
-| CyberCore | `CyberCore` | Bus d'événements commun |
-| NetworkIntelligence | `NetworkScanner`, `WiFiAnalyzer`, `ServiceAudit` | Référence du réseau habituel |
-| BluetoothIntelligence | `BluetoothAnalyzer` | Historique, comparaison |
-| VulnerabilityIntelligence | `VulnerabilityMonitor` | SBOM, suivi des correctifs |
-| OSINT | `OSINT` | – |
-| FlipperAnalyzer | `CaptureAnalyzer`, partie de `BluetoothAnalyzer` | Historique |
-| IPAAnalyzer | `AppAudit` | Secrets embarqués, détail des frameworks |
-| SensorEngine | `SensorKit` | Session terrain |
-| RiskCorrelationEngine | `SecurityEngine` | Corrélation, historique du score |
-| NotificationEngine | Dans l'app (`Notifier`) | Module testable à part |
-| ReportEngine | `PentestManager` | Rapports réseau et terrain |
-| PluginManager | – | À créer, sans chargement de code |
-| WatchBridge | `WatchBridge` | Synchronisation des sessions |
-| SecurityDashboard | Écran « Centre » | Courbes, corrélation |
+- Un plan est écrit sur le disque avant d'être affiché. Un fichier illisible n'est jamais remplacé.
+- `SchemaV2` n'accepte que des ajouts optionnels ou avec valeur par défaut, que SwiftData migre seul. Une base illisible affiche une erreur ; elle n'est jamais effacée.
+- Jusqu'à la version 2137, la base s'appelait `CyberWatch.store` et contenait aussi le réseau, les serveurs et le pentest. La mise à jour travaille sur une copie. L'original reste intact jusqu'à ce que l'utilisateur l'efface dans Réglages. `Scripts/upgrade-test.sh` le vérifie.
 
 ## Décisions
 
 | Sujet | Choix | Raison |
 |---|---|---|
-| Dépôt | Un seul `Package.swift` | Douze paquets séparés n'apporteraient que de la configuration ; les cibles isolent déjà les modules |
-| Dépendances | `swift-nio`, `swift-nio-ssh`, `swift-crypto` | Les trois seules dépendances directes, toutes maintenues par Apple. iOS n'a pas d'API SSH |
-| Radar Watch | Exécuté sur la montre | CoreBluetooth y est disponible, contrairement aux sockets TCP bas niveau |
-| Scan réseau | Exécuté sur l'iPhone | watchOS réserve les connexions bas niveau de Network.framework à quelques usages (audio, VoIP) |
-| Cibles | iOS 18 / watchOS 11 minimum | Couvre l'Ultra 2 et l'iPhone 17 Pro Max ; compilé avec le SDK 26 |
-| DNS | DNS sur HTTPS, format JSON | Donne accès à tous les types d'enregistrements, absents des API iOS de haut niveau |
-| `Resources/` racine | Absent | SwiftPM exige que les ressources soient dans leur cible : la checklist est dans `Packages/PentestManager/Resources` |
+| Radar de la montre | Exécuté sur la montre | CoreBluetooth y est disponible |
+| Photos aériennes | IGN et EOX, sur la montre | MapKit y ignore la vue satellite |
+| Complications | Absentes de l'IPA | iOS refusait l'IPA qui les contenait avec un compte gratuit |

@@ -4,10 +4,10 @@
 2. Dans Xcode, vérifiez l'équipe des trois cibles et augmentez `CURRENT_PROJECT_VERSION` à chaque envoi.
 3. Choisissez *Any iOS Device*, puis *Product › Archive*.
 4. Dans l'organiseur : *Distribute App › App Store Connect › Upload*.
-5. Conformité à l'exportation : l'app utilise du chiffrement standard (TLS, SSH, AES-GCM) fourni en partie par swift-crypto et swift-nio-ssh. Répondez au questionnaire d'Apple selon votre situation ; aucune réponse n'est préremplie dans Info.plist.
-6. Confidentialité : l'app n'envoie aucune donnée à l'éditeur. Déclarez que les recherches sont transmises aux services tiers listés dans SECURITY.md.
+5. Conformité à l'exportation : l'app n'utilise que le chiffrement du système (HTTPS). Répondez au questionnaire d'Apple selon votre situation ; aucune réponse n'est préremplie dans Info.plist.
+6. Confidentialité : l'app n'envoie aucune donnée à l'éditeur. Les services contactés par la carte sont listés dans SECURITY.md.
 7. Ajoutez des testeurs internes ; les testeurs externes demandent une revue bêta.
 
 ## Notes pour la revue
 
-Précisez que les analyses sont limitées aux réseaux déclarés et attestés par l'utilisateur, et qu'aucune exploitation n'est possible. Fournissez une procédure de démonstration sur un réseau local.
+Le scan et le mètre demandent un iPhone avec LiDAR. Sans lui, les plans gardés restent lisibles. Fournissez une courte vidéo d'un scan.

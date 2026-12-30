@@ -26,7 +26,6 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 - 3 apps actives au maximum sur l'iPhone, AltStore et SideStore compris.
 - 10 identifiants d'app par semaine ; CYBER WATCH en utilise 2 (iPhone et montre).
 - Renouvellement tous les 7 jours, depuis AltStore, montre déverrouillée.
-- Nom, point d'accès et sécurité du Wi-Fi indisponibles : l'entitlement exige un compte payant.
 
 ## AltStore ne se connecte plus à Apple (erreurs -20970 et -29004)
 

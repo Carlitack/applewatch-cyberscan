@@ -1,19 +1,52 @@
 # Plan 3D et mètre
 
-**Outils › Plan 3D**, sur un iPhone Pro (LiDAR). Tout reste sur l'iPhone.
+Onglet **Scanner**, sur un iPhone Pro (LiDAR). Plans et mesures gardés se retrouvent dans **Projets**. Tout reste sur l'iPhone.
 
 ## Scanner un bâtiment
 
-1. Allumez les lumières, ouvrez les portes, touchez **Scanner un bâtiment**.
+1. Allumez les lumières, ouvrez les portes, touchez **Bâtiment**.
 2. Tenez l'iPhone debout. Faites lentement **deux tours** de la pièce en visant les murs, du sol au plafond : revoir les mêmes murs permet de corriger la dérive du premier passage.
 3. Touchez **Pièce finie**. Sans quitter l'app, marchez jusqu'à la pièce suivante et recommencez.
 4. Touchez **Terminer le plan**.
 
 Apple conseille des pièces de 9 × 9 m au plus et moins de 5 minutes de scan par pièce. Le plan est enregistré après chaque pièce : si l'app s'arrête, les pièces finies sont gardées, mais un nouveau scan ne pourra pas s'y ajouter.
 
+## Modifier le plan
+
+Ouvrez un plan, touchez **Modifier le plan**.
+
+- **Mur** : touchez-le, puis tirez-le au doigt, ou déplacez-le de 1 ou 10 cm. Les pièces, portes et cotes suivent. Entre deux pièces, le mur bouge d'un bloc et son épaisseur est mesurée.
+- **Portes, fenêtres, passages** : ajoutez, déplacez, changez les dimensions. L'autre côté du mur suit.
+- **Équipements** : prises, interrupteurs, lampes, radiateurs, arrivées d'eau, etc., avec leur hauteur et une note.
+
+Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un mur déplacé porte la mention « modifié », car la marge du scan n'y vaut plus.
+
+## Scan 3D libre
+
+Touchez **Scan 3D libre**, choisissez la finesse, puis tournez lentement autour de l'objet ou de la pièce.
+
+| Finesse | Détail | Pour |
+|---|---|---|
+| Objet | 5 mm | meuble, statue |
+| Pièce | 1 cm | une pièce |
+| Logement | 2 cm | plusieurs pièces à la suite |
+
+La surface apparaît en orange, puis en vert une fois vue d'assez près et assez souvent. L'app prévient si vous allez trop vite, si l'iPhone perd ses repères, s'il chauffe, ou si la place manque.
+
+Le scan gardé se regarde en couleurs, en relief ou en points. Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
+
+Comparé à un scanner laser dans 15 pièces d'[ARKitScenes](https://github.com/apple/ARKitScenes) (iPad Pro, finesse de 1 cm) :
+
+| | Surface de CYBER WATCH | Surface d'Apple (ARKit) |
+|---|---|---|
+| Écart médian au laser | 8 mm | 15 mm |
+| 9 points sur 10 | 43 mm | 71 mm |
+
+Dans les 15 pièces, l'écart médian est plus petit que celui d'Apple. La surface d'Apple couvre parfois davantage de recoins. La dérive du trajet n'est pas encore corrigée après coup : sur un grand logement, préférez le plan.
+
 ## Mesurer
 
-Visez au centre de l'écran, touchez **+**. Le résultat reste blanc tant que le dernier point n'est pas pris, puis devient vert.
+Touchez **Mesurer**, visez au centre de l'écran, touchez **+**. Le résultat reste blanc tant que le dernier point n'est pas pris, puis devient vert.
 
 | Mesure | Points à viser |
 |---|---|
@@ -34,6 +67,8 @@ Pendant le scan, l'app garde les points du LiDAR, sans photo. Elle remesure ensu
 - **Vraie mesure** : mesurez un grand mur au laser ou au mètre ruban, ouvrez sa pièce, touchez le mur, puis **J'ai mesuré ce mur**. La hauteur d'une pièce se corrige de la même façon. Tout le plan s'ajuste, et les scans suivants de cet iPhone partent déjà corrigés. Une mesure qui contredit le reste est signalée.
 - **Peu vu** : le LiDAR a trop peu regardé ce mur, il reste là où Apple l'a mis. **Deux surfaces** : un meuble ou un renfoncement est peut-être pris pour le mur, sa marge est plus large.
 - Si l'iPhone ne donne pas ses points pendant le scan, le plan d'Apple est gardé tel quel et l'app le dit.
+- **Défauts des murs et du sol** : touchez un mur pour voir ses bosses et ses creux en couleurs. Un défaut est signalé à partir de 1 cm, un mur penché dès que l'écart dépasse la marge. Sur 60 scans comparés au laser, 86 % des défauts signalés étaient réels et 82 % des défauts réels ont été vus. Un meuble peut passer pour une bosse.
+- **Fiche de précision** : murs remesurés, marges, vraies mesures et échelle de l'iPhone, à l'écran et dans le PDF.
 - Point du mètre : au moins 1 cm et 1 % de la distance, selon la dispersion observée.
 
 Essais sur 30 pièces jamais utilisées pour le réglage, scannées avec un iPad Pro et comparées à un scanner laser ([ARKitScenes](https://github.com/apple/ARKitScenes), 158 distances de mur à mur) :
@@ -59,6 +94,7 @@ Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, p
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
 | OBJ | logiciels 3D |
 | CSV | tableur |
+| PLY, GLB, OBJ, STL, XYZ, LAS | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |
 | USDZ | modèle d'Apple avec le mobilier, visible en réalité augmentée |
 
