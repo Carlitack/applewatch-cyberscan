@@ -34,19 +34,37 @@ final class TapTests: XCTestCase {
         shot("reglages")
     }
 
-    /// Rose, couronne, son, menu et bancs d'essai de l'écran Cymatique.
-    func testCymaticsAnswersToCrownSoundAndMenu() {
+    // MARK: Cymatique
+
+    private var figure: XCUIElement { app.images["Figure calculée"] }
+    private func openCymatics() {
         let row = app.buttons["Cymatique"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
         row.tap()
-        let figure = app.images["Figure calculée"]
         XCTAssertTrue(figure.waitForExistence(timeout: 60), "aucune figure")
-        func value() -> String { figure.value as? String ?? "" }
+    }
+    private func value() -> String { figure.value as? String ?? "" }
+    private func visibleButtons() -> [String] { app.buttons.allElementsBoundByIndex.map { "\($0.label)\($0.isHittable ? "" : " (cachée)")" } }
+    /// Ouvre la liste et touche la ligne dont le nom commence par `name`.
+    private func pick(_ name: String) {
+        app.buttons["Choisir une figure"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch.waitForExistence(timeout: 15), "la liste ne s'ouvre pas : \(visibleButtons())")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        for i in 0..<14 where !(row.exists && row.isHittable) {
+            print("LISTE \(name) \(i) : \(visibleButtons())")
+            app.swipeUp(velocity: .slow)
+        }
+        if !(row.exists && row.isHittable) { shot("cyma-liste-\(name)"); XCTFail("\(name) introuvable : \(visibleButtons())") }
+        row.tap()
+    }
+
+    func testCymaticsAnswersToCrownAndSound() {
+        openCymatics()
         XCTAssertTrue(value().hasPrefix("12 notes, ressemblance 0,"), value())
         shot("cyma-accord")
         XCUIDevice.shared.rotateDigitalCrown(delta: 0.5)
-        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !value().hasPrefix("12 notes") }, object: nil)
+        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in MainActor.assumeIsolated { !value().hasPrefix("12 notes") } }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [turned], timeout: 15), .completed, "la couronne ne change rien")
         print("COURONNE demi-tour : \(value())")
         app.buttons["Écouter le son"].tap()
@@ -56,27 +74,34 @@ final class TapTests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
         app.buttons["Couper le son"].tap()
         XCTAssertTrue(app.buttons["Écouter le son"].waitForExistence(timeout: 10))
-        // Photo entière, puis figure entière.
+        // Le doigt découvre la photo entière.
         figure.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: figure.coordinate(withNormalizedOffset: .init(dx: 0.98, dy: 0.5)))
         shot("cyma-photo")
-        func pick(_ name: String) {
-            app.buttons["Choisir une figure"].tap()
-            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-            for _ in 0..<12 where !(b.exists && b.isHittable) { app.swipeUp(velocity: .slow) }
-            XCTAssertTrue(b.isHittable, "\(name) introuvable")
-            b.tap()
-        }
+    }
+
+    func testCymaticsListChangesRoseAndDisplay() {
+        openCymatics()
+        app.buttons["Choisir une figure"].tap()
+        sleep(2); shot("cyma-liste")
+        app.swipeUp(velocity: .slow)
+        shot("cyma-liste-2")
+        let chartres = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch
+        for _ in 0..<4 where !(chartres.exists && chartres.isHittable) { app.swipeDown(velocity: .slow) }
+        chartres.tap()
+        XCTAssertTrue(figure.waitForExistence(timeout: 30))
         pick("Strasbourg")
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Strasbourg"].waitForExistence(timeout: 10) || app.navigationBars["Strasbourg"].exists)
         sleep(2); shot("cyma-strasbourg")
         pick("Image instantanée")
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
         sleep(4); shot("cyma-instant")
+        XCTAssertTrue(value().contains("fréquences"), value())
         pick("Une seule fréquence")
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(4)
+        sleep(4); shot("cyma-seule")
         let before = value()
-        XCTAssertTrue(before.contains("Hz"), before); shot("cyma-seule")
+        XCTAssertTrue(before.contains("Hz"), before)
         XCUIDevice.shared.rotateDigitalCrown(delta: 0.25)
         sleep(4)
         print("COURONNE quart de tour : \(before) -> \(value())")
@@ -84,16 +109,22 @@ final class TapTests: XCTestCase {
         pick("Les 12 notes")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Hz'")).firstMatch.waitForExistence(timeout: 10))
         shot("cyma-notes")
-        app.navigationBars.buttons.firstMatch.tap()
-        let water = app.buttons["Eau"].firstMatch
-        for _ in 0..<12 where !(water.exists && water.isHittable) { app.swipeUp(velocity: .slow) }
-        water.tap()
+    }
+
+    func testCymaticsBenches() {
+        openCymatics()
+        pick("Eau")
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(2); shot("cyma-eau")
+        sleep(3); shot("cyma-eau")
+        XCTAssertTrue(value().contains("onde de"), value())
         pick("Plaque")
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
-        sleep(4); shot("cyma-plaque")
+        sleep(5); shot("cyma-plaque")
         XCTAssertTrue(value().contains("mode (2,1)"), value())
+        pick("Membrane")
+        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        sleep(5); shot("cyma-membrane")
+        XCTAssertTrue(value().contains("mode (0,2)"), value())
     }
 
     func testPlacesOpenOverThePlan() {
