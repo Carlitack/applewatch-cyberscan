@@ -28,7 +28,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}-${{ inputs.machine || 'macos-26' }}
+  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}-${{ inputs.machine || 'macos-26' }}-${{ inputs.montre || 'tout' }}
   cancel-in-progress: true
 
 jobs:

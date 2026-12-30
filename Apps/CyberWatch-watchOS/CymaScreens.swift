@@ -13,7 +13,7 @@ struct CymaScreen: View {
     var body: some View {
         GeometryReader { g in
             // Le disque laisse les coins libres : les boutons s'y logent.
-            let d = max(60, min(g.size.width - 4, g.size.height - 34))
+            let d = max(60, min(g.size.width - 4, g.size.height - 40))
             ZStack(alignment: .top) {
                 disc(d).frame(maxWidth: .infinity)
                 HStack(alignment: .bottom) {
@@ -23,7 +23,7 @@ struct CymaScreen: View {
                     Spacer(minLength: 2)
                     corner(model.isPlaying ? "speaker.wave.2.fill" : "speaker.slash.fill", model.isPlaying ? "Couper le son" : "Écouter le son", on: model.isPlaying) { model.toggleSound() }
                 }
-                .padding(.horizontal, 8).padding(.bottom, 6)
+                .padding(.horizontal, 8).padding(.bottom, 4)
                 .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
             }
         }
@@ -95,7 +95,7 @@ private struct CymaMenu: View {
         List {
             Section("Cathédrales") {
                 ForEach(model.roses) { r in
-                    row(r.name, "symétrie \(r.symmetry) · ressemblance \(r.scores[11].formatted(.number.precision(.fractionLength(2))))", model.bench == .rose && model.rose?.id == r.id) { model.choose(r) }
+                    row(r.name, "ressemblance \(r.scores[11].formatted(.number.precision(.fractionLength(2))))", model.bench == .rose && model.rose?.id == r.id) { model.choose(r) }
                 }
             }
             if model.bench == .rose {

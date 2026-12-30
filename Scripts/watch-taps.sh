@@ -21,7 +21,7 @@ only=(); for t in ${ESSAIS:-}; do only+=("-only-testing:CyberWatchWatchUITests/$
 xcodebuild test ${only[@]+"${only[@]}"} -project Apps/CyberWatch.xcodeproj -scheme "CyberWatch Watch App" -destination "platform=watchOS Simulator,id=$udid" \
   -derivedDataPath build/wdd -resultBundlePath build/taps.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$out/taps.log" 2>&1
 code=$?
-grep -E "^(COURONNE|LISTE)|error:|Test Case|Executed|\*\* TEST" "$out/taps.log" | sort -u
+grep -E "^COURONNE|error:|Test Case|Executed|\*\* TEST" "$out/taps.log" | sort -u
 [ $code = 0 ] || tail -30 "$out/taps.log"
 xcrun xcresulttool export attachments --path build/taps.xcresult --output-path build/taps > /dev/null 2>&1
 python3 - "$out" <<'P'

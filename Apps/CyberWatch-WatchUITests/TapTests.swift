@@ -51,9 +51,9 @@ final class TapTests: XCTestCase {
         app.buttons["Choisir une figure"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chartres nord'")).firstMatch.waitForExistence(timeout: 15), "la liste ne s'ouvre pas : \(visibleButtons())")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        for i in 0..<14 where !(row.exists && row.isHittable) {
-            print("LISTE \(name) \(i) : \(visibleButtons())")
-            app.swipeUp(velocity: .slow)
+        // Un tiers d'écran à la fois : un balayage complet saute des lignes.
+        for _ in 0..<20 where !(row.exists && row.isHittable) {
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.75)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.42)))
         }
         if !(row.exists && row.isHittable) { shot("cyma-liste-\(name)"); XCTFail("\(name) introuvable : \(visibleButtons())") }
         row.tap()
