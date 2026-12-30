@@ -9,7 +9,8 @@ final class PlanEditModel {
 
     private(set) var plan: FloorPlan
     private let original: FloorPlan.Edits
-    private var past: [FloorPlan.Edits] = [], future: [FloorPlan.Edits] = []
+    private var past: [FloorPlan.Edits] = []
+    private var future: [FloorPlan.Edits] = []
     private(set) var problem: String?
     var choice: Choice? { didSet { if choice != oldValue { problem = nil } } }
     /// Équipement à poser au prochain toucher.
