@@ -83,7 +83,8 @@ final class SurveyModel {
     func statusChanged() {
         guard sending == nil else { return }
         sending = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(sent == nil ? 0 : 400))
+            // Le premier état part tout de suite.
+            try? await Task.sleep(for: .milliseconds(self?.sent == nil ? 0 : 400))
             guard let self else { return }
             sending = nil
             let now = status

@@ -86,47 +86,49 @@ enum PlanDrawing {
         let title = UIFont.systemFont(ofSize: 16, weight: .bold), small = UIFont.systemFont(ofSize: 7.5), body = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         func put(_ s: String, _ f: UIFont, _ p: CGPoint, _ c: UIColor = .black) { s.draw(at: p, withAttributes: [.font: f, .foregroundColor: c]) }
 
-        return UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { context in
-            for storey in plan.storeys {
-                let candidates = [CGSize(width: 595, height: 842), CGSize(width: 842, height: 595)].map { page -> (CGSize, CGRect, CGFloat) in
-                    let area = CGRect(x: 36, y: 78, width: page.width - 72, height: page.height - 146)
-                    return (page, area, fit(plan, storey, in: area.size))
-                }
-                guard let (page, area, most) = candidates.max(by: { $0.2 < $1.2 }) else { continue }
-                let scale = scales.first { perMetre(scale: $0) <= most } ?? scales.last!, k = perMetre(scale: scale)
-                context.beginPage(withBounds: CGRect(origin: .zero, size: page), pageInfo: [:])
-                put(b.name, title, CGPoint(x: 36, y: 30))
-                put("Niveau \(storey + 1) · Échelle 1:\(Int(scale)) sur A4, imprimé à 100 %", body, CGPoint(x: 36, y: 52), .darkGray)
-                draw(plan, storey: storey, in: area, perMetre: k, style: .print)
-                // Barre d'échelle : permet de vérifier l'impression à la règle.
-                let metres = [1.0, 2, 5, 10, 20, 50].last { $0 * k < 160 } ?? 1, y = page.height - 50, bar = UIBezierPath()
-                bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
-                UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
-                put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
-                put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
-                put(note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
+        let data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, .zero, nil)
+        for storey in plan.storeys {
+            let candidates = [CGSize(width: 595, height: 842), CGSize(width: 842, height: 595)].map { page -> (CGSize, CGRect, CGFloat) in
+                let area = CGRect(x: 36, y: 78, width: page.width - 72, height: page.height - 146)
+                return (page, area, fit(plan, storey, in: area.size))
             }
-            var y = CGFloat.infinity
-            func row(_ cells: [(String, CGFloat)], _ f: UIFont) {
-                if y > 780 {
-                    context.beginPage(withBounds: CGRect(x: 0, y: 0, width: 595, height: 842), pageInfo: [:])
-                    put("Mesures · \(b.name)", title, CGPoint(x: 36, y: 30))
-                    put(note, small, CGPoint(x: 36, y: 815), .darkGray)
-                    y = 62
-                }
-                for (t, x) in cells { put(t, f, CGPoint(x: x, y: y)) }
-                y += 14
-            }
-            row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.margin(area: plan.area)), 280)], strong)
-            if let r = plan.reference { row([("Échelle corrigée : \(Units.metres(r.measured)) scannés pour \(Units.metres(r.actual)) vérifiés", 36)], body) }
-            for r in plan.rooms {
-                // Le titre d'une pièce ne reste pas seul en bas de page.
-                if y > 740 { y = .infinity } else { y += 8 }
-                row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height), 280), (Units.cubicMetres(r.volume), 360), (r.isComplete ? "" : "contour incomplet", 440)], strong)
-                for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(length: w.length)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
-                for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
-            }
+            guard let (page, area, most) = candidates.max(by: { $0.2 < $1.2 }) else { continue }
+            let scale = scales.first { perMetre(scale: $0) <= most } ?? scales.last!, k = perMetre(scale: scale)
+            UIGraphicsBeginPDFPageWithInfo(CGRect(origin: .zero, size: page), nil)
+            put(b.name, title, CGPoint(x: 36, y: 30))
+            put("Niveau \(storey + 1) · Échelle 1:\(Int(scale)) sur A4, imprimé à 100 %", body, CGPoint(x: 36, y: 52), .darkGray)
+            draw(plan, storey: storey, in: area, perMetre: k, style: .print)
+            // Barre d'échelle : permet de vérifier l'impression à la règle.
+            let metres = [1.0, 2, 5, 10, 20, 50].last { $0 * k < 160 } ?? 1, y = page.height - 50, bar = UIBezierPath()
+            bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
+            UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
+            put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
+            put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
+            put(note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
         }
+        var y = CGFloat.infinity
+        func row(_ cells: [(String, CGFloat)], _ f: UIFont) {
+            if y > 780 {
+                UIGraphicsBeginPDFPageWithInfo(CGRect(x: 0, y: 0, width: 595, height: 842), nil)
+                put("Mesures · \(b.name)", title, CGPoint(x: 36, y: 30))
+                put(note, small, CGPoint(x: 36, y: 815), .darkGray)
+                y = 62
+            }
+            for (t, x) in cells { put(t, f, CGPoint(x: x, y: y)) }
+            y += 14
+        }
+        row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.margin(area: plan.area)), 280)], strong)
+        if let r = plan.reference { row([("Échelle corrigée : \(Units.metres(r.measured)) scannés pour \(Units.metres(r.actual)) vérifiés", 36)], body) }
+        for r in plan.rooms {
+            // Le titre d'une pièce ne reste pas seul en bas de page.
+            if y > 740 { y = .infinity } else { y += 8 }
+            row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height), 280), (Units.cubicMetres(r.volume), 360), (r.isComplete ? "" : "contour incomplet", 440)], strong)
+            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(length: w.length)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
+            for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
+        }
+        UIGraphicsEndPDFContext()
+        return data as Data
     }
 }
 

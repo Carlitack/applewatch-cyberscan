@@ -79,55 +79,13 @@ struct BuildingView: View {
     }
 
     private func content(_ b: Building) -> some View {
-        let p = b.plan
-        return List {
-            Section {
-                Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
-                if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
-                Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340)
-            }.cyberRow()
-            Section {
-                fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.margin(area: p.area)))
-                ForEach(p.storeys.dropFirst(), id: \.self) { s in
-                    if let c = p.climb(to: s) { fact("Du niveau \(s) au \(s + 1)", Units.metres(c.scan), c.barometer.map { "baromètre : \(Units.number($0, 1)) m" } ?? "± " + Units.centimetres(p.margin(length: c.scan))) }
-                }
-                if let r = p.reference {
-                    fact("Échelle corrigée", Units.metres(r.actual), "scanné : \(Units.metres(r.measured))")
-                    Button("Annuler la correction", systemImage: "arrow.uturn.backward") { app.survey.change(id) { $0.plan.removeCalibration() } }
-                }
-            } header: { Text("Ensemble") } footer: {
-                if p.reference == nil { Text("Pour plus de précision, mesurez un mur au laser ou au mètre, puis corrigez-le dans sa pièce : tout le plan se met à l'échelle.") }
-            }.cyberRow()
-            Section("Pièces") {
-                ForEach(p.rooms) { r in
-                    NavigationLink { RoomView(building: id, room: r.id) } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(r.name)
-                                if !r.isComplete { Label("Contour incomplet", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(CW.orange) }
-                            }
-                            Spacer()
-                            Text(Units.squareMetres(r.area)).monospacedDigit().foregroundStyle(CW.green)
-                        }
-                    }
-                }
-            }.cyberRow()
-            Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(p) }.id(Assistant.figures(p)) }.cyberRow()
-            Section("Partager") {
-                export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
-                export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(p.dxf.utf8)) }
-                export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(p.csv)".utf8)) }
-                export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(p).obj.utf8)) }
-                if app.survey.archive.hasModel(id) {
-                    export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.export("\(b.name).usdz", try Data(contentsOf: app.survey.archive.model(id))) }
-                    Button("Voir le modèle chez vous, en vrai", systemImage: "arkit") { preview = app.survey.archive.model(id) }
-                }
-            }.cyberRow()
-            Section {
-                Button("Placer ici sur la carte", systemImage: "mappin.and.ellipse") { Task { await app.map.dropHere(name: b.name, note: "Plan 3D, \(Units.squareMetres(p.area))") } }
-                Button("Renommer", systemImage: "pencil") { name = b.name; isRenaming = true }
-                Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
-            } footer: { Text("Ce plan reste sur cet iPhone. Il décrit l'intérieur d'un lieu : ne le partagez qu'avec des personnes de confiance.") }.cyberRow()
+        List {
+            drawing(b.plan).cyberRow()
+            summary(b.plan).cyberRow()
+            rooms(b.plan).cyberRow()
+            Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(b.plan) }.id(Assistant.figures(b.plan)) }.cyberRow()
+            sharing(b).cyberRow()
+            actions(b).cyberRow()
         }
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .sheet(item: $file) { ShareSheet(file: $0) }
@@ -139,6 +97,68 @@ struct BuildingView: View {
         }
         .confirmationDialog("Supprimer ce plan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { app.survey.delete(id); dismiss() }
+        }
+    }
+    private func drawing(_ p: FloorPlan) -> some View {
+        Section {
+            Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
+            if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
+            Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340)
+        }
+    }
+    private func summary(_ p: FloorPlan) -> some View {
+        Section {
+            fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.margin(area: p.area)))
+            ForEach(p.storeys.dropFirst(), id: \.self) { s in
+                climb(p, to: s)
+            }
+            if let r = p.reference {
+                fact("Échelle corrigée", Units.metres(r.actual), "scanné : \(Units.metres(r.measured))")
+                Button("Annuler la correction", systemImage: "arrow.uturn.backward") { app.survey.change(id) { $0.plan.removeCalibration() } }
+            }
+        } header: { Text("Ensemble") } footer: {
+            if p.reference == nil { Text("Pour plus de précision, mesurez un mur au laser ou au mètre, puis corrigez-le dans sa pièce : tout le plan se met à l'échelle.") }
+        }
+    }
+    private func rooms(_ p: FloorPlan) -> some View {
+        Section("Pièces") {
+            ForEach(p.rooms) { r in
+                NavigationLink { RoomView(building: id, room: r.id) } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(r.name)
+                            if !r.isComplete { Label("Contour incomplet", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(CW.orange) }
+                        }
+                        Spacer()
+                        Text(Units.squareMetres(r.area)).monospacedDigit().foregroundStyle(CW.green)
+                    }
+                }
+            }
+        }
+    }
+    private func sharing(_ b: Building) -> some View {
+        Section("Partager") {
+            export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
+            export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
+            export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
+            export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
+            if app.survey.archive.hasModel(id) {
+                export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.export("\(b.name).usdz", try Data(contentsOf: app.survey.archive.model(id))) }
+                Button("Voir le modèle chez vous, en vrai", systemImage: "arkit") { preview = app.survey.archive.model(id) }
+            }
+        }
+    }
+    private func actions(_ b: Building) -> some View {
+        Section {
+            Button("Placer ici sur la carte", systemImage: "mappin.and.ellipse") { Task { await app.map.dropHere(name: b.name, note: "Plan 3D, \(Units.squareMetres(b.plan.area))") } }
+            Button("Renommer", systemImage: "pencil") { name = b.name; isRenaming = true }
+            Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
+        } footer: { Text("Ce plan reste sur cet iPhone. Il décrit l'intérieur d'un lieu : ne le partagez qu'avec des personnes de confiance.") }
+    }
+    @ViewBuilder private func climb(_ p: FloorPlan, to s: Int) -> some View {
+        if let c = p.climb(to: s) {
+            let margin = "± " + Units.centimetres(p.margin(length: c.scan))
+            fact("Du niveau \(s) au \(s + 1)", Units.metres(c.scan), c.barometer.map { "\(margin) · baromètre : \(Units.number($0, 1)) m" } ?? margin)
         }
     }
     private func fact(_ title: String, _ value: String, _ detail: String) -> some View {
@@ -322,7 +342,7 @@ struct MeterView: View {
             Hosted(view: model.view).overlay { crosshair }.ignoresSafeArea()
             VStack {
                 kinds
-                AdviceBanner(text: model.problem ?? model.aim.advice ?? (model.isOnEdge ? "Bord : visez un peu à l'intérieur" : nil), isUrgent: model.problem != nil)
+                AdviceBanner(text: advice, isUrgent: model.problem != nil)
                 Spacer()
                 panel
             }
@@ -344,9 +364,17 @@ struct MeterView: View {
         }
     }
     private var isReady: Bool { if case .ready = model.aim { true } else { false } }
+    private var advice: String? {
+        if let p = model.problem ?? model.aim.advice { return p }
+        return model.isOnEdge ? "Bord : visez un peu à l'intérieur" : nil
+    }
+    private var ring: Color {
+        guard isReady else { return Color.white.opacity(0.5) }
+        return model.isOnEdge ? CW.orange : CW.green
+    }
     private var crosshair: some View {
         ZStack {
-            Circle().stroke(isReady ? (model.isOnEdge ? CW.orange : CW.green) : .white.opacity(0.5), lineWidth: 2).frame(width: model.isTaking ? 26 : 44)
+            Circle().stroke(ring, lineWidth: 2).frame(width: model.isTaking ? 26 : 44)
             Circle().fill(.white).frame(width: 5)
         }.shadow(radius: 3).animation(.snappy, value: model.isTaking).accessibilityHidden(true)
     }
@@ -354,27 +382,42 @@ struct MeterView: View {
         ScrollView(.horizontal) {
             HStack {
                 ForEach(MeasureKind.allCases) { k in
-                    Button { model.kind = k } label: { Label(k.title, systemImage: k.symbol).font(.callout).padding(.horizontal, 12).padding(.vertical, 8).foregroundStyle(model.kind == k ? .black : .white).background(model.kind == k ? AnyShapeStyle(CW.green) : AnyShapeStyle(.ultraThinMaterial), in: .capsule) }
-                        .buttonStyle(.plain).accessibilityAddTraits(model.kind == k ? .isSelected : [])
+                    chip(k)
                 }
             }.padding(.horizontal)
         }.scrollIndicators(.hidden).padding(.top, 8)
     }
+    private func chip(_ k: MeasureKind) -> some View {
+        let isOn = model.kind == k
+        return Button { model.kind = k } label: {
+            Label(k.title, systemImage: k.symbol).font(.callout).padding(.horizontal, 12).padding(.vertical, 8)
+                .foregroundStyle(isOn ? Color.black : Color.white)
+                .background(isOn ? AnyShapeStyle(CW.green) : AnyShapeStyle(.ultraThinMaterial), in: .capsule)
+        }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+    private func taken(at distance: Double) -> String {
+        let n = model.shots.count
+        return "Point visé à \(Units.metres(distance)) · \(n) point\(n > 1 ? "s" : "") pris"
+    }
+    private var trigger: some View {
+        let isFull = model.isFull, isBlocked = !isFull && (!isReady || model.isTaking)
+        return Button { if isFull { model.reset() } else { model.take() } } label: {
+            Image(systemName: isFull ? "arrow.counterclockwise" : "plus").font(.title.bold()).foregroundStyle(.black).frame(width: 76, height: 76).background(CW.green, in: .circle)
+        }.disabled(isBlocked).opacity(isBlocked ? 0.4 : 1).accessibilityLabel(isFull ? "Nouvelle mesure" : "Prendre le point")
+    }
     private var panel: some View {
         // En vert : la mesure faite. En blanc : ce qu'elle serait si l'on prenait le point visé.
-        let shown = model.preview ?? model.result, isFixed = model.preview == nil
+        let color: Color = model.preview == nil ? CW.green : .white
         return VStack(spacing: 12) {
-            if let shown {
-                Text(shown.text).font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(isFixed ? CW.green : .white).lineLimit(1).minimumScaleFactor(0.6)
+            if let shown = model.preview ?? model.result {
+                Text(shown.text).font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
                 Text(shown.marginText).font(.headline.monospacedDigit()).foregroundStyle(CW.secondary)
             } else { Text(model.kind.advice).font(.headline).multilineTextAlignment(.center).frame(minHeight: 60) }
-            if case .ready(let d) = model.aim { Text("Point visé à \(Units.metres(d)) · \(model.shots.count) point\(model.shots.count > 1 ? "s" : "") pris").font(.caption).foregroundStyle(CW.secondary) }
+            if case .ready(let d) = model.aim { Text(taken(at: d)).font(.caption).foregroundStyle(CW.secondary) }
             HStack {
                 Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").font(.title2).frame(width: 56, height: 56) }.disabled(model.shots.isEmpty).accessibilityLabel("Annuler le point")
                 Spacer()
-                Button { model.isFull ? model.reset() : model.take() } label: {
-                    Image(systemName: model.isFull ? "arrow.counterclockwise" : "plus").font(.title.bold()).foregroundStyle(.black).frame(width: 76, height: 76).background(CW.green, in: .circle)
-                }.disabled(!model.isFull && (!isReady || model.isTaking)).opacity(!model.isFull && !isReady ? 0.4 : 1).accessibilityLabel(model.isFull ? "Nouvelle mesure" : "Prendre le point")
+                trigger
                 Spacer()
                 Button { name = ""; isKeeping = true } label: { Image(systemName: "square.and.arrow.down").font(.title2).frame(width: 56, height: 56) }.disabled(model.result == nil).accessibilityLabel("Garder la mesure")
             }
