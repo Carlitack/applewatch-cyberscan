@@ -164,8 +164,13 @@ final class FreeScanModel: SurveyStation {
         }
         let c = Capture(name: "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
         if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) {
+            // La surface est à l'abri : la caméra et la mémoire du scan ne servent plus.
+            view.session.pause()
+            drawing.childNodes.forEach { $0.removeFromParentNode() }
+            tiles = [:]
+            await builder.clear()
             let shots = await album.close(turn: turn)
-            if shots.views.count >= Dresser.few {
+            if shots.views.count >= Painter.few {
                 phase = .working("Pose des \(shots.views.count) photos")
                 await survey.dress(c, skin, files: shots.files, views: shots.views)
             }
@@ -297,7 +302,7 @@ nonisolated struct SkinTile: Sendable {
 /// Construit la surface hors de l'écran, une image à la fois.
 private actor SkinBuilder {
     nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile] }
-    private let volume: Volume
+    private var volume: Volume
     private var areas: [SIMD3<Int32>: Double] = [:]
     init(voxel: Float, reach: Float) { volume = Volume(voxel: voxel, reach: reach) }
 
@@ -308,6 +313,7 @@ private actor SkinBuilder {
         for c in changes { areas[c.region] = c.skin.area }
         return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) })
     }
+    func clear() { volume = Volume(voxel: 1); areas = [:] }
     /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
     func finish() -> (Skin, Float) { let s = volume.skin().cleaned(), a = s.wallAngle; return (s.turned(-a), -a) }
 }

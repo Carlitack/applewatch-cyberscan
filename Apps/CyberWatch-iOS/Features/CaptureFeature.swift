@@ -176,6 +176,9 @@ struct CaptureView: View {
                     Text(scene.points.isEmpty ? "Touchez deux points pour mesurer" : "Touchez le second point").font(.caption).foregroundStyle(CW.secondary)
                 }
             }.frame(minHeight: 36)
+            if scene.awaitsPhotos {
+                Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
+            }
             Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
@@ -289,6 +292,9 @@ final class SkinScene {
     private(set) var isReady = false
     private(set) var problem: String?
     private(set) var hasPhotos = false
+    /// La pose des photos a été interrompue.
+    private(set) var awaitsPhotos = false
+    private(set) var isPosing = false
     var looks: [Look] { Look.allCases.filter { $0 != .photos || hasPhotos } }
     @ObservationIgnored private(set) var skin: Skin?
     /// Surface à l'ouverture, avant la gomme.
@@ -307,8 +313,7 @@ final class SkinScene {
         guard skin == nil else { return }
         do {
             let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id) }.value
-            // Un habillage abîmé n'empêche pas de voir le scan.
-            if withPhotos, archive.hasPainting(c.id), let (p, images) = try? await SurveyModel.painting(archive, c.id) { forms[.photos] = Self.form(p, images); hasPhotos = true; look = .photos }
+            if withPhotos { await takePhotos(archive, c) }
             skin = s; original = s; voxel = c.voxel; bounds = s.bounds
             let (scene, camera, middle) = Self.stage(s, body)
             scene.rootNode.addChildNode(marks)
@@ -325,6 +330,22 @@ final class SkinScene {
             dress()
             isReady = true
         } catch { problem = error.localizedDescription }
+    }
+
+    /// Un habillage absent ou abîmé n'empêche pas de voir le scan.
+    private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
+        if archive.hasPainting(c.id), let (p, images) = try? await SurveyModel.painting(archive, c.id) {
+            forms[.photos] = Self.form(p, images)
+            hasPhotos = true
+            look = .photos
+        }
+        awaitsPhotos = archive.awaitsPainting(c.id)
+    }
+    func pose(_ survey: SurveyModel, _ c: Capture) async {
+        isPosing = true
+        await survey.dress(c)
+        await takePhotos(survey.archive, c)
+        isPosing = false
     }
 
     // MARK: Mesure

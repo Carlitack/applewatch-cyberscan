@@ -66,6 +66,8 @@ public final class Painter: @unchecked Sendable {
     private var depths: [[Float]] = []
     private static let coarse = 8
 
+    /// En dessous, un habillage n'a pas de sens.
+    public static let few = 3
     public init(_ s: Skin, photos p: [Photo]) { skin = s; photos = p; eyes = p.map { var e = Eye($0.camera); e.gain *= $0.gain; e.lift += $0.lift; return e } }
 
     private static func each(_ n: Int, _ body: @Sendable (Int) -> Void) { DispatchQueue.concurrentPerform(iterations: n, execute: body) }

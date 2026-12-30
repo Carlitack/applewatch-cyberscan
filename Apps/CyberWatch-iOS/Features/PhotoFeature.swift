@@ -34,9 +34,9 @@ actor PhotoAlbum {
     func close(turn: Float) -> (files: [URL], views: [Viewpoint]) { (files, views.map { $0.turned(turn) }) }
     func discard() { try? FileManager.default.removeItem(at: folder) }
 
-    /// Ce qu'un scan interrompu aurait laissé.
+    /// Ce qu'un scan interrompu et les anciens partages ont laissé.
     nonisolated static func sweep() {
-        for u in (try? FileManager.default.contentsOfDirectory(at: URL.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] where u.lastPathComponent.hasPrefix("photos-") { try? FileManager.default.removeItem(at: u) }
+        for u in (try? FileManager.default.contentsOfDirectory(at: URL.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] where u.lastPathComponent.hasPrefix("photos-") || u.lastPathComponent == "Partages" { try? FileManager.default.removeItem(at: u) }
     }
 }
 
@@ -70,12 +70,11 @@ nonisolated enum Pixels {
 /// Pose les photos gardées avec un scan sur sa surface.
 nonisolated enum Dresser {
     struct Unreadable: LocalizedError { var errorDescription: String? { "une photo est illisible" } }
-    static let few = 3
 
     /// `isAligned` : les positions ont déjà été recalées, c'est une copie retouchée.
     static func dress(_ archive: SurveyArchive, _ c: Capture, _ skin: Skin, isAligned: Bool) throws {
         let id = c.id, views = archive.viewpoints(id)
-        guard views.count >= few else { return }
+        guard views.count >= Painter.few else { return }
         // Plusieurs photos ouvertes à la fois, mais jamais toutes : seule la petite copie reste en mémoire.
         let lock = OSAllocatedUnfairLock(initialState: [Photo?](repeating: nil, count: views.count))
         DispatchQueue.concurrentPerform(iterations: views.count) { i in
@@ -101,6 +100,14 @@ extension SurveyModel {
     func dress(_ c: Capture, _ skin: Skin, files: [URL], views: [Viewpoint]) async {
         await dress(c, skin, isAligned: false) { try $0.take(photos: files, views, for: c.id) }
     }
+    /// Reprend une pose interrompue.
+    func dress(_ c: Capture) async {
+        let archive = archive
+        do {
+            let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id) }.value
+            await dress(c, s, isAligned: archive.isRetouched(c.id)) { _ in }
+        } catch { report(error.localizedDescription) }
+    }
     /// Une copie retouchée reprend les photos de l'original.
     func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin) async {
         await dress(c, skin, isAligned: true) { a in try a.copyPhotos(from: old.id, to: c.id, before: a.decor(old.id) ?? before) }
@@ -112,7 +119,7 @@ extension SurveyModel {
             guard archive.hasPainting(c.id) else { return }
             let (p, images) = try await Self.painting(archive, c.id)
             if let t = SkinScene.thumbnail(p, images) { try archive.save(thumbnail: t, for: c.id) }
-        } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription)") }
+        } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }
     }
     /// L'habillage et ses images, décodées hors de l'écran.
     static func painting(_ archive: SurveyArchive, _ id: UUID) async throws -> (Painting, [UIImage]) {
@@ -124,7 +131,7 @@ extension SurveyModel {
     }
     /// Fichier avec photos, écrit hors de l'écran : il peut peser quelques centaines de mégaoctets.
     func export(_ c: Capture, _ f: PhotoFormat) async -> ExportFile? {
-        let archive = archive, safe = String(c.name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = URL.temporaryDirectory.appending(path: safe + f.ending)
+        let archive = archive, safe = String(c.name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + f.ending)
         do {
             try await Task.detached(priority: .userInitiated) { try archive.export(c.id, f, to: url) }.value
             return ExportFile(url: url)

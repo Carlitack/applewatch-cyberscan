@@ -105,12 +105,15 @@ public struct SurveyArchive: Sendable {
         try write(skin.data(.ply), to: home(b).appending(path: "decor.ply"))
         try save(v, for: b)
     }
+    public func isRetouched(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: home(id).appending(path: "decor.ply").path) }
     /// Surface entière au moment des photos, si le scan a été retouché depuis.
     public func decor(_ id: UUID) -> Skin? { try? Skin(ply: Data(contentsOf: home(id).appending(path: "decor.ply"))) }
 
     private func painted(_ id: UUID) -> URL { home(id).appending(path: "habillage.bin") }
     private func page(_ id: UUID, _ i: Int) -> URL { home(id).appending(path: "page-\(i).jpg") }
     public func hasPainting(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: painted(id).path) }
+    /// Photos gardées mais pas encore posées : le calcul a été interrompu.
+    public func awaitsPainting(_ id: UUID) -> Bool { !hasPainting(id) && viewpoints(id).count >= Painter.few }
     /// Les images d'abord : l'habillage n'existe que s'il est entier.
     public func save(_ p: Painting, pages: [Data], for id: UUID) throws {
         for (i, d) in pages.enumerated() { try write(d, to: page(id, i)) }

@@ -20,9 +20,15 @@ struct ExportFile: Identifiable {
     let id = UUID()
     let url: URL
     init(url: URL) { self.url = url }
+    /// Vidé au lancement : une copie partagée ne doit pas traîner.
+    static var folder: URL {
+        let u = URL.temporaryDirectory.appending(path: "Partages")
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
     init(name: String, data: Data) throws {
         let safe = String(name.map { $0.isLetter || $0.isNumber || "._-".contains($0) ? $0 : "-" })
-        url = URL.temporaryDirectory.appending(path: safe)
+        url = Self.folder.appending(path: safe)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 }

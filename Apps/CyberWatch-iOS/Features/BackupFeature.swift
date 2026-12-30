@@ -46,7 +46,7 @@ struct BackupSection: View {
         isBusy = true
         Task {
             defer { isBusy = false }
-            let url = URL.temporaryDirectory.appending(path: "CYBER-WATCH-\(Date().formatted(.iso8601.year().month().day())).zip")
+            let url = ExportFile.folder.appending(path: "CYBER-WATCH-\(Date().formatted(.iso8601.year().month().day())).zip")
             do { try await app.backup(to: url); file = ExportFile(url: url); last = Date().timeIntervalSince1970 } catch { app.services.message = error.localizedDescription }
         }
     }

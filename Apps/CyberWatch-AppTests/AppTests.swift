@@ -131,6 +131,14 @@ final class AppTests: XCTestCase {
         let view = SkinScene()
         await view.load(archive, c)
         XCTAssertTrue(view.hasPhotos); XCTAssertEqual(view.look, .photos); XCTAssertEqual(view.looks.count, 4)
+        // Pose interrompue : le scan s'ouvre quand même, et les photos se posent ensuite.
+        let folder = archive.photo(c.id, 0).deletingLastPathComponent()
+        try FileManager.default.removeItem(at: folder.appending(path: "habillage.bin"))
+        let again = SkinScene()
+        await again.load(archive, c)
+        XCTAssertTrue(again.isReady); XCTAssertTrue(again.awaitsPhotos); XCTAssertEqual(again.look, .colours)
+        await again.pose(a.survey, c)
+        XCTAssertTrue(again.hasPhotos); XCTAssertFalse(again.awaitsPhotos); XCTAssertEqual(again.look, .photos); XCTAssertNil(a.services.message)
         for f in PhotoFormat.allCases {
             let e = await a.survey.export(c, f), file = try XCTUnwrap(e)
             XCTAssertGreaterThan(try Data(contentsOf: file.url).count, 10_000, f.title)
