@@ -5,7 +5,7 @@ import AppIntents
 final class WatchRouter {
     enum Screen: String, Identifiable {
         case radar, internet, sites, cve
-        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart, map, cyma, survey
+        case level, magnet, compass, baro, sound, steps, shake, chrono, sweep, waypoint, diagnostic, heart, map, cyma, survey, outing
         case lab, labStop, settings
         var id: String { rawValue }
     }
@@ -34,6 +34,15 @@ nonisolated struct WaypointIntent: AppIntent {
     static let openAppWhenRun = true
     @MainActor func perform() async throws -> some IntentResult {
         WatchRouter.shared.screen = .waypoint
+        return .result()
+    }
+}
+/// Ouvre l'écran de départ, ou la sortie en cours. Rien ne démarre seul : le bouton Action se presse par accident.
+nonisolated struct OutingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Sortie GPS"
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult {
+        WatchRouter.shared.screen = .outing
         return .result()
     }
 }
@@ -91,6 +100,7 @@ nonisolated struct CyberWatchShortcuts: AppShortcutsProvider {
         AppShortcut(intent: CheckSitesIntent(), phrases: ["Vérifier mes sites avec \(.applicationName)"], shortTitle: "Sites", systemImageName: "globe")
         AppShortcut(intent: SweepIntent(), phrases: ["Balayer la pièce avec \(.applicationName)"], shortTitle: "Balayage", systemImageName: "eye")
         AppShortcut(intent: WaypointIntent(), phrases: ["Retour au point avec \(.applicationName)"], shortTitle: "Retour au point", systemImageName: "mappin")
+        AppShortcut(intent: OutingIntent(), phrases: ["Sortie avec \(.applicationName)"], shortTitle: "Sortie", systemImageName: "figure.walk")
         AppShortcut(intent: MetalIntent(), phrases: ["Détecteur de métal \(.applicationName)"], shortTitle: "Métal", systemImageName: "wave.3.right")
         AppShortcut(intent: LabStopIntent(), phrases: ["Arrêt d'urgence du labo \(.applicationName)"], shortTitle: "Arrêt du labo", systemImageName: "octagon.fill")
         AppShortcut(intent: LabStateIntent(), phrases: ["État du labo avec \(.applicationName)"], shortTitle: "État du labo", systemImageName: "server.rack")

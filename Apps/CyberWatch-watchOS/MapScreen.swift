@@ -10,7 +10,7 @@ import WatchBridge
 
 private extension DashboardSnapshot.PlaceItem {
     var point: GeoPoint { GeoPoint(latitude: latitude, longitude: longitude) }
-    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+    var coordinate: CLLocationCoordinate2D { point.coordinate }
     // Une valeur inconnue vient d'une app iPhone plus récente : repère vert.
     var symbol: String { (Place.Icon(rawValue: icon) ?? .pin).symbol }
     var color: Color {
@@ -21,9 +21,6 @@ private extension DashboardSnapshot.PlaceItem {
 struct MapScreen: View {
     @Environment(WatchModel.self) private var model
     @AppStorage("map.satellite") private var satellite = false
-    /// La zone regardée part vers un service extérieur : demandé une fois.
-    @AppStorage("map.satellite.accepted") private var accepted = false
-    @State private var asking = false
     @State private var camera = MapCameraPosition.userLocation(fallback: .automatic)
     @State private var recentering = 0
     @State private var showsList = false
@@ -44,18 +41,12 @@ struct MapScreen: View {
         }
         .overlay(alignment: .bottomTrailing) {
             VStack(spacing: 6) {
-                mapButton(satellite ? "map" : "globe.europe.africa.fill", satellite ? "Vue plan" : "Vue satellite") {
-                    if satellite { satellite = false } else if accepted { satellite = true } else { asking = true }
-                }
-                mapButton("location.fill", "Me localiser") { camera = .userLocation(followsHeading: true, fallback: .automatic); recentering += 1 }
-                mapButton("list.bullet", "Mes points") { showsList = true }
+                SatelliteButton()
+                MapButton("location.fill", "Me localiser") { camera = .userLocation(followsHeading: true, fallback: .automatic); recentering += 1 }
+                MapButton("list.bullet", "Mes points") { showsList = true }
             }
             .padding(8)
         }
-        .alert("Vue satellite", isPresented: $asking) {
-            Button("Continuer") { accepted = true; satellite = true }
-            Button("Annuler", role: .cancel) {}
-        } message: { Text("La zone affichée sera demandée à l'IGN (France) ou à EOX (ailleurs). Rien d'autre n'est envoyé.") }
         .navigationTitle("Carte")
         .onAppear { location.requestWhenInUseAuthorization() }
         .sheet(isPresented: $showsList) {
@@ -73,24 +64,50 @@ struct MapScreen: View {
     private func row(_ p: DashboardSnapshot.PlaceItem, _ symbol: String) -> some View {
         NavigationLink { GuideScreen(name: p.name, target: p.point) } label: { Label(p.name, systemImage: symbol).foregroundStyle(p.color) }
     }
-    private func mapButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+}
+
+/// Bouton posé sur une carte. Une barre d'outils en bas glisserait sous la carte plein écran et ne répondrait pas au doigt.
+struct MapButton: View {
+    private let symbol: String, label: String, color: Color, action: () -> Void
+    init(_ symbol: String, _ label: String, color: Color = CW.green, action: @escaping () -> Void) { self.symbol = symbol; self.label = label; self.color = color; self.action = action }
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 38, height: 38)
                 .background(.ultraThinMaterial, in: Circle()).contentShape(Circle())
-                .overlay(Circle().strokeBorder(CW.green.opacity(0.5)))
+                .overlay(Circle().strokeBorder(color.opacity(0.5)))
         }
-        .buttonStyle(.plain).foregroundStyle(CW.green).accessibilityLabel(label)
+        .buttonStyle(.plain).foregroundStyle(color).accessibilityLabel(label)
+    }
+}
+
+/// Bascule plan ou satellite, la même pour la carte et les sorties.
+struct SatelliteButton: View {
+    @AppStorage("map.satellite") private var satellite = false
+    /// La zone regardée part vers un service extérieur : demandé une fois.
+    @AppStorage("map.satellite.accepted") private var accepted = false
+    @State private var asking = false
+    var body: some View {
+        MapButton(satellite ? "map" : "globe.europe.africa.fill", satellite ? "Vue plan" : "Vue satellite") {
+            if satellite { satellite = false } else if accepted { satellite = true } else { asking = true }
+        }
+        .alert("Vue satellite", isPresented: $asking) {
+            Button("Continuer") { accepted = true; satellite = true }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("La zone affichée sera demandée à l'IGN (France) ou à EOX (ailleurs). Rien d'autre n'est envoyé.") }
     }
 }
 
 /// Photo aérienne : le doigt déplace, la couronne zoome.
-private struct AerialMap: View {
+struct AerialMap: View {
+    /// Ce qu'une sortie ajoute à la photo : son tracé, l'itinéraire, le départ et l'arrivée. Elle donne aussi sa position, sans second GPS.
+    struct Trip { var here: GeoPoint?, lines: [[GeoPoint]], route: [GeoPoint], start: GeoPoint?, target: GeoPoint? }
     struct Photo { let image: UIImage, view: AerialView, size: CGSize, credit: String }
     struct Request: Hashable { let latitude: Double, longitude: Double, zoom: Double, width: Double, height: Double }
 
     let places: [DashboardSnapshot.PlaceItem]
     /// Change à chaque appui sur « Me localiser ».
     let recentering: Int
+    let trip: Trip?
     @Environment(\.displayScale) private var scale
     @State private var gps = WaypointTool()
     @State private var center: GeoPoint?
@@ -103,6 +120,9 @@ private struct AerialMap: View {
     @GestureState private var drag = CGSize.zero
     @FocusState private var hasCrown: Bool
     private static let http = SecureHTTPClient()
+    private var here: GeoPoint? { trip == nil ? gps.here : trip?.here }
+
+    init(places: [DashboardSnapshot.PlaceItem], recentering: Int, trip: Trip? = nil) { self.places = places; self.recentering = recentering; self.trip = trip }
 
     var body: some View {
         GeometryReader { g in
@@ -117,14 +137,19 @@ private struct AerialMap: View {
                             .offset(x: o.x + drag.width, y: o.y + drag.height)
                             .accessibilityLabel("Photo aérienne").accessibilityValue(photo.credit)
                     }
+                    if let trip {
+                        path([trip.route], v, g.size).stroke(.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                        // Un bord sombre garde le tracé lisible sur les toits clairs.
+                        path(trip.lines, v, g.size).stroke(.black.opacity(0.6), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                        path(trip.lines, v, g.size).stroke(CW.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        if let s = trip.start { flag("figure.walk.departure", CW.green, "Départ", v.offset(of: s)) }
+                        if let t = trip.target { flag("flag.checkered", CW.red, "Arrivée", v.offset(of: t)) }
+                    }
                     ForEach(places) { p in
                         let o = v.offset(of: p.point)
-                        if abs(o.x) < g.size.width, abs(o.y) < g.size.height {
-                            Image(systemName: p.symbol).font(.system(size: 11)).padding(4).background(p.color, in: Circle()).foregroundStyle(.black)
-                                .offset(x: o.x + drag.width, y: o.y + drag.height).accessibilityLabel(p.name)
-                        }
+                        if abs(o.x) < g.size.width, abs(o.y) < g.size.height { flag(p.symbol, p.color, p.name, o) }
                     }
-                    if let here = gps.here {
+                    if let here {
                         let o = v.offset(of: here)
                         Circle().fill(.blue).frame(width: 12, height: 12).overlay(Circle().stroke(.white, lineWidth: 2))
                             .offset(x: o.x + drag.width, y: o.y + drag.height).accessibilityLabel("Ma position")
@@ -150,9 +175,12 @@ private struct AerialMap: View {
         }
         .focusable().focused($hasCrown)
         .digitalCrownRotation($zoom, from: AerialView.zooms.lowerBound, through: AerialView.zooms.upperBound, by: 0.25, sensitivity: .medium)
-        .onAppear { gps.start(); hasCrown = true }
+        .onAppear {
+            hasCrown = true
+            if trip == nil { gps.start() } else if let here { center = here }
+        }
         .onDisappear { gps.stop() }
-        .onChange(of: gps.here) { _, here in
+        .onChange(of: here) { _, here in
             guard follows, let here else { return }
             // Un pas ne vaut pas une nouvelle photo : la vue ne bouge que si le point s'éloigne du centre.
             if let c = center {
@@ -161,7 +189,19 @@ private struct AerialMap: View {
             }
             center = here
         }
-        .onChange(of: recentering) { follows = true; if let here = gps.here { center = here } }
+        .onChange(of: recentering) { follows = true; if let here { center = here } }
+    }
+
+    private func flag(_ symbol: String, _ color: Color, _ name: String, _ o: (x: Double, y: Double)) -> some View {
+        Image(systemName: symbol).font(.system(size: 11)).padding(4).background(color, in: Circle()).foregroundStyle(.black)
+            .offset(x: o.x + drag.width, y: o.y + drag.height).accessibilityLabel(name)
+    }
+    private func path(_ lines: [[GeoPoint]], _ v: AerialView, _ size: CGSize) -> Path {
+        Path { p in
+            for l in lines where l.count > 1 {
+                p.addLines(l.map { let o = v.offset(of: $0); return CGPoint(x: size.width / 2 + o.x + drag.width, y: size.height / 2 + o.y + drag.height) })
+            }
+        }
     }
 
     private func load(_ size: CGSize) async {
@@ -197,6 +237,7 @@ struct GuideScreen: View {
                 Text(d <= max(gps.accuracy, 10) ? "Vous y êtes" : "à vol d'oiseau").font(.caption2).foregroundStyle(CW.secondary)
             } else { ProgressView() }
             Text(gps.status).font(.caption2).foregroundStyle(gps.here == nil ? CW.orange : CW.secondary)
+            NavigationLink { OutingScreen(target: .init(name: name, point: target)) } label: { Label("Itinéraire", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }.font(.caption)
         }
         .navigationTitle(name).onAppear { gps.start(); compass.start(geographic: true) }.onDisappear { gps.stop(); compass.stop() }
     }

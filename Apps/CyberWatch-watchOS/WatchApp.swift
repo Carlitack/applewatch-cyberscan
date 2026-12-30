@@ -18,6 +18,7 @@ struct CyberWatchWatchApp: App {
                     #if DEBUG
                     // Captures automatiques : « -cwScreen sites -cwSites exemple.fr ».
                     let d = UserDefaults.standard
+                    if d.string(forKey: "cwDemo").map({ $0 != "aucune" }) == true { OutingModel.shared.demo() }
                     d.string(forKey: "cwSites")?.split(separator: ",").forEach { _ = tools.add(String($0)) }
                     d.string(forKey: "cwSurvey").map(model.demonstrateSurvey)
                     router.screen = d.string(forKey: "cwScreen").flatMap(WatchRouter.Screen.init(rawValue:))

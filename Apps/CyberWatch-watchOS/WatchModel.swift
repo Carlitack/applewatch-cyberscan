@@ -54,7 +54,7 @@ final class WatchModel {
     func start() {
         guard ticker == nil else { return }
         link.onMessage = { [weak self] in self?.receive($0); return nil }
-        link.onStateChange = { [weak self] in self?.connectionChanged() }
+        link.onStateChange = { [weak self] in self?.connectionChanged(); OutingModel.shared.deliver() }
         link.activate()
         ticker = Task { [weak self] in
             while !Task.isCancelled {

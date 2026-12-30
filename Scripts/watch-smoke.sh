@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ouvre chaque écran de la montre dans le simulateur et vérifie que l'app est vivante ET répond (une app figée a passé ce test pendant plusieurs versions).
-# Usage, sur un Mac : Scripts/watch-smoke.sh écran [écran…]
+# Usage, sur un Mac : Scripts/watch-smoke.sh écran[:démonstration] [écran…]
 set -uo pipefail
 cd "$(dirname "$0")/.."
 id=com.carlitack.cyberwatch.watchkitapp; out=$PWD/build/watch; mkdir -p "$out"
@@ -22,9 +22,10 @@ for s in microphone location motion; do xcrun simctl privacy "$udid" grant $s $i
 data=$(xcrun simctl get_app_container "$udid" $id data)
 bad=0
 for s in "$@"; do
-  pid=$(xcrun simctl launch --terminate-running-process "$udid" $id -cwScreen "$s" | awk '{print $NF}')
+  demo=aucune; [ "${s#*:}" = "$s" ] || demo=${s#*:}
+  pid=$(xcrun simctl launch --terminate-running-process "$udid" $id -cwScreen "${s%%:*}" -cwDemo "$demo" | awk '{print $NF}')
   sleep 8
-  xcrun simctl io "$udid" screenshot "$out/$s.png" > /dev/null 2>&1
+  xcrun simctl io "$udid" screenshot "$out/${s/:/-}.png" > /dev/null 2>&1
   # Jusqu'à 20 s de grâce : un simulateur lent se rattrape, une app figée jamais. Le retard est affiché.
   late=0
   while :; do

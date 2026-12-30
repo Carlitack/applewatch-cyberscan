@@ -126,9 +126,11 @@ struct PlacesSheet: View {
                 if !m.atlas.tracks.isEmpty {
                     Section("Mes trajets") {
                         ForEach(m.atlas.tracks) { t in
-                            VStack(alignment: .leading) {
-                                Text(t.name)
-                                Text("\(Measure.distance(t.distance)) · \(Measure.duration(t.duration))").font(.caption).foregroundStyle(CW.secondary)
+                            Button { m.show(t) } label: {
+                                VStack(alignment: .leading) {
+                                    Text(t.name).foregroundStyle(.white)
+                                    Text("\(Measure.distance(t.distance)) · \(Measure.duration(t.activeDuration)) · +\(Int(t.ascent)) m").font(.caption).foregroundStyle(CW.secondary)
+                                }
                             }.cyberRow().swipeActions { Button("Supprimer", systemImage: "trash", role: .destructive) { m.delete(t) } }
                         }
                     }

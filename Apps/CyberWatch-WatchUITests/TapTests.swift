@@ -58,6 +58,67 @@ final class TapTests: XCTestCase {
         }
     }
 
+    // MARK: Sorties
+
+    private func openOuting(_ extra: [String]) {
+        app.terminate()
+        app.launchArguments += extra
+        app.launch()
+    }
+    /// Une ligne de liste peut être sous le bord de l'écran.
+    private func reveal(_ e: XCUIElement) {
+        for _ in 0..<8 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(e.exists && e.isHittable, "introuvable : \(visibleButtons())")
+    }
+    private func finishOuting() {
+        app.buttons["Mesures"].tap()
+        let stop = app.buttons["Terminer"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["Moyenne"].waitForExistence(timeout: 15) || stop.waitForExistence(timeout: 5), "les mesures ne s'ouvrent pas")
+        shot("sortie-mesures")
+        reveal(stop)
+        stop.tap()
+        // La même étiquette, dans la demande de confirmation.
+        XCTAssertTrue(app.staticTexts["Terminer la sortie ?"].waitForExistence(timeout: 10), "la fin n'est pas confirmée")
+        app.buttons.matching(identifier: "Terminer").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+    }
+
+    func testOutingButtonsAnswer() {
+        openOuting(["-cwScreen", "outing", "-cwDemo", "carte"])
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 40), "la sortie ne s'affiche pas")
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 10), "la pause ne répond pas")
+        app.buttons["Reprendre"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+        if app.buttons["Vue plan"].exists { app.buttons["Vue plan"].tap() }
+        shot("sortie-plan")
+        app.buttons["Vue satellite"].tap()
+        XCTAssertTrue(app.buttons["Continuer"].waitForExistence(timeout: 10), "l'accord n'est pas demandé")
+        app.buttons["Continuer"].tap()
+        XCTAssertTrue(app.images["Photo aérienne"].waitForExistence(timeout: 60), "aucune photo")
+        shot("sortie-satellite")
+        app.buttons["Me suivre"].tap()
+        app.buttons["Vue plan"].tap()
+        XCTAssertTrue(app.buttons["Vue satellite"].waitForExistence(timeout: 10))
+        finishOuting()
+        XCTAssertTrue(app.buttons["Marche"].waitForExistence(timeout: 15), "la sortie ne se termine pas")
+        reveal(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Démonstration'")).firstMatch)
+        shot("sortie-enregistree")
+    }
+
+    func testOutingStartsFromTheHomeScreen() {
+        let row = app.buttons["Sortie"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        reveal(row)
+        row.tap()
+        XCTAssertTrue(app.buttons["Marche"].waitForExistence(timeout: 15))
+        app.buttons["Marche"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15), "la sortie ne démarre pas")
+        shot("sortie-depart")
+        finishOuting()
+        // Immobile, il n'y a rien à garder : l'app le dit au lieu d'enregistrer un trajet vide.
+        XCTAssertTrue(app.staticTexts["Sortie trop courte : rien n'a été enregistré."].waitForExistence(timeout: 15))
+    }
+
     // MARK: Cymatique
 
     private var figure: XCUIElement { app.images["Figure calculée"] }

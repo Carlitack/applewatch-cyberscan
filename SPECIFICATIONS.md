@@ -121,12 +121,13 @@ Carte d'Apple en plan, satellite ou satellite et rues, avec relief, circulation 
 - **Itinéraires** : à pied, à vélo, en voiture, jusqu'à trois choix, guidage vocal, recalcul après trois relevés hors du trajet.
 - **Trajet enregistré** : continue écran éteint ; iOS affiche alors son indicateur de localisation.
 - **Montre** : carte, points de l'iPhone, flèche et distance à vol d'oiseau. La flèche exige un nord géographique fiable.
+- **Sortie (montre)** : marche, course ou vélo. Tracé en direct sur la carte, distance, temps hors pauses, allure ou vitesse, dénivelé, temps par kilomètre avec vibration, fréquence cardiaque en option. Itinéraire vers un point ou retour au départ, avec vibration avant chaque manœuvre et recalcul. Continue écran éteint grâce au mode localisation, sans HealthKit. Enregistrée chaque minute, elle survit à un arrêt de l'app ; terminée, elle rejoint les trajets de l'iPhone dès qu'il est joignable.
 
 Limites : connexion nécessaire pour le fond de carte et les itinéraires, transports en commun ouverts dans Plans. Points et trajets restent dans un fichier de l'iPhone ; un fichier illisible n'est jamais remplacé.
 
 ## Montre seule
 
-Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, certificat, délai, en-têtes), DNS et RDAP, recherche CVE et catalogue CISA. Raccourcis Siri et bouton Action : radar, connexion, sites.
+Radar et guide chaud/froid, contrôle de connexion, suivi de 12 sites (état, certificat, délai, en-têtes), DNS et RDAP, recherche CVE et catalogue CISA. Raccourcis Siri et bouton Action : radar, connexion, sites, sortie.
 
 HTTPS uniquement : watchOS bloque Network.framework et les sockets pour les apps ordinaires, mais le simulateur les autorise (Apple TN3135). Scan de ports et SSH passent donc par l'iPhone.
 

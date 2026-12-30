@@ -1,3 +1,4 @@
+import Atlas
 import BluetoothAnalyzer
 import CryptoSecurity
 import CyberCore
@@ -11,6 +12,7 @@ import SceneKit
 import Survey
 import WatchBridge
 import AppAudit
+import SensorKit
 import ServiceAudit
 import WiFiAnalyzer
 import XCTest
@@ -130,6 +132,19 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(s.networkName, "Maison"); XCTAssertEqual(s.deviceCount, 40); XCTAssertEqual(s.unknownDevices, 1)
         XCTAssertNotNil(s.devices.first?.severity, "l'inconnu d'abord")
     }
+    func testWatchOutingsJoinTheMapOnce() throws {
+        let m = try app().map, d = Date(timeIntervalSince1970: 0)
+        var t = Track(name: "Marche")
+        t.add(GeoPoint(latitude: 43.6, longitude: 1.44), altitude: 100, accuracy: 5, at: d)
+        m.receive(try JSONEncoder().encode(t))
+        XCTAssertTrue(m.atlas.tracks.isEmpty, "un point seul n'est pas un trajet")
+        t.add(GeoPoint(latitude: 43.601, longitude: 1.44), altitude: 100, accuracy: 5, at: d + 60)
+        let file = try JSONEncoder().encode(t)
+        m.receive(file); m.receive(file); m.receive(Data("abîmé".utf8))
+        XCTAssertEqual(m.atlas.tracks, [t])
+        m.show(t); XCTAssertEqual(m.shown?.id, t.id)
+        m.delete(t); XCTAssertNil(m.shown); XCTAssertTrue(m.atlas.tracks.isEmpty)
+    }
     func testMapPointsReachTheWatch() async throws {
         let a = try app(), m = a.map
         m.beginPlacing()
@@ -180,7 +195,7 @@ final class AppTests: XCTestCase {
     func testPlansAreKeptRenamedAndDeleted() throws {
         let s = try app().survey, id = try XCTUnwrap(s.buildings.first?.id), room = try XCTUnwrap(s.buildings.first?.plan.rooms.first?.id)
         s.change(id) { $0.plan.rename(room, to: "Atelier"); $0.name = "Grange" }
-        s.keep(Measure(kind: .distance, value: 1.2, margin: 0.02), name: " ")
+        s.keep(.init(kind: .distance, value: 1.2, margin: 0.02), name: " ")
         s.reload()
         XCTAssertEqual(s.building(id)?.name, "Grange")
         XCTAssertEqual(s.building(id)?.plan.rooms.first?.name, "Atelier")
