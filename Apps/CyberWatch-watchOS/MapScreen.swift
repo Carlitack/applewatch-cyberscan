@@ -8,7 +8,7 @@ import WatchBridge
 
 private extension DashboardSnapshot.PlaceItem {
     var point: GeoPoint { GeoPoint(latitude: latitude, longitude: longitude) }
-    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+    var coordinate: CLLocationCoordinate2D { point.coordinate }
     // Une valeur inconnue vient d'une app iPhone plus récente : repère vert.
     var symbol: String { (Place.Icon(rawValue: icon) ?? .pin).symbol }
     var color: Color {
@@ -70,6 +70,7 @@ struct GuideScreen: View {
                 Text(d <= max(gps.accuracy, 10) ? "Vous y êtes" : "à vol d'oiseau").font(.caption2).foregroundStyle(CW.secondary)
             } else { ProgressView() }
             Text(gps.status).font(.caption2).foregroundStyle(gps.here == nil ? CW.orange : CW.secondary)
+            NavigationLink { OutingScreen(target: .init(name: name, point: target)) } label: { Label("Itinéraire", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }.font(.caption)
         }
         .navigationTitle(name).onAppear { gps.start(); compass.start(geographic: true) }.onDisappear { gps.stop(); compass.stop() }
     }

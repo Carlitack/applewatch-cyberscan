@@ -135,6 +135,8 @@ final class MapModel {
     private(set) var hasArrived = false
     var speaks = true { didSet { if !speaks { voice.stopSpeaking(at: .immediate) } } }
     private(set) var track: Track?
+    /// Trajet enregistré, affiché à la demande.
+    private(set) var shown: Track?
 
     @ObservationIgnored var onPlacesChange: (() -> Void)?
     @ObservationIgnored private let manager = CLLocationManager()
@@ -278,7 +280,7 @@ final class MapModel {
         }
     }
     func summary(of d: Discovery) async -> String? { try? await discovery.summary(of: d.id) }
-    func clearResults() { results = []; discoveries = []; resultsTitle = "" }
+    func clearResults() { results = []; discoveries = []; resultsTitle = ""; shown = nil }
 
     private func run(_ body: () async throws -> Void) async {
         request += 1
@@ -329,7 +331,7 @@ final class MapModel {
         save()
     }
     func delete(_ p: Place) { atlas.places.removeAll { $0.id == p.id }; save() }
-    func delete(_ t: Track) { atlas.tracks.removeAll { $0.id == t.id }; save() }
+    func delete(_ t: Track) { if shown?.id == t.id { shown = nil }; atlas.tracks.removeAll { $0.id == t.id }; save() }
     func export() -> ExportFile? {
         services.attempt { try ExportFile(name: "cyberwatch-carte.gpx", data: GPX.export(places: atlas.places, tracks: atlas.tracks)) }
     }
@@ -346,6 +348,17 @@ final class MapModel {
         track = nil
         updateBackground()
         if t.fixes.count > 1 { atlas.tracks.insert(t, at: 0); save() } else { services.message = "Trajet trop court : rien n'a été enregistré." }
+    }
+
+    func show(_ t: Track) {
+        sheet = nil; shown = t
+        frame(t.fixes.map(\.point))
+    }
+    /// Sortie enregistrée par la montre. Peut arriver deux fois si la confirmation s'est perdue.
+    func receive(_ file: Data) {
+        guard let t = try? JSONDecoder().decode(Track.self, from: file), t.fixes.count > 1, !atlas.tracks.contains(where: { $0.id == t.id }) else { return }
+        atlas.tracks.insert(t, at: 0)
+        save()
     }
 
     // MARK: Itinéraire et guidage

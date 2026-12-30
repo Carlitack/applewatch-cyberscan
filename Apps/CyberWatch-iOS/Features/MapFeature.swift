@@ -51,6 +51,7 @@ struct MapView: View {
                 ForEach(Array(m.routes.enumerated()).filter { !m.isGuiding || $0.offset == m.chosen }, id: \.offset) { i, r in
                     MapPolyline(r.polyline).stroke(i == m.chosen ? Color.blue : Color.gray.opacity(0.7), lineWidth: i == m.chosen ? 7 : 5)
                 }
+                if let t = m.shown { ForEach(Array(t.lines(limit: 2000).enumerated()), id: \.offset) { _, l in MapPolyline(coordinates: l.map(\.coordinate)).stroke(CW.orange, lineWidth: 5) } }
                 if let t = m.track, t.fixes.count > 1 { MapPolyline(coordinates: t.fixes.map(\.point.coordinate)).stroke(CW.orange, lineWidth: 5) }
             }
             .mapStyle(style)
@@ -157,7 +158,7 @@ struct MapView: View {
             Button { m.sheet = .places } label: { round("list.star") }.accessibilityLabel("Mes points et trajets")
             Button { m.track == nil ? m.startTrack() : m.stopTrack() } label: { round(m.track == nil ? "record.circle" : "stop.circle.fill", m.track == nil ? CW.green : CW.red) }
                 .accessibilityLabel(m.track == nil ? "Enregistrer mon trajet" : "Arrêter l'enregistrement")
-            if !m.results.isEmpty || !m.discoveries.isEmpty { Button { m.clearResults() } label: { round("xmark") }.accessibilityLabel("Effacer les résultats") }
+            if !m.results.isEmpty || !m.discoveries.isEmpty || m.shown != nil { Button { m.clearResults() } label: { round("xmark") }.accessibilityLabel("Effacer les résultats") }
         }.padding(.trailing, 10)
     }
     private func round(_ symbol: String, _ color: Color = CW.green) -> some View {

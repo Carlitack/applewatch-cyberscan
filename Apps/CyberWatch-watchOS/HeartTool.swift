@@ -16,10 +16,14 @@ final class HeartTool {
     var isOn: Bool { wanted }
     @ObservationIgnored private var limit: Task<Void, Never>?
     private static let maximumMinutes = 30
+    @ObservationIgnored private var isLimited = true
 
-    func start() {
+    /// Pendant une sortie, le capteur s'arrête avec elle et non au bout de trente minutes.
+    func start(limited: Bool = true) {
         guard !wanted else { return }
         wanted = true
+        isLimited = limited
+        if !limited { stats = HeartStats() }
         guard HKHealthStore.isHealthDataAvailable() else { status = "Santé indisponible sur cette montre"; return }
         status = "Autorisation Santé…"
         ToolTrace.mark("Cœur : autorisation")
@@ -70,6 +74,7 @@ final class HeartTool {
         status = "Actif"
         ToolTrace.mark("Cœur : mesure")
         limit?.cancel()
+        guard isLimited else { return }
         limit = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.maximumMinutes * 60))
             guard !Task.isCancelled, let self else { return }

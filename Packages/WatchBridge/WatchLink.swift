@@ -14,6 +14,8 @@ public final class WatchLink {
     public private(set) var lastError: String?
 
     @ObservationIgnored public var onMessage: (@MainActor (WatchMessage) async -> WatchMessage?)?
+    /// Contenu d'un fichier envoyé par l'autre app.
+    @ObservationIgnored public var onFile: (@MainActor (Data) -> Void)?
     @ObservationIgnored public var onStateChange: (@MainActor () -> Void)?
     @ObservationIgnored private var hasHeardFromCounterpart = false
     @ObservationIgnored private var proxy: SessionProxy?
@@ -45,6 +47,13 @@ public final class WatchLink {
     public func queue(_ message: WatchMessage) {
         guard WCSession.default.activationState == .activated, let data = try? message.encoded() else { return }
         WCSession.default.transferUserInfo(["m": data])
+    }
+
+    /// Livraison garantie d'un fichier trop gros pour un message. Il est supprimé une fois remis ; d'ici là, le redemander est sans effet.
+    public func transfer(_ file: URL) {
+        let s = WCSession.default
+        guard s.activationState == .activated, !s.outstandingFileTransfers.contains(where: { $0.file.fileURL.lastPathComponent == file.lastPathComponent }) else { return }
+        s.transferFile(file, metadata: nil)
     }
 
     /// Dernier état connu : seul le plus récent est conservé par le système.
@@ -84,6 +93,8 @@ public final class WatchLink {
         onStateChange?()
     }
 
+    fileprivate func receive(file: Data) { onFile?(file) }
+
     fileprivate func receive(_ data: Data) async -> Data {
         // Un message reçu prouve la présence de l'autre app, même si le système tarde à la déclarer installée.
         if !hasHeardFromCounterpart { hasHeardFromCounterpart = true; refreshState() }
@@ -117,6 +128,14 @@ private final class SessionProxy: NSObject, WCSessionDelegate, @unchecked Sendab
     func session(_ s: WCSession, didReceiveMessageData data: Data, replyHandler: @escaping (Data) -> Void) {
         let reply = UncheckedReply(send: replyHandler)
         Task { @MainActor [weak link] in reply.send(await link?.receive(data) ?? Data()) }
+    }
+    func session(_ s: WCSession, didFinish transfer: WCSessionFileTransfer, error: (any Error)?) {
+        if error == nil { try? FileManager.default.removeItem(at: transfer.file.fileURL) }
+    }
+    /// Le système supprime le fichier au retour de cette méthode : il est lu ici.
+    func session(_ s: WCSession, didReceive file: WCSessionFile) {
+        guard let data = try? Data(contentsOf: file.fileURL) else { return }
+        Task { @MainActor [weak link] in link?.receive(file: data) }
     }
     func session(_ s: WCSession, didReceiveUserInfo info: [String: Any]) { deliver(info) }
     func session(_ s: WCSession, didReceiveApplicationContext context: [String: Any]) { deliver(context) }

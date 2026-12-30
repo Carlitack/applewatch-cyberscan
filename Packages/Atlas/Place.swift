@@ -47,6 +47,10 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
     public var name: String
     public private(set) var fixes: [Fix] = []
     public private(set) var distance = 0.0
+    /// Rang du premier relevé après chaque pause. Optionnels : absents des trajets déjà enregistrés.
+    public private(set) var breaks: [Int]?
+    /// Durée hors pauses, connue des sorties de la montre.
+    public private(set) var active: TimeInterval?
     public init(id: UUID = UUID(), name: String) { self.id = id; self.name = name }
 
     /// Ignore les relevés imprécis et le tremblement du GPS à l'arrêt, qui gonfleraient la distance.
@@ -54,13 +58,20 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
     public mutating func add(_ p: GeoPoint, altitude: Double?, accuracy: Double, at date: Date) -> Bool {
         guard (0...30).contains(accuracy) else { return false }
         if let last = fixes.last {
-            let d = last.point.distance(to: p)
-            guard date > last.date, d >= max(5, accuracy / 2) else { return false }
-            distance += d
+            guard date > last.date else { return false }
+            // Le chemin fait pendant une pause ne compte pas.
+            if breaks?.last != fixes.count {
+                let d = last.point.distance(to: p)
+                guard d >= max(5, accuracy / 2) else { return false }
+                distance += d
+            }
         }
         fixes.append(Fix(latitude: p.latitude, longitude: p.longitude, altitude: altitude, date: date))
         return true
     }
+    /// Coupe le tracé : le prochain relevé ouvrira un nouveau tronçon.
+    mutating func interrupt() { if !fixes.isEmpty, breaks?.last != fixes.count { breaks = (breaks ?? []) + [fixes.count] } }
+    mutating func close(active: TimeInterval) { self.active = active }
     public var duration: TimeInterval { fixes.first.flatMap { a in fixes.last.map { $0.date.timeIntervalSince(a.date) } } ?? 0 }
 }
 
@@ -96,11 +107,15 @@ public enum GPX {
             x += "</wpt>\n"
         }
         for t in tracks {
-            x += "<trk><name>\(escape(t.name))</name><trkseg>\n"
-            for f in t.fixes {
-                x += "<trkpt lat=\"\(f.latitude)\" lon=\"\(f.longitude)\">" + (f.altitude.map { "<ele>\($0)</ele>" } ?? "") + "<time>\(iso.string(from: f.date))</time></trkpt>\n"
+            x += "<trk><name>\(escape(t.name))</name>"
+            for s in t.segments {
+                x += "<trkseg>\n"
+                for f in s {
+                    x += "<trkpt lat=\"\(f.latitude)\" lon=\"\(f.longitude)\">" + (f.altitude.map { "<ele>\($0)</ele>" } ?? "") + "<time>\(iso.string(from: f.date))</time></trkpt>\n"
+                }
+                x += "</trkseg>"
             }
-            x += "</trkseg></trk>\n"
+            x += "</trk>\n"
         }
         return Data((x + "</gpx>\n").utf8)
     }

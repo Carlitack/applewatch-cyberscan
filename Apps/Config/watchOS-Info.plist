@@ -7,6 +7,7 @@
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>workout-processing</string>
+		<string>location</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Pour afficher votre fréquence cardiaque en direct. Elle reste sur la montre et n'est jamais enregistrée par l'app.</string>
@@ -17,6 +18,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pour le sonomètre : mesurer le niveau sonore ambiant.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pour la boussole et le retour au point enregistré. La position reste sur la montre.</string>
+	<string>Pour la carte, la boussole, le retour au point et vos sorties. Le tracé reste sur la montre et votre iPhone.</string>
 </dict>
 </plist>

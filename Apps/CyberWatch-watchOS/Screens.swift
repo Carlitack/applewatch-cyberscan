@@ -27,6 +27,13 @@ struct DashboardScreen: View {
             if let e = model.latest { CommandRow(entry: e) }
             Section("Sur la montre") {
                 link("Carte", "map.fill", nil) { MapScreen() }
+                NavigationLink { OutingScreen() } label: {
+                    HStack {
+                        Label("Sortie", systemImage: "figure.walk")
+                        Spacer()
+                        if let o = OutingModel.shared.outing { Image(systemName: o.isPaused ? "pause.circle.fill" : "record.circle").foregroundStyle(CW.orange).accessibilityLabel(o.isPaused ? "En pause" : "En cours") }
+                    }
+                }
                 link("Radar", "dot.radiowaves.left.and.right", nil) { RadarScreen() }
                 link("Connexion", "bolt.horizontal.fill", nil) { InternetScreen() }
                 NavigationLink { SitesScreen() } label: {
@@ -76,7 +83,7 @@ struct DashboardScreen: View {
             switch s { case .radar: RadarScreen(); case .internet: InternetScreen(); case .sites: SitesScreen(); case .cve: CVEScreen()
             case .level: LevelScreen(); case .magnet: MagnetScreen(); case .compass: CompassScreen(); case .baro: BaroScreen()
             case .sound: SoundScreen(); case .steps: StepScreen(); case .shake: ShakeScreen(); case .chrono: ChronoScreen()
-            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen()
+            case .sweep: SweepScreen(); case .waypoint: WaypointScreen(); case .diagnostic: DiagnosticScreen(); case .heart: HeartScreen(); case .map: MapScreen(); case .outing: OutingScreen()
             case .lab: LabScreen(); case .labStop: LabStopScreen() }
         }
         .alert("Impossible", isPresented: Binding(get: { tools.message != nil }, set: { if !$0 { tools.message = nil } })) { Button("OK") {} } message: { Text(tools.message ?? "") }

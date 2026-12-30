@@ -60,7 +60,7 @@ Un **score de sécurité** résume l'ensemble. Un indicateur non mesuré en est 
 
 | Sécurité | Terrain | Mesures |
 |---|---|---|
-| Radar et guide chaud / froid | Carte, guidage vers vos points, retour au point (GPS) | Niveau à bulle |
+| Radar et guide chaud / froid | Carte, guidage vers vos points, retour au point (GPS), sorties enregistrées | Niveau à bulle |
 | Balayage Bluetooth d'une pièce | Boussole | Magnétomètre |
 | Suivi de 12 sites : état, certificat | Podomètre | Baromètre et tendance |
 | Recherche de CVE, catalogue CISA | Chronomètre, lampe | Sonomètre (approximatif), secousses |

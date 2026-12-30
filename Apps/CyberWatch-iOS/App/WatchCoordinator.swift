@@ -28,6 +28,7 @@ final class WatchCoordinator {
 
     func start() {
         link.onMessage = { [weak self] in await self?.handle($0) }
+        link.onFile = { [weak self] in self?.map.receive($0) }
         link.onStateChange = { [weak self] in self?.republish() }
         lab.onChange { [weak self] in self?.link.publish(lab: $0) }
         link.activate()
