@@ -42,6 +42,7 @@ Essais sur 30 pièces jamais utilisées pour le réglage, scannées avec un iPad
 |---|---|---|
 | Sans vraie mesure | 2,4 cm | 5,3 cm |
 | Avec une vraie mesure dans la pièce (104 distances) | 1,0 cm | 3,6 cm |
+| Hauteur sous plafond, sans vraie mesure (56 scans) | 1,6 cm | 3,3 cm |
 
 Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, pas ceux d'un scan RoomPlan. Aucun essai n'a encore été fait avec un iPhone 17 Pro.
 
