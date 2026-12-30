@@ -20,6 +20,20 @@ public struct SurveyArchive: Sendable {
     public func model(_ id: UUID) -> URL { folder(id).appending(path: "batiment.usdz") }
     public func hasModel(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: model(id).path) }
 
+    private func raw(_ id: UUID) -> URL { folder(id).appending(path: "releve.cwscan") }
+    public func hasRecording(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: raw(id).path) }
+    public func recording(_ id: UUID) throws -> Data { try Data(contentsOf: raw(id)) }
+    /// Volumineux, et inutile pour lire le plan : absent des sauvegardes iCloud.
+    public func save(_ r: Recording, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
+        try write(r.data, to: raw(id))
+        #if canImport(Darwin)
+        var url = raw(id), v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        try url.setResourceValues(v)
+        #endif
+    }
+
     /// Du plus récent au plus ancien. Un plan illisible est laissé en place, sans cacher les autres.
     public func load() throws -> [Building] {
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }

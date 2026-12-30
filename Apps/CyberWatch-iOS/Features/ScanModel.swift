@@ -33,6 +33,10 @@ final class ScanModel: SurveyStation {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let barometer = PhoneBarometer()
     @ObservationIgnored private var altitude: Double?
+    /// Points du LiDAR de tout le bâtiment : ils servent à remesurer chaque mur.
+    @ObservationIgnored private var recorder = Recorder()
+    /// Heure de la dernière image avant la pièce en cours, à l'horloge d'ARKit.
+    @ObservationIgnored private var before = -Double.infinity
 
     init(_ s: SurveyModel) {
         survey = s
@@ -137,12 +141,16 @@ final class ScanModel: SurveyStation {
         counts = Counts()
         altitude = barometer.altitude
         startedAt = Date()
+        before = recorder.frames.last?.time ?? -.infinity
         phase = .scanning
         view.captureSession.run(configuration: RoomCaptureSession.Configuration())
         ticker = Task { [weak self] in
+            var turn = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(300))
-                self?.watchOver()
+                try? await Task.sleep(for: .milliseconds(100))
+                self?.record()
+                turn += 1
+                if turn % 3 == 0 { self?.watchOver() }
             }
         }
     }
@@ -172,6 +180,18 @@ final class ScanModel: SurveyStation {
         ar.pause()
     }
 
+    /// Garde cinq images de profondeur par seconde, quand le repérage est sûr. RoomPlan règle lui-même la caméra :
+    /// s'il ne demande pas la profondeur, rien n'est gardé, et le plan dit que ses murs n'ont pas été remesurés.
+    private func record() {
+        guard phase == .scanning, let f = ar.currentFrame, case .normal = f.camera.trackingState, recorder.wants(f.timestamp), let k = Keyframe(f) else { return }
+        recorder.add(k)
+    }
+    /// Remesure les murs à partir des points, hors de l'écran : quelques secondes pour un grand logement.
+    private func measured(_ scans: [RoomScan]) async -> FloorPlan {
+        let r = Recording(scans: scans, frames: recorder.frames), bias = survey.phoneBias
+        return await Task.detached(priority: .userInitiated) { r.plan(bias: bias) }.value
+    }
+
     /// Ce que RoomPlan ne signale pas : repérage perdu, scan trop long, iPhone trop chaud.
     private func watchOver() {
         guard phase == .scanning else { return }
@@ -196,16 +216,19 @@ final class ScanModel: SurveyStation {
     private func ended(_ data: CapturedRoomData, _ error: (any Error)?) async {
         ticker?.cancel(); ticker = nil
         setAdvice(nil)
-        guard !isDiscarding else { phase = .ready; return }
+        guard !isDiscarding else { recorder.forget(after: before); phase = .ready; return }
         phase = .working("Mise en plan")
         do {
             let room = try await Self.build(data)
             guard !room.walls.isEmpty else { throw CyberError.unavailable("Aucun mur trouvé. Recommencez en visant les murs, du sol au plafond.") }
             captured.append(room)
             rooms.append(room.scan(altitude: altitude))
-            keep(FloorPlan(scans: rooms))
             problem = error.map(Self.explain)
-        } catch let failure { problem = Self.explain(error ?? failure) }
+            // Gardé tout de suite, puis remplacé par le plan remesuré.
+            keep(FloorPlan(scans: rooms, bias: survey.phoneBias))
+            phase = .working("Mesure des murs")
+            keep(await measured(rooms))
+        } catch let failure { recorder.forget(after: before); problem = Self.explain(error ?? failure) }
         phase = .ready
     }
     private nonisolated static func build(_ d: CapturedRoomData) async throws -> CapturedRoom { try await RoomBuilder(options: [.beautifyObjects]).capturedRoom(from: d) }
@@ -217,20 +240,30 @@ final class ScanModel: SurveyStation {
         phase = .working("Assemblage du bâtiment")
         ar.pause()
         let model = survey.archive.model(building)
+        var scans = rooms
         do {
             if captured.count == 1 { try captured[0].export(to: model) }
             else {
                 let s = try await Self.assemble(captured)
                 // Altitudes relevées pièce par pièce : à rattacher aux pièces assemblées.
                 let known = Dictionary(zip(captured.map(\.identifier), rooms.map(\.altitude)), uniquingKeysWith: { a, _ in a })
-                let scans = s.rooms.enumerated().map { i, r in r.scan(altitude: known[r.identifier] ?? (s.rooms.count == rooms.count ? rooms[i].altitude : nil)) }
-                if scans.count == rooms.count { keep(FloorPlan(scans: scans)) }
+                let joined = s.rooms.enumerated().map { i, r in r.scan(altitude: known[r.identifier] ?? (s.rooms.count == rooms.count ? rooms[i].altitude : nil)) }
+                if joined.count == rooms.count { scans = joined; keep(await measured(joined)) }
                 try s.export(to: model)
             }
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: model.path)
         } catch { survey.report("Le plan est gardé, mais sans le modèle 3D d'Apple : \(Self.explain(error))") }
+        await saveRecording(scans, of: building)
         phase = .ready
         finished = building
+    }
+
+    /// Le relevé brut permet de refaire le calcul plus tard. Son absence n'empêche rien.
+    private func saveRecording(_ scans: [RoomScan], of building: UUID) async {
+        guard !recorder.frames.isEmpty else { return }
+        let r = Recording(scans: scans, frames: recorder.frames), archive = survey.archive
+        do { try await Task.detached(priority: .userInitiated) { try archive.save(r, for: building) }.value }
+        catch { survey.report("Le plan est gardé, mais pas le relevé brut : \(error.localizedDescription)") }
     }
 
     private static func explain(_ e: any Error) -> String {

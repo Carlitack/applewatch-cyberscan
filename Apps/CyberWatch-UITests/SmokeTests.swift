@@ -86,6 +86,10 @@ final class SmokeTests: XCTestCase {
         app.buttons["Corriger"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 1' AND label CONTAINS '5,10 m'")).firstMatch.waitForExistence(timeout: 5)); shot("64-echelle")
         app.navigationBars.buttons.firstMatch.tap()
+        // La vraie mesure reste visible, et peut être annulée.
+        let kept = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mur 1, Salon' AND label CONTAINS '5,10 m'")).firstMatch
+        for _ in 0..<6 where !kept.exists { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(kept.waitForExistence(timeout: 5)); shot("64b-verifie")
 
         let pdf = app.buttons["Plan coté (PDF)"]
         for _ in 0..<8 where !(pdf.exists && pdf.isHittable) { app.swipeUp(velocity: .slow) }

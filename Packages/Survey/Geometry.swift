@@ -8,9 +8,10 @@ func norm(_ v: V3) -> Double { (v * v).sum().squareRoot() }
 func dot(_ a: V3, _ b: V3) -> Double { (a * b).sum() }
 func cross(_ a: V3, _ b: V3) -> V3 { V3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
 func cross(_ a: V2, _ b: V2) -> Double { a.x * b.y - a.y * b.x }
+func dotted(_ a: V2, _ b: V2) -> Double { a.x * b.x + a.y * b.y }
 
 /// Position et orientation d'une surface ou d'un objet. Axe y vers le haut, comme ARKit.
-public struct Pose: Sendable, Equatable {
+public struct Pose: Codable, Sendable, Equatable {
     public var x: V3, y: V3, z: V3, center: V3
     public init(x: V3, y: V3, z: V3, center: V3) { self.x = x; self.y = y; self.z = z; self.center = center }
     func world(_ p: V3) -> V3 { center + x * p.x + y * p.y + z * p.z }

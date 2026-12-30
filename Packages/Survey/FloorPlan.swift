@@ -1,9 +1,9 @@
 import Foundation
 
 /// Ce que le scan d'une pièce a relevé, avant mise en plan.
-public struct RoomScan: Sendable {
-    public struct Surface: Sendable {
-        public enum Kind: Sendable { case wall, floor, opening(FloorPlan.Opening.Kind) }
+public struct RoomScan: Codable, Sendable {
+    public struct Surface: Codable, Sendable {
+        public enum Kind: Codable, Sendable { case wall, floor, opening(FloorPlan.Opening.Kind) }
         public var id: UUID, kind: Kind, pose: Pose, width: Double, height: Double
         /// Contour dans le plan de la surface ; vide : un rectangle.
         public var corners: [V3], parent: UUID?, isSure: Bool, isCurved: Bool
@@ -12,7 +12,7 @@ public struct RoomScan: Sendable {
             self.corners = corners; self.parent = parent; self.isSure = isSure; self.isCurved = isCurved
         }
     }
-    public struct Object: Sendable {
+    public struct Object: Codable, Sendable {
         public var kind: FloorPlan.Item.Kind, pose: Pose, size: V3
         public init(kind: FloorPlan.Item.Kind, pose: Pose, size: V3) { self.kind = kind; self.pose = pose; self.size = size }
     }
@@ -74,15 +74,35 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             return (t.0 + t.1 + t.2) / 3
         }
     }
-    /// Longueur vérifiée au mètre ou au laser, dont l'échelle du plan a été déduite.
-    public struct Reference: Codable, Sendable, Equatable { public var measured: Double, actual: Double, date: Date }
+    /// Vraie mesure, au mètre ou au laser : un mur, ou la hauteur d'une pièce. Tout le plan s'y ajuste.
+    public struct Check: Codable, Sendable, Equatable, Identifiable {
+        public var id: UUID { target }
+        /// Mur ou pièce.
+        public var target: UUID
+        /// Ce que le scan seul donnait, et la vraie valeur.
+        public var measured: Double, actual: Double, date: Date
+        /// Ce qui reste d'écart une fois le plan ajusté à toutes les mesures.
+        public var gap: Double
+        /// Une mesure qui contredit les autres : à refaire.
+        public var isDoubtful: Bool
+    }
+    /// Deux écarts types. Sur les essais ARKitScenes, l'erreur réelle y tient dans 89 à 98 % des cas selon les lots.
+    struct Margins: Codable, Sendable, Equatable { var walls: [UUID: Double] = [:], areas: [UUID: Double] = [:], heights: [UUID: Double] = [:], total = 0.0 }
 
-    public private(set) var walls: [Wall] = []
-    public private(set) var openings: [Opening] = []
-    public private(set) var items: [Item] = []
-    public private(set) var rooms: [Room] = []
-    public private(set) var scale = 1.0
-    public private(set) var reference: Reference?
+    private var shape = Shape()
+    /// Le plan tel que scanné, avant les vraies mesures : on peut toujours y revenir.
+    private var surveyed = Shape()
+    private var margins = Margins()
+    public private(set) var precision: Precision?
+    public private(set) var checks: [Check] = []
+    /// Erreur d'échelle supposée au départ, et celle déduite des vraies mesures.
+    public private(set) var prior = Bias.unknown
+    public private(set) var bias = Bias.unknown
+
+    public var walls: [Wall] { shape.walls }
+    public var openings: [Opening] { shape.openings }
+    public var items: [Item] { shape.items }
+    public var rooms: [Room] { shape.rooms }
 
     public var area: Double { rooms.reduce(0) { $0 + $1.area } }
     public var storeys: [Int] { Set(rooms.map(\.storey)).sorted() }
@@ -97,7 +117,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Construction
 
-    public init(scans: [RoomScan]) {
+    /// `precision` vient de `Refiner`, avec les mêmes pièces corrigées. Sans elle, les murs sont ceux du scan d'Apple.
+    public init(scans: [RoomScan], precision: Precision? = nil, bias: Bias = .unknown) {
         // Plan redressé : la direction dominante des murs devient horizontale. Angle × 4 : un mur et sa perpendiculaire comptent pareil.
         var c = 0.0, s = 0.0
         for scan in scans { for w in scan.surfaces { if case .wall = w.kind { let a = atan2(w.pose.x.z, w.pose.x.x) * 4; c += w.width * cos(a); s += w.width * sin(a) } } }
@@ -117,7 +138,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
                 let half = x.pose.x * (x.width / 2), a = flat(x.pose.center - half), b = flat(x.pose.center + half), bottom = x.pose.center.y - x.height / 2
                 switch x.kind {
                 case .wall: own.append(Wall(id: x.id, room: scan.id, start: a, end: b, base: bottom, height: x.height, storey: storey, isSure: x.isSure, isCurved: x.isCurved))
-                case .opening(let k): openings.append(Opening(id: x.id, room: scan.id, kind: k, start: a, end: b, base: bottom, height: x.height, storey: storey, wall: x.parent))
+                case .opening(let k): shape.openings.append(Opening(id: x.id, room: scan.id, kind: k, start: a, end: b, base: bottom, height: x.height, storey: storey, wall: x.parent))
                 case .floor:
                     let corners = x.corners.count > 2 ? x.corners : [V3(-x.width / 2, -x.height / 2, 0), V3(x.width / 2, -x.height / 2, 0), V3(x.width / 2, x.height / 2, 0), V3(-x.width / 2, x.height / 2, 0)]
                     let p = corners.map { flat(x.pose.world($0)) }
@@ -130,18 +151,24 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             if detected < 0.5 || (chained.isClosed && !(0.7...1.4 ~= detected / enclosed)) { ground = [] }
             let title = scan.name ?? "Pièce"
             used[title, default: 0] += 1
-            rooms.append(Room(id: scan.id, name: used[title]! > 1 || scan.name == nil ? "\(title) \(used[title]!)" : title,
+            shape.rooms.append(Room(id: scan.id, name: used[title]! > 1 || scan.name == nil ? "\(title) \(used[title]!)" : title,
                               outline: ground.isEmpty ? chained.points : ground, base: base, height: total > 0 ? own.reduce(0) { $0 + $1.height * $1.length } / total : 0,
                               storey: storey, isComplete: !ground.isEmpty || chained.isClosed, altitude: scan.altitude))
-            walls += own
+            shape.walls += own
             for o in scan.objects {
                 let a = flat(o.pose.x)
-                items.append(Item(id: UUID(), room: scan.id, kind: o.kind, center: flat(o.pose.center), size: V2(o.size.x, o.size.z), angle: atan2(a.y, a.x), base: o.pose.center.y - o.size.y / 2, height: o.size.y, storey: storey))
+                shape.items.append(Item(id: UUID(), room: scan.id, kind: o.kind, center: flat(o.pose.center), size: V2(o.size.x, o.size.z), angle: atan2(a.y, a.x), base: o.pose.center.y - o.size.y / 2, height: o.size.y, storey: storey))
             }
         }
         // Origine dans le coin haut gauche du bâtiment, sol du premier niveau à zéro.
         let corners = storeys.map(bounds), low = corners.dropFirst().reduce(corners.first?.min ?? .zero) { pointwiseMin($0, $1.min) }, ground = levels.first ?? 0
-        transform(points: { $0 - low }, heights: { $0 - ground }, factor: 1)
+        shape.transform(points: { $0 - low }, heights: { $0 - ground }, factor: 1)
+        // Murs et contours disent la même chose : chaque coin est le croisement de deux murs.
+        surveyed = Frame(shape).shape(shape.walls.map { ($0.start, 0, 0) })
+        self.precision = precision
+        if let precision { for i in precision.walls.indices { let p = precision.walls[i].pivot; self.precision!.walls[i].pivot = flat(V3(p.x, 0, p.y)) - low } }
+        prior = bias
+        adjust()
     }
 
     /// Enchaîne les murs bout à bout. Un coin est le croisement des deux murs, ou le milieu de l'écart s'ils sont alignés.
@@ -165,11 +192,29 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         return (points, gap < 0.6)
     }
 
-    private mutating func transform(points f: (V2) -> V2, heights h: (Double) -> Double, factor k: Double) {
-        for i in walls.indices { walls[i].start = f(walls[i].start); walls[i].end = f(walls[i].end); walls[i].base = h(walls[i].base); walls[i].height *= k }
-        for i in openings.indices { openings[i].start = f(openings[i].start); openings[i].end = f(openings[i].end); openings[i].base = h(openings[i].base); openings[i].height *= k }
-        for i in items.indices { items[i].center = f(items[i].center); items[i].size *= k; items[i].base = h(items[i].base); items[i].height *= k }
-        for i in rooms.indices { rooms[i].outline = rooms[i].outline.map(f); rooms[i].base = h(rooms[i].base); rooms[i].height *= k }
+    // MARK: Fichiers
+
+    private enum Key: String, CodingKey { case surveyed, precision, checks, prior }
+    /// Plans enregistrés avant les vraies mesures multiples.
+    private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
+    /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
+    public func encode(to e: any Encoder) throws {
+        var c = e.container(keyedBy: Key.self)
+        try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
+    }
+    public init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: Key.self)
+        if c.contains(.surveyed) {
+            surveyed = try c.decode(Shape.self, forKey: .surveyed); precision = try c.decodeIfPresent(Precision.self, forKey: .precision)
+            if let p = precision, p.covariance.count != p.walls.count * p.walls.count * 4 { precision = nil }
+            checks = try c.decode([Check].self, forKey: .checks); prior = try c.decode(Bias.self, forKey: .prior)
+        } else {
+            let o = try d.container(keyedBy: OldKey.self)
+            surveyed = Shape(walls: try o.decode([Wall].self, forKey: .walls), openings: try o.decode([Opening].self, forKey: .openings), items: try o.decode([Item].self, forKey: .items), rooms: try o.decode([Room].self, forKey: .rooms))
+            // Ce plan était déjà à l'échelle d'une vraie mesure.
+            if o.contains(.reference), try !o.decodeNil(forKey: .reference) { prior = Bias(scale: 0, sigma: 0.003) }
+        }
+        adjust()
     }
 
     // MARK: Retouches
@@ -177,32 +222,126 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public mutating func rename(_ room: UUID, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = rooms.firstIndex(where: { $0.id == room }) else { return }
-        rooms[i].name = String(n.prefix(60))
+        shape.rooms[i].name = String(n.prefix(60)); surveyed.rooms[i].name = shape.rooms[i].name
     }
 
-    public enum CalibrationError: LocalizedError, Equatable {
+    public enum CheckError: LocalizedError, Equatable {
         case unlikely(Double)
         public var errorDescription: String? {
             guard case .unlikely(let measured) = self else { return nil }
-            return "Trop loin de la longueur scannée (\(Units.metres(measured))). Vérifiez l'unité, en mètres, et le mur choisi."
+            return "Trop loin de la longueur scannée (\(Units.metres(measured))). Vérifiez l'unité, en mètres, et ce que vous avez mesuré."
         }
     }
-    /// Met tout le plan à l'échelle d'une longueur connue. Corrige une erreur d'échelle, pas une déformation.
-    public mutating func calibrate(wall id: UUID, actual: Double, at date: Date = Date()) throws {
-        guard let w = walls.first(where: { $0.id == id }) else { return }
-        let k = actual / w.length
-        guard k.isFinite, 0.85...1.15 ~= k * scale else { throw CalibrationError.unlikely(w.length / scale) }
-        reference = Reference(measured: w.length / scale, actual: actual, date: date)
-        resize(k)
+    /// Ajuste tout le plan à une vraie mesure. L'écart se répartit selon ce qui est le moins sûr : l'échelle de l'iPhone d'abord, puis les murs mal vus.
+    public mutating func check(_ target: UUID, actual: Double, at date: Date = Date()) throws {
+        guard let scanned = surveyed.walls.first(where: { $0.id == target })?.length ?? surveyed.rooms.first(where: { $0.id == target })?.height, scanned > 0 else { return }
+        guard actual.isFinite, 0.85...1.15 ~= actual / scanned else { throw CheckError.unlikely(scanned) }
+        checks.removeAll { $0.target == target }
+        checks.append(Check(target: target, measured: scanned, actual: actual, date: date, gap: 0, isDoubtful: false))
+        adjust()
     }
-    public mutating func removeCalibration() { resize(1 / scale); reference = nil; scale = 1 }
-    private mutating func resize(_ k: Double) { transform(points: { $0 * k }, heights: { $0 * k }, factor: k); scale *= k }
+    public mutating func removeCheck(_ target: UUID) { checks.removeAll { $0.target == target }; adjust() }
+    public mutating func removeChecks() { checks = []; adjust() }
+
+    /// Écarts types, tirés des essais ARKitScenes : ce que le calcul des murs ne voit pas (murs pas droits, plinthes), recul commun des faces, mètre ruban.
+    private static let hidden = 0.006, inset = 0.004, tape = 0.003
+
+    /// Inconnues : angle et décalage de chaque mur, recul commun, échelle. Repart toujours du plan scanné.
+    private mutating func adjust() {
+        let frame = Frame(surveyed), w = surveyed.walls, n = w.count * 2 + 2, known = precision
+        var covariance = [Double](repeating: 0, count: n * n), pivots = w.map { ($0.start + $0.end) / 2 }
+        let index = Dictionary(zip((known?.walls ?? []).map(\.id), 0...), uniquingKeysWith: { a, _ in a }), rows = w.map { x in index[x.id].flatMap { known!.walls[$0].views > 0 ? $0 : nil } }
+        for i in w.indices {
+            guard let a = rows[i], let known else {
+                // Mur jamais remesuré : tel que l'a vu Apple, à 2 cm et 0,5° près.
+                covariance[2 * i * n + 2 * i] = 0.009 * 0.009; covariance[(2 * i + 1) * n + 2 * i + 1] = 0.02 * 0.02
+                continue
+            }
+            pivots[i] = known.walls[a].pivot
+            let m = known.walls.count * 2
+            for j in w.indices { if let b = rows[j] { for r in 0..<2 { for c in 0..<2 { covariance[(2 * i + r) * n + 2 * j + c] = 2 * known.covariance[(2 * a + r) * m + 2 * b + c] } } } }
+            covariance[(2 * i + 1) * n + 2 * i + 1] += Self.hidden * Self.hidden + pow(known.walls[a].doubt, 2)
+        }
+        covariance[(n - 2) * n + n - 2] = Self.inset * Self.inset; 
+        // Sans remesure, l'échelle est moins sûre : les surfaces de RoomPlan sont publiées 5 à 6 % trop petites.
+        covariance[(n - 1) * n + n - 1] = pow(known == nil && prior == .unknown ? 0.0125 : prior.sigma, 2)
+        func built(_ x: [Double]) -> Shape { frame.shape(w.indices.map { (pivots[$0], x[2 * $0], x[2 * $0 + 1]) }, inset: x[n - 2], scale: 1 + x[n - 1]) }
+        /// Toutes les longueurs, surfaces et hauteurs du plan, dans un ordre fixe.
+        func values(_ s: Shape) -> [Double] { s.walls.map(\.length) + s.rooms.map(\.area) + s.rooms.map(\.height) + [s.rooms.reduce(0) { $0 + $1.area }] }
+        var x = [Double](repeating: 0, count: n); x[n - 1] = prior.scale
+        func slopes(_ v: [Double]) -> [[Double]] {
+            var j = [[Double]](repeating: [Double](repeating: 0, count: n), count: v.count)
+            for c in 0..<n { var y = x; y[c] += 1e-5; for (r, u) in values(built(y)).enumerated() { j[r][c] = (u - v[r]) / 1e-5 } }
+            return j
+        }
+        let rooms = surveyed.rooms, targets = checks.map { c in w.firstIndex { $0.id == c.target } ?? rooms.firstIndex { $0.id == c.target }.map { w.count + rooms.count + $0 } }
+        var left = covariance
+        let start = x
+        if !checks.isEmpty {
+            // Deux passes : la première suffit presque, la seconde rattrape l'arrondi des coins.
+            for _ in 0..<2 {
+                let v = values(built(x)), j = slopes(v), used = checks.indices.filter { targets[$0] != nil }
+                let gaps = used.map { k in checks[k].actual - v[targets[k]!] + zip(j[targets[k]!], zip(x, start)).reduce(0) { $0 + $1.0 * ($1.1.0 - $1.1.1) } }
+                // Un bout de mur libre n'est connu qu'à 3 cm près.
+                let sigmas = used.map { k in targets[k]! < w.count ? (Self.tape * Self.tape + Double(frame.loose[targets[k]!]) * 0.03 * 0.03).squareRoot() : 0.012 }
+                let rows = used.map { j[targets[$0]!] }, free = Update.loosened(covariance, jacobian: rows, gap: gaps, sigma: sigmas, offsets: w.indices.map { 2 * $0 + 1 })
+                guard let u = Update.apply(free, jacobian: rows, gap: gaps, sigma: sigmas) else { break }
+                x = zip(start, u.step).map(+); left = u.covariance
+                for (i, k) in used.enumerated() { checks[k].isDoubtful = abs(gaps[i]) > 4 * (Update.variance(covariance, j[targets[k]!]) + sigmas[i] * sigmas[i]).squareRoot() }
+            }
+        }
+        shape = built(x)
+        let v = values(shape), j = slopes(v), sd = j.map { Update.variance(left, $0) }, r = rooms.count
+        for k in checks.indices { if let t = targets[k] { checks[k].gap = v[t] - checks[k].actual } }
+        margins = Margins()
+        for i in w.indices { margins.walls[w[i].id] = 2 * (sd[i] + Double(frame.loose[i]) * 0.03 * 0.03 + (w[i].isSure ? 0 : 0.03 * 0.03)).squareRoot() }
+        for i in 0..<r {
+            let room = rooms[i], h = known?.heights[room.id]
+            // Contour fermé sans mur : la surface est alors nettement moins sûre.
+            margins.areas[room.id] = 2 * (sd[w.count + i] + (room.isComplete ? 0 : pow(0.05 * room.area, 2))).squareRoot()
+            margins.heights[room.id] = 2 * (sd[w.count + r + i] + (h.map { 2 * $0 * $0 + 0.01 * 0.01 } ?? 0.03 * 0.03)).squareRoot()
+        }
+        margins.total = 2 * (sd[w.count + 2 * r] + rooms.filter { !$0.isComplete }.reduce(0) { $0 + pow(0.05 * $1.area, 2) }).squareRoot()
+        bias = Bias(scale: x[n - 1], sigma: Update.variance(left, (0..<n).map { $0 == n - 1 ? 1 : 0 }).squareRoot())
+    }
+
+    /// « Mur 2, Salon », comme dans la liste de la pièce.
+    public func title(of target: UUID) -> String {
+        if let r = rooms.first(where: { $0.id == target }) { return "Hauteur, \(r.name)" }
+        guard let w = walls.first(where: { $0.id == target }), let r = rooms.first(where: { $0.id == w.room }), let i = walls(of: r.id).firstIndex(where: { $0.id == target }) else { return "Mur" }
+        return "Mur \(i + 1), \(r.name)"
+    }
+
+    /// Ce que le LiDAR a donné sur un mur.
+    public enum Survey: Sendable, Equatable {
+        /// Tel que l'a vu le scan d'Apple.
+        case asScanned
+        case remeasured
+        /// Une autre grande surface parallèle, à cette distance : placard, renfoncement. Le mur retenu est peut-être le mauvais.
+        case ambiguous(Double)
+    }
+    public func survey(of wall: UUID) -> Survey {
+        guard let w = precision?.walls.first(where: { $0.id == wall }), w.views > 0 else { return .asScanned }
+        return w.rival.map { .ambiguous($0) } ?? .remeasured
+    }
+
+    /// Ce que les vraies mesures de ce plan, à elles seules, disent de l'échelle de l'iPhone.
+    public var observedBias: Bias? {
+        guard precision != nil, !checks.isEmpty, !checks.contains(where: \.isDoubtful), prior.sigma > 0, bias.sigma > 0 else { return nil }
+        let after = 1 / (bias.sigma * bias.sigma), before = 1 / (prior.sigma * prior.sigma), w = after - before
+        // Des mesures trop courtes n'apprennent presque rien sur l'échelle.
+        guard w > 0.2 * before else { return nil }
+        return Bias(scale: (bias.scale * after - prior.scale * before) / w, sigma: (1 / w).squareRoot())
+    }
 
     // MARK: Marges
 
-    /// Prudente, tirée d'essais publiés : surfaces environ 5 % trop petites, murs à quelques centimètres. Une longueur vérifiée la réduit.
-    public func margin(length: Double) -> Double { reference == nil ? max(0.03, 0.025 * length) : max(0.02, 0.01 * length) }
-    public func margin(area: Double) -> Double { area * (reference == nil ? 0.05 : 0.02) }
+    public func margin(wall id: UUID) -> Double { margins.walls[id] ?? margin(length: walls.first { $0.id == id }?.length ?? 1) }
+    public func margin(area room: UUID) -> Double { margins.areas[room] ?? 0 }
+    public func margin(height room: UUID) -> Double { margins.heights[room] ?? 0.06 }
+    public var areaMargin: Double { margins.total }
+    /// Pour une longueur quelconque, comme une porte : ses bords viennent du scan d'Apple, à 2 cm près chacun.
+    public func margin(length: Double) -> Double { 2 * (2 * 0.02 * 0.02 + pow(bias.sigma * length, 2)).squareRoot() }
 
     /// Écart entre deux niveaux qui se suivent : sols relevés par le scan, et baromètre s'il a répondu.
     public func climb(to storey: Int) -> (scan: Double, barometer: Double?)? {

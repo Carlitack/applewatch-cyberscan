@@ -82,7 +82,7 @@ enum PlanDrawing {
     /// Un niveau par page A4, à une échelle exacte si l'on imprime à 100 %, puis le tableau des mesures.
     static func pdf(_ b: Building) -> Data {
         let plan = b.plan, date = b.createdAt.formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
-        let note = "Relevé au LiDAR d'un iPhone, le \(date). Longueurs à ± \(Units.centimetres(plan.margin(length: 1))) au moins, surfaces à ± \(plan.reference == nil ? 5 : 2) % environ. Ne remplace pas un relevé de géomètre."
+        let note = "Relevé au LiDAR d'un iPhone, le \(date). Les marges tiennent dans environ 9 cas sur 10. Ne remplace pas un relevé de géomètre."
         let title = UIFont.systemFont(ofSize: 16, weight: .bold), small = UIFont.systemFont(ofSize: 7.5), body = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         func put(_ s: String, _ f: UIFont, _ p: CGPoint, _ c: UIColor = .black) { s.draw(at: p, withAttributes: [.font: f, .foregroundColor: c]) }
 
@@ -118,13 +118,13 @@ enum PlanDrawing {
             for (t, x) in cells { put(t, f, CGPoint(x: x, y: y)) }
             y += 14
         }
-        row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.margin(area: plan.area)), 280)], strong)
-        if let r = plan.reference { row([("Échelle corrigée : \(Units.metres(r.measured)) scannés pour \(Units.metres(r.actual)) vérifiés", 36)], body) }
+        row([("Surface totale", 36), (Units.squareMetres(plan.area), 200), ("± " + Units.squareMetres(plan.areaMargin), 280)], strong)
+        for c in plan.checks { row([("Vérifié au mètre : \(plan.title(of: c.target))", 36), (Units.metres(c.actual), 280), ("scanné : \(Units.metres(c.measured))" + (c.isDoubtful ? ", à revérifier" : ""), 360)], body) }
         for r in plan.rooms {
             // Le titre d'une pièce ne reste pas seul en bas de page.
             if y > 740 { y = .infinity } else { y += 8 }
-            row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height), 280), (Units.cubicMetres(r.volume), 360), (r.isComplete ? "" : "contour incomplet", 440)], strong)
-            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(length: w.length)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
+            row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height) + " ± " + Units.centimetres(plan.margin(height: r.id)), 280), (Units.cubicMetres(r.volume), 375), (r.isComplete ? "" : "contour incomplet", 440)], strong)
+            for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), ("± " + Units.centimetres(plan.margin(wall: w.id)), 280), (w.isCurved ? "courbe (corde)" : w.isSure ? "" : "incertain", 360)], body) }
             for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200)], body) }
         }
         UIGraphicsEndPDFContext()

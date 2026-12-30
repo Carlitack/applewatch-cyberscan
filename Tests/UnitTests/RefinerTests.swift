@@ -1,0 +1,203 @@
+import Foundation
+@testable import Survey
+import XCTest
+
+/// Pièce calculée au rayon près, scannée par un appareil dont on choisit le bruit, la dérive et l'échelle.
+private struct Studio {
+    /// Murs : début, fin, bas, haut. La face visible est à gauche.
+    var walls: [(V2, V2, Double, Double)], floor = -1.4, ceiling = 1.1
+    static let room = Studio(walls: [(V2(5, 0), V2(0, 0), -1.4, 1.1), (V2(0, 0), V2(0, 4), -1.4, 1.1), (V2(0, 4), V2(5, 4), -1.4, 1.1), (V2(5, 4), V2(5, 0), -1.4, 1.1)])
+
+    /// Distance le long de l'axe optique, comme ARKit.
+    func depth(from o: V3, toward d: V3) -> Double {
+        var best = Double.infinity
+        if d.y < 0 { best = (floor - o.y) / d.y } else if d.y > 0 { best = (ceiling - o.y) / d.y }
+        for (a, b, low, high) in walls {
+            let e = b - a, k = d.x * e.y - d.z * e.x
+            guard abs(k) > 1e-12 else { continue }
+            let c = a - V2(o.x, o.z), t = (c.x * e.y - c.y * e.x) / k, s = (c.x * d.z - c.y * d.x) / k, y = o.y + d.y * t
+            if t > 0.05, 0...1 ~= s, low...high ~= y { best = min(best, t) }
+        }
+        return best
+    }
+    /// Soixante secondes, en `laps` tours. `drift` : dérive aléatoire à chaque image ; `scale` : tout est vu plus petit ou plus grand.
+    func scan(center: V2 = V2(2.5, 2), radius: Double = 0.9, noise: Double = 0.004, drift: Double = 0, scale: Double = 1, laps: Double = 1, seed: UInt64 = 7) -> [Keyframe] {
+        var g = Dice(state: seed), slip = V2.zero, turn = 0.0
+        return (0..<300).map { i in
+            let a = Double(i) / 300 * 2 * .pi * laps, pitch = 0.45 * sin(a * 7), at = V3(center.x + radius * cos(a), 0.05 * sin(a * 3), center.y + radius * sin(a))
+            func pose(_ yaw: Double, _ c: V3) -> Pose {
+                let forward = V3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)), right = V3(-sin(yaw), 0, cos(yaw))
+                return Pose(x: right, y: cross(right, forward), z: -forward, center: c)
+            }
+            let real = pose(a + 0.6, at)
+            slip += V2(g.normal(), g.normal()) * drift; turn += g.normal() * drift * 0.2
+            let told = pose(a + 0.6 + turn, V3(at.x + slip.x, at.y, at.z + slip.y) * scale), lens = DepthCamera(fx: 79, fy: 79, cx: 48, cy: 36, pose: told)
+            // Chaque pixel reçoit son bruit une fois pour toutes, plus une part commune à l'image.
+            let common = g.normal() * noise / 2, values = (0..<(72 * 96)).map { k -> Double in
+                let ray = real.x * ((Double(k % 96) - 48) / 79) - real.y * ((Double(k / 96) - 36) / 79) - real.z
+                return (depth(from: at, toward: ray) + g.normal() * noise + common) * scale
+            }
+            return Keyframe(time: Double(i) * 0.2, camera: lens, width: 96, height: 72, depth: { values[$1 * 96 + $0] }, confidence: { _, _ in 2 })
+        }
+    }
+    /// Ce qu'Apple rendrait, avec une erreur connue sur chaque mur.
+    func plan(shift: [Double], angle: [Double], height: Double = 0) -> RoomScan {
+        RoomScan(name: "Salon", surfaces: walls.prefix(4).enumerated().map { i, w in
+            let t = (w.1 - w.0) / norm(w.1 - w.0), n = V2(-t.y, t.x), a = angle[i] * .pi / 180, u = V2(cos(a) * t.x - sin(a) * t.y, sin(a) * t.x + cos(a) * t.y), c = (w.0 + w.1) / 2 + n * shift[i]
+            return .init(kind: .wall, pose: Pose(x: V3(u.x, 0, u.y), y: V3(0, 1, 0), z: V3(-u.y, 0, u.x), center: V3(c.x, (floor + ceiling + height) / 2, c.y)), width: norm(w.1 - w.0), height: ceiling - floor + height)
+        }, objects: [])
+    }
+}
+private struct Dice: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) }
+    mutating func normal() -> Double { (-2 * log(Double.random(in: 1e-12..<1, using: &self))).squareRoot() * cos(2 * .pi * Double.random(in: 0..<1, using: &self)) }
+}
+
+final class RefinerTests: XCTestCase {
+    private let shift = [0.05, -0.04, 0.03, 0.05], angle = [1.0, -0.8, 0.6, -1]
+
+    private func build(_ scan: RoomScan, _ frames: [Keyframe], line: UInt = #line) throws -> (plan: FloorPlan, precision: Precision) {
+        let r = try XCTUnwrap(Refiner().refine([scan], frames: frames), line: line)
+        return (FloorPlan(scans: r.scans, precision: r.precision), r.precision)
+    }
+
+    func testDepthImageKeepsOnlyUsefulPoints() throws {
+        let f = Studio.room.scan(noise: 0)[0]
+        XCTAssertGreaterThan(f.points.count, 300)
+        for p in f.points {
+            let w = f.pose.world(p.position)
+            let off = min(abs(w.x), abs(w.x - 5), min(abs(w.z), abs(w.z - 4)), min(abs(w.y + 1.4), abs(w.y - 1.1)))
+            XCTAssertLessThan(off, 0.002)
+            // La normale regarde l'appareil.
+            XCTAssertLessThan(dot(p.normal, p.position), 0)
+        }
+        // Points peu sûrs, trop loin, ou illisibles : rien.
+        let c = DepthCamera(fx: 105, fy: 105, cx: 64, cy: 48, pose: f.pose)
+        for (d, sure) in [(2.0, 1), (6, 2), (.nan, 2), (0, 2)] { XCTAssertTrue(Keyframe(time: 0, camera: c, width: 128, height: 96, depth: { _, _ in d }, confidence: { _, _ in sure }).points.isEmpty) }
+    }
+
+    func testWallsAreFoundAgainDespiteNoiseAndDrift() throws {
+        let start = Studio.room.plan(shift: shift, angle: angle, height: 0.05), before = FloorPlan(scans: [start]), (p, precision) = try build(start, Studio.room.scan(drift: 0.0015))
+        XCTAssertEqual(precision.walls.map { $0.views >= 5 }, [true, true, true, true])
+        // Départ faux de 5 à 9 cm ; après calcul, moins de 1,5 cm.
+        XCTAssertGreaterThan(before.walls.enumerated().map { abs($1.length - [5, 4, 5, 4][$0]) }.max()!, 0.05)
+        for (i, w) in p.walls.enumerated() {
+            XCTAssertEqual(w.length, [5, 4, 5, 4][i], accuracy: 0.015, "mur \(i)")
+            XCTAssertLessThan(abs(w.length - [5, 4, 5, 4][i]), p.margin(wall: w.id), "marge du mur \(i)")
+            XCTAssertLessThan(p.margin(wall: w.id), before.margin(wall: w.id))
+        }
+        XCTAssertEqual(p.rooms[0].area, 20, accuracy: 0.12)
+        XCTAssertEqual(p.rooms[0].height, 2.5, accuracy: 0.008)
+    }
+
+    /// La correction du trajet doit servir : sans elle, une forte dérive se voit dans le plan.
+    /// Repasser devant les mêmes murs est ce qui la révèle.
+    func testDriftIsCorrected() throws {
+        let start = Studio.room.plan(shift: shift, angle: angle), frames = Studio.room.scan(drift: 0.004, laps: 3)
+        var rigid = Refiner()
+        rigid.noise.drift = 1e-7; rigid.noise.turn = 1e-8
+        func worst(_ r: Refiner) throws -> Double {
+            let o = try XCTUnwrap(r.refine([start], frames: frames))
+            return FloorPlan(scans: o.scans, precision: o.precision).walls.enumerated().map { abs($1.length - [5, 4, 5, 4][$0]) }.max()!
+        }
+        let with = try worst(Refiner()), without = try worst(rigid)
+        XCTAssertLessThan(with, 0.035)
+        XCTAssertLessThan(with, 0.7 * without)
+    }
+
+    /// Un iPhone qui voit tout 1 % trop petit : une vraie longueur redresse le reste.
+    func testOneRealLengthRemovesAScaleError() throws {
+        var (p, _) = try build(Studio.room.plan(shift: shift, angle: angle), Studio.room.scan(scale: 0.99))
+        XCTAssertLessThan(p.walls[1].length, 3.98)
+        try p.check(p.walls[0].id, actual: 5)
+        XCTAssertEqual(p.walls[1].length, 4, accuracy: 0.012)
+        XCTAssertEqual(p.rooms[0].area, 20, accuracy: 0.1)
+        XCTAssertEqual(p.bias.scale, 0.0101, accuracy: 0.003)
+        // Le scan suivant du même iPhone part déjà corrigé, sans aucune mesure.
+        let learned = Bias.learned([try XCTUnwrap(p.observedBias)]), again = try XCTUnwrap(Refiner().refine([Studio.room.plan(shift: shift, angle: angle)], frames: Studio.room.scan(scale: 0.99, seed: 21)))
+        let next = FloorPlan(scans: again.scans, precision: again.precision, bias: learned), naive = FloorPlan(scans: again.scans, precision: again.precision)
+        XCTAssertEqual(learned.scale, 0.0101, accuracy: 0.004)
+        XCTAssertEqual(next.walls[0].length, 5, accuracy: 0.03)
+        XCTAssertLessThan(abs(next.walls[0].length - 5), abs(naive.walls[0].length - 5))
+        XCTAssertLessThan(next.margin(wall: next.walls[0].id), naive.margin(wall: naive.walls[0].id))
+    }
+
+    /// Cloison de 7 cm vue des deux côtés : la face de la pièce, pas celle du couloir.
+    func testThinPartitionKeepsItsOwnFace() throws {
+        var both = Studio.room
+        both.walls.append((V2(5.07, 0), V2(5.07, 4), -1.4, 1.1))
+        let inside = Studio.room.scan(), outside = both.scan(center: V2(6.5, 2), radius: 0.7, seed: 9).map { f in var g = f; g.time += 100; return g }
+        let (p, _) = try build(Studio.room.plan(shift: [0, 0, 0, -0.045], angle: [0, 0, 0, 0]), inside + outside + outside.map { f in var g = f; g.time += 100; return g })
+        XCTAssertEqual(p.walls[0].length, 5, accuracy: 0.015)
+    }
+
+    /// Placard en saillie de 12 cm sur un quart du mur : c'est le mur qui compte.
+    func testLargestSurfaceWins() throws {
+        var s = Studio.room
+        s.walls.append((V2(4.88, 1.6), V2(4.88, 0.4), -1.4, 1.1))
+        let (p, _) = try build(Studio.room.plan(shift: [0, 0, 0, 0.05], angle: [0, 0, 0, 0]), s.scan())
+        XCTAssertEqual(p.walls[0].length, 5, accuracy: 0.015)
+    }
+
+    func testUnseenWallStaysWhereItWas() throws {
+        // Un écran devant le mur du fond : le LiDAR ne le voit jamais.
+        var s = Studio.room
+        s.walls.append((V2(4.5, 4), V2(4.5, 0), -1.4, 1.1))
+        let start = Studio.room.plan(shift: [0, 0, 0, 0], angle: [0, 0, 0, 0]), (p, precision) = try build(start, s.scan())
+        XCTAssertEqual(precision.walls[3].views, 0)
+        XCTAssertEqual(p.walls[0].length, 5, accuracy: 0.015)
+        XCTAssertGreaterThan(p.margin(wall: p.walls[0].id), p.margin(wall: p.walls[1].id))
+        XCTAssertNil(Refiner().refine([start], frames: []))
+        XCTAssertEqual(p.survey(of: p.walls[3].id), .asScanned)
+        XCTAssertEqual(p.survey(of: p.walls[1].id), .remeasured)
+        // Sans aucun point, le plan d'Apple reste, avec ses marges plus larges.
+        let bare = Recording(scans: [start], frames: []).plan()
+        XCTAssertNil(bare.precision)
+        XCTAssertEqual(bare.walls[1].length, 4, accuracy: 1e-9)
+        XCTAssertGreaterThan(bare.margin(wall: bare.walls[1].id), p.margin(wall: p.walls[1].id))
+    }
+
+    func testRawRecordingSurvivesTheFileAndRejectsDamage() throws {
+        let r = Recording(scans: [Studio.room.plan(shift: shift, angle: angle)], frames: Array(Studio.room.scan().prefix(12))), d = try r.data, back = try Recording(data: d)
+        XCTAssertEqual(back.frames.map(\.time), r.frames.map(\.time))
+        XCTAssertEqual(back.frames.map(\.pose), r.frames.map(\.pose))
+        XCTAssertEqual(back.frames.map(\.points), r.frames.map(\.points))
+        XCTAssertEqual(back.scans[0].surfaces.map(\.id), r.scans[0].surfaces.map(\.id))
+        XCTAssertEqual(back.plan().walls.map(\.length), r.plan().walls.map(\.length))
+        XCTAssertThrowsError(try Recording(data: Data()))
+        for n in [7, 11, 200, d.count / 2, d.count - 1] { XCTAssertThrowsError(try Recording(data: d.prefix(n))) }
+        XCTAssertThrowsError(try Recording(data: d + [0]))
+    }
+    func testLongScansStayBounded() {
+        var r = Recorder(limit: 100)
+        for i in 0..<5000 { let t = Double(i) * 0.1; if r.wants(t) { r.add(Keyframe(time: t, pose: Pose(x: V3(1, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, 1), center: .zero), points: [])) } }
+        XCTAssertLessThanOrEqual(r.frames.count, 100)
+        XCTAssertGreaterThan(r.frames.count, 40)
+        // Tout le parcours est encore là, à intervalles presque réguliers.
+        XCTAssertEqual(r.frames[0].time, 0)
+        XCTAssertGreaterThan(r.frames.last!.time, 480)
+        XCTAssertLessThan(zip(r.frames.dropFirst(), r.frames).map { $0.time - $1.time }.max()!, 15)
+        r.forget(after: 100)
+        XCTAssertLessThanOrEqual(r.frames.last!.time, 100)
+        XCTAssertFalse(r.frames.isEmpty)
+    }
+
+    /// Le solveur pas à pas donne le même résultat qu'une résolution complète.
+    func testArrowMatchesADenseSolver() throws {
+        var g = Dice(state: 3), a = Arrow(nodes: 6, block: 2, shared: 3)
+        let n = 15
+        var h = [Double](repeating: 0, count: n * n), r = [Double](repeating: 0, count: n)
+        func add(_ row: [(Int, Double)], _ z: Double, _ w: Double) { for (i, u) in row { for (j, v) in row { h[i * n + j] += w * u * v }; r[i] += w * u * z } }
+        for k in 0..<6 { for _ in 0..<4 {
+            let c = [g.normal(), g.normal()], s = [(0, g.normal()), (2, g.normal())], z = g.normal()
+            a.add(k, c, s, z, 2); add([(2 * k, c[0]), (2 * k + 1, c[1])] + s.map { (12 + $0.0, $0.1) }, z, 2)
+        } }
+        for k in 0..<5 { for i in 0..<2 { a.chain(k, i, 0.3, 1.5); add([(2 * k + i, -1), (2 * k + 2 + i, 1)], 0.3, 1.5) } }
+        a.add([(1, 1)], 0.2, 1); add([(13, 1)], 0.2, 1)
+        let inverse = try XCTUnwrap(Dense.inverse(h, n)), x = (0..<n).map { i in (0..<n).reduce(0) { $0 + inverse[i * n + $1] * r[$1] } }, y = try XCTUnwrap(a.solve())
+        for (u, v) in zip(x, y.nodes + y.shared) { XCTAssertEqual(u, v, accuracy: 1e-9) }
+        for i in 0..<3 { for j in 0..<3 { XCTAssertEqual(y.covariance[i * 3 + j], inverse[(12 + i) * n + 12 + j], accuracy: 1e-9) } }
+        XCTAssertNil(Dense.inverse([1, 2, 2, 1], 2))
+    }
+}

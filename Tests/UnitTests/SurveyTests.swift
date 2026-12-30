@@ -118,33 +118,78 @@ final class SurveyTests: XCTestCase {
         XCTAssertEqual(try a.load(), [])
     }
 
-    // MARK: Échelle
+    // MARK: Vraies mesures
 
-    func testCalibrationScalesEverythingAndCanBeUndone() throws {
+    func testOneRealLengthAdjustsTheWholePlan() throws {
         var p = FloorPlan.example
-        let before = p, id = p.walls[0].id
-        try p.calibrate(wall: id, actual: 5.1)
-        XCTAssertEqual(p.walls[0].length, 5.1, accuracy: 1e-9)
-        XCTAssertEqual(p.rooms[0].area, 20 * 1.02 * 1.02, accuracy: 1e-6)
-        XCTAssertEqual(p.rooms[0].height, 2.55, accuracy: 1e-9)
-        XCTAssertEqual(p.openings[0].width, 0.918, accuracy: 1e-6)
-        XCTAssertEqual(try XCTUnwrap(p.reference).measured, 5, accuracy: 1e-9)
-        XCTAssertLessThan(p.margin(length: 5), before.margin(length: 5))
-        // Une deuxième correction repart de la mesure d'origine.
-        try p.calibrate(wall: id, actual: 4.9)
-        XCTAssertEqual(try XCTUnwrap(p.reference).measured, 5, accuracy: 1e-9)
-        XCTAssertEqual(p.scale, 0.98, accuracy: 1e-9)
-        p.removeCalibration()
-        XCTAssertNil(p.reference)
-        XCTAssertEqual(p.area, before.area, accuracy: 1e-9)
+        let before = p, id = p.walls[0].id, other = p.walls[4].id
+        try p.check(id, actual: 5.1)
+        XCTAssertEqual(p.walls[0].length, 5.1, accuracy: 0.003)
+        // L'erreur vient surtout de l'échelle : le reste du bâtiment suit, un peu moins.
+        XCTAssertGreaterThan(p.bias.scale, 0.01)
+        XCTAssertLessThan(p.bias.scale, 0.02)
+        XCTAssertGreaterThan(p.rooms[1].area, 12 * 1.02)
+        XCTAssertGreaterThan(p.rooms[0].height, 2.52)
+        for r in p.rooms { for w in p.walls(of: r.id) { XCTAssertTrue(r.outline.contains { distance($0, w.start) < 1e-9 }, "un coin ouvert dans \(r.name)") } }
+        // Tout devient plus sûr, le mur mesuré plus que les autres.
+        XCTAssertLessThan(p.margin(wall: id), 0.01)
+        XCTAssertLessThan(p.margin(wall: other), before.margin(wall: other))
+        XCTAssertLessThan(p.areaMargin, before.areaMargin)
+        let c = try XCTUnwrap(p.checks.first)
+        XCTAssertEqual(c.measured, 5, accuracy: 1e-9)
+        XCTAssertLessThan(abs(c.gap), 0.003)
+        XCTAssertEqual(p.title(of: c.target), "Mur 1, Salon")
+        XCTAssertEqual(p.title(of: p.rooms[1].id), "Hauteur, Chambre")
+        // Remesurer le même mur remplace la mesure ; l'effacer rend le plan d'origine.
+        try p.check(id, actual: 4.95)
+        XCTAssertEqual(p.checks.count, 1)
+        XCTAssertEqual(p.walls[0].length, 4.95, accuracy: 0.003)
+        p.removeChecks()
+        XCTAssertEqual(p, before)
     }
-    func testAbsurdCalibrationIsRefusedAndChangesNothing() {
+    func testHeightAndWallTogetherFixTheScale() throws {
+        var one = FloorPlan.example, two = one
+        try one.check(one.walls[0].id, actual: 5.05)
+        try two.check(two.walls[0].id, actual: 5.05)
+        try two.check(two.rooms[0].id, actual: 2.525)
+        XCTAssertEqual(two.bias.scale, 0.01, accuracy: 0.002)
+        XCTAssertLessThan(two.bias.sigma, one.bias.sigma)
+    }
+    func testWrongRealLengthIsReported() throws {
+        var p = FloorPlan.example
+        try p.check(p.walls[0].id, actual: 5.02)
+        XCTAssertFalse(p.checks[0].isDoubtful)
+        try p.check(p.walls[2].id, actual: 5.62)
+        XCTAssertTrue(p.checks.contains { $0.isDoubtful })
+    }
+    func testAbsurdLengthIsRefusedAndChangesNothing() {
         var p = FloorPlan.example
         let before = p
         for bad in [500, 0, -5, 6.5, .nan, .infinity] {
-            XCTAssertThrowsError(try p.calibrate(wall: p.walls[0].id, actual: bad)) { XCTAssertTrue($0.localizedDescription.contains("5,00 m"), $0.localizedDescription) }
+            XCTAssertThrowsError(try p.check(p.walls[0].id, actual: bad)) { XCTAssertTrue($0.localizedDescription.contains("5,00 m"), $0.localizedDescription) }
         }
         XCTAssertEqual(p, before)
+    }
+    /// Plan enregistré par une version déjà installée : il s'ouvre, à l'échelle qu'il avait.
+    func testPlansFromOlderVersionsStillOpen() throws {
+        let p = try JSONDecoder().decode(FloorPlan.self, from: Data(Self.old.utf8))
+        XCTAssertEqual(p.rooms.map(\.name), ["Bureau"])
+        XCTAssertEqual(p.walls[0].length, 4.04, accuracy: 1e-4)
+        XCTAssertEqual(p.area, 4.04 * 3.03, accuracy: 1e-3)
+        // Déjà à l'échelle : plus sûr que le même plan sans vraie mesure.
+        let raw = FloorPlan.example
+        XCTAssertLessThan(p.margin(wall: p.walls[0].id), raw.margin(wall: raw.walls[0].id))
+        XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(p)), p)
+    }
+    private static let old = #"{"items":[],"openings":[],"reference":{"actual":4.04,"date":-978306200,"measured":4},"rooms":[{"base":0,"height":2.525,"id":"6E89FCC4-6AC8-4EB5-9458-A738FB0A82F7","isComplete":true,"name":"Bureau","outline":[[4.04,0.0],[4.04,3.03],[0.0,3.03],[0.0,0]],"storey":0}],"scale":1.01,"walls":[{"base":0,"end":[4.04,0.0],"height":2.525,"id":"67DD6E13-29CF-461B-8906-B21DC7DEACF9","isCurved":false,"isSure":true,"room":"6E89FCC4-6AC8-4EB5-9458-A738FB0A82F7","start":[0.0,0],"storey":0},{"base":0,"end":[4.04,3.03],"height":2.525,"id":"353EE9DE-252D-4B8C-AD0B-02078F01D11F","isCurved":false,"isSure":true,"room":"6E89FCC4-6AC8-4EB5-9458-A738FB0A82F7","start":[4.04,0.0],"storey":0},{"base":0,"end":[0,3.03],"height":2.525,"id":"E81409C9-3BE3-4AC6-97F3-B2A0EE84496D","isCurved":false,"isSure":true,"room":"6E89FCC4-6AC8-4EB5-9458-A738FB0A82F7","start":[4.04,3.03],"storey":0},{"base":0,"end":[0.0,0],"height":2.525,"id":"BDDA0442-99DE-4F1F-92A8-C77CD1F69A8C","isCurved":false,"isSure":true,"room":"6E89FCC4-6AC8-4EB5-9458-A738FB0A82F7","start":[0,3.03],"storey":0}]}"#
+    func testPhoneLearnsItsScale() {
+        XCTAssertEqual(Bias.learned([]), .unknown)
+        let one = Bias.learned([Bias(scale: 0.008, sigma: 0.002)]), three = Bias.learned([0.007, 0.008, 0.009].map { Bias(scale: $0, sigma: 0.002) })
+        XCTAssertEqual(one.scale, 0.008, accuracy: 1e-12)
+        XCTAssertEqual(three.scale, 0.008, accuracy: 1e-12)
+        XCTAssertLessThan(one.sigma, Bias.unknown.sigma)
+        XCTAssertLessThan(three.sigma, one.sigma)
+        XCTAssertGreaterThan(three.sigma, 0.004)
     }
 
     // MARK: Volume
@@ -193,7 +238,7 @@ final class SurveyTests: XCTestCase {
         var p = FloorPlan.example
         p.rename(p.rooms[0].id, to: "=1+1;\"x\"")
         XCTAssertTrue(p.csv.contains("1;\"'=1+1;\"\"x\"\"\";20,00;18,00;2,50;50,00;oui"), p.csv)
-        XCTAssertTrue(p.csv.contains("Mur 1;5,000;2,500;0,125"))
+        XCTAssertTrue(p.csv.contains("Mur 1;5,000;2,500;0,147"))
     }
     func testLabelsAreInsideTheirRoomAndUpright() {
         let p = FloorPlan.example
@@ -205,7 +250,7 @@ final class SurveyTests: XCTestCase {
     }
     func testPlanSurvivesStorage() throws {
         var p = FloorPlan.example
-        try p.calibrate(wall: p.walls[2].id, actual: 5.05, at: Date(timeIntervalSince1970: 1000))
+        try p.check(p.walls[2].id, actual: 5.05, at: Date(timeIntervalSince1970: 1000))
         XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(p)), p)
     }
     func testRenameIgnoresEmptyNames() {
@@ -301,3 +346,4 @@ final class SurveyRemoteTests: XCTestCase {
         XCTAssertNil(empty.feel(after: nil))
     }
 }
+private func distance(_ a: V2, _ b: V2) -> Double { norm(a - b) }

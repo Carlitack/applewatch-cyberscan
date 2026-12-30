@@ -149,26 +149,20 @@ final class MeterModel: SurveyStation {
     private nonisolated struct Reading { var point: V3, camera: V3, distance: Double, isOnEdge: Bool }
     /// Le centre de l'écran est le centre de l'image : pas de conversion d'orientation à faire.
     private nonisolated static func read(_ f: ARFrame) -> Reading? {
-        guard let d = f.smoothedSceneDepth ?? f.sceneDepth, let sure = d.confidenceMap else { return nil }
-        let map = d.depthMap, w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
-        guard CVPixelBufferGetPixelFormatType(map) == kCVPixelFormatType_DepthFloat32, CVPixelBufferGetWidth(sure) == w, CVPixelBufferGetHeight(sure) == h, w > 8, h > 8 else { return nil }
-        CVPixelBufferLockBaseAddress(map, .readOnly); CVPixelBufferLockBaseAddress(sure, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly); CVPixelBufferUnlockBaseAddress(sure, .readOnly) }
-        guard let depths = CVPixelBufferGetBaseAddress(map), let levels = CVPixelBufferGetBaseAddress(sure) else { return nil }
-        let rowD = CVPixelBufferGetBytesPerRow(map), rowS = CVPixelBufferGetBytesPerRow(sure)
-        var values: [Double] = []
-        for y in h / 2 - 2...h / 2 + 2 {
-            for x in w / 2 - 2...w / 2 + 2 where Int(levels.load(fromByteOffset: y * rowS + x, as: UInt8.self)) >= ARConfidenceLevel.medium.rawValue {
-                let v = Double(depths.load(fromByteOffset: y * rowD + x * 4, as: Float32.self))
-                if v.isFinite, v > 0.1 { values.append(v) }
+        DepthImage.read(f.smoothedSceneDepth ?? f.sceneDepth, f.camera) { d in
+            let w = d.width, h = d.height
+            var values: [Double] = []
+            for y in h / 2 - 2...h / 2 + 2 {
+                for x in w / 2 - 2...w / 2 + 2 where d.confidence(x, y) >= ARConfidenceLevel.medium.rawValue {
+                    let v = d.depth(x, y)
+                    if v.isFinite, v > 0.1 { values.append(v) }
+                }
             }
+            guard values.count >= 15 else { return nil }
+            values.sort()
+            let depth = values[values.count / 2], p = d.camera.point(u: Double(w) / 2, v: Double(h) / 2, depth: depth), o = d.camera.pose.center, e = p - o
+            return Reading(point: p, camera: o, distance: (e * e).sum().squareRoot(), isOnEdge: values.last! - values[0] > 0.06 + 0.03 * depth)
         }
-        guard values.count >= 15 else { return nil }
-        values.sort()
-        let depth = values[values.count / 2], size = f.camera.imageResolution, k = f.camera.intrinsics, sx = Double(w) / size.width, sy = Double(h) / size.height
-        let camera = DepthCamera(fx: Double(k.columns.0.x) * sx, fy: Double(k.columns.1.y) * sy, cx: Double(k.columns.2.x) * sx, cy: Double(k.columns.2.y) * sy, pose: Pose(f.camera.transform))
-        let p = camera.point(u: Double(w) / 2, v: Double(h) / 2, depth: depth), o = camera.pose.center, e = p - o
-        return Reading(point: p, camera: o, distance: (e * e).sum().squareRoot(), isOnEdge: values.last! - values[0] > 0.06 + 0.03 * depth)
     }
 
     // MARK: Tracé
@@ -216,4 +210,34 @@ final class MeterModel: SurveyStation {
         aim = .ready(1.5)
     }
     #endif
+}
+
+/// Image de profondeur du LiDAR, lisible seulement pendant `read`.
+nonisolated struct DepthImage {
+    let width: Int, height: Int, camera: DepthCamera
+    private let depths: UnsafeRawPointer, levels: UnsafeRawPointer, depthRow: Int, levelRow: Int
+
+    func depth(_ u: Int, _ v: Int) -> Double { Double(depths.load(fromByteOffset: v * depthRow + u * 4, as: Float32.self)) }
+    /// De 0 à 2, comme `ARConfidenceLevel`.
+    func confidence(_ u: Int, _ v: Int) -> Int { Int(levels.load(fromByteOffset: v * levelRow + u, as: UInt8.self)) }
+
+    static func read<T>(_ d: ARDepthData?, _ c: ARCamera, _ body: (DepthImage) -> T?) -> T? {
+        guard let d, let sure = d.confidenceMap else { return nil }
+        let map = d.depthMap, w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
+        guard CVPixelBufferGetPixelFormatType(map) == kCVPixelFormatType_DepthFloat32, CVPixelBufferGetWidth(sure) == w, CVPixelBufferGetHeight(sure) == h, w > 8, h > 8 else { return nil }
+        CVPixelBufferLockBaseAddress(map, .readOnly); CVPixelBufferLockBaseAddress(sure, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly); CVPixelBufferUnlockBaseAddress(sure, .readOnly) }
+        guard let depths = CVPixelBufferGetBaseAddress(map), let levels = CVPixelBufferGetBaseAddress(sure) else { return nil }
+        // Les réglages de l'objectif valent pour la photo : ils se ramènent à la taille de l'image de profondeur.
+        let size = c.imageResolution, k = c.intrinsics, sx = Double(w) / size.width, sy = Double(h) / size.height
+        let camera = DepthCamera(fx: Double(k.columns.0.x) * sx, fy: Double(k.columns.1.y) * sy, cx: Double(k.columns.2.x) * sx, cy: Double(k.columns.2.y) * sy, pose: Pose(c.transform))
+        return body(DepthImage(width: w, height: h, camera: camera, depths: depths, levels: levels, depthRow: CVPixelBufferGetBytesPerRow(map), levelRow: CVPixelBufferGetBytesPerRow(sure)))
+    }
+}
+extension Keyframe {
+    /// Vide si ARKit ne donne pas de profondeur à cet instant.
+    nonisolated init?(_ f: ARFrame) {
+        guard let k = DepthImage.read(f.sceneDepth, f.camera, { d in Keyframe(time: f.timestamp, camera: d.camera, width: d.width, height: d.height, depth: d.depth, confidence: d.confidence) }) else { return nil }
+        self = k
+    }
 }

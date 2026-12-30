@@ -108,17 +108,33 @@ struct BuildingView: View {
     }
     private func summary(_ p: FloorPlan) -> some View {
         Section {
-            fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.margin(area: p.area)))
+            fact("Surface", Units.squareMetres(p.area), "± " + Units.squareMetres(p.areaMargin))
             ForEach(p.storeys.dropFirst(), id: \.self) { s in
                 climb(p, to: s)
             }
-            if let r = p.reference {
-                fact("Échelle corrigée", Units.metres(r.actual), "scanné : \(Units.metres(r.measured))")
-                Button("Annuler la correction", systemImage: "arrow.uturn.backward") { app.survey.change(id) { $0.plan.removeCalibration() } }
+            if let m = p.precision {
+                let done = m.walls.filter { $0.views > 0 }.count
+                fact("Murs remesurés", "\(done) sur \(p.walls.count)", "\(m.frames) images du LiDAR · trajet corrigé de \(Units.centimetres(m.drift)) au plus")
             }
-        } header: { Text("Ensemble") } footer: {
-            if p.reference == nil { Text("Pour plus de précision, mesurez un mur au laser ou au mètre, puis corrigez-le dans sa pièce : tout le plan se met à l'échelle.") }
-        }
+            ForEach(p.checks) { c in
+                check(p, c)
+            }
+            if !p.checks.isEmpty { Button("Annuler mes mesures", systemImage: "arrow.uturn.backward") { app.survey.change(id) { $0.plan.removeChecks() } } }
+        } header: { Text("Ensemble") } footer: { Text(tip(p)) }
+    }
+    private func check(_ p: FloorPlan, _ c: FloorPlan.Check) -> some View {
+        HStack {
+            Label(p.title(of: c.target), systemImage: c.isDoubtful ? "exclamationmark.triangle" : "checkmark.seal").foregroundStyle(c.isDoubtful ? CW.orange : .white)
+            Spacer()
+            VStack(alignment: .trailing) {
+                Text(Units.metres(c.actual)).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                Text(c.isDoubtful ? "contredit le reste : remesurez" : "scanné : \(Units.metres(c.measured))").font(.caption2).foregroundStyle(c.isDoubtful ? CW.orange : CW.secondary)
+            }
+        }.accessibilityElement(children: .combine)
+    }
+    private func tip(_ p: FloorPlan) -> String {
+        let source = p.precision == nil ? "Murs tels que relevés par Apple, sans remesure au LiDAR. " : ""
+        return source + "La marge tient dans environ 9 cas sur 10. " + (p.checks.isEmpty ? "Pour plus de précision, mesurez un grand mur au laser ou au mètre, puis indiquez sa longueur dans sa pièce : tout le plan s'ajuste, et les scans suivants aussi." : "Une deuxième vraie mesure, dans l'autre sens ou dans une autre pièce, réduit encore les marges.")
     }
     private func rooms(_ p: FloorPlan) -> some View {
         Section("Pièces") {
@@ -142,6 +158,7 @@ struct BuildingView: View {
             export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
             export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
             export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
+            if app.survey.archive.hasRecording(id) { export("Relevé brut du LiDAR (sans photo)", "point.3.connected.trianglepath.dotted") { app.survey.exportRecording(b) } }
             if app.survey.archive.hasModel(id) {
                 export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.exportModel(b) }
                 Button("Voir le modèle chez vous, en vrai", systemImage: "arkit") { preview = app.survey.archive.model(id) }
@@ -180,6 +197,8 @@ struct RoomView: View {
     @State private var selected: UUID?
     @State private var name = ""
     @State private var actual = ""
+    /// Mur ou pièce dont la vraie mesure est demandée.
+    @State private var target: UUID?
     @State private var isCorrecting = false
 
     var body: some View {
@@ -190,10 +209,11 @@ struct RoomView: View {
             Section { PlanCanvas(plan: p, storey: r.storey, selected: selected).frame(height: 260) }.cyberRow()
             Section("Pièce") {
                 TextField("Nom", text: $name).onSubmit(rename)
-                LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) ± \(Units.squareMetres(p.margin(area: r.area)))")
-                LabeledContent("Hauteur", value: "\(Units.metres(r.height)) ± \(Units.centimetres(p.margin(length: r.height)))")
+                LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) ± \(Units.squareMetres(p.margin(area: r.id)))")
+                LabeledContent("Hauteur", value: "\(Units.metres(r.height)) ± \(Units.centimetres(p.margin(height: r.id)))")
                 LabeledContent("Périmètre", value: Units.metres(r.perimeter))
                 LabeledContent("Volume", value: Units.cubicMetres(r.volume))
+                Button("J'ai mesuré la hauteur", systemImage: "arrow.up.and.down") { ask(r.id) }.accessibilityHint("Scannée : \(Units.metres(r.height))")
                 if !r.isComplete { Text("Il manque un mur : la surface est approchée. Rescannez la pièce pour un contour fermé.").font(.caption).foregroundStyle(CW.orange) }
             }.cyberRow()
             Section {
@@ -201,15 +221,16 @@ struct RoomView: View {
                     Button { selected = w.id } label: {
                         HStack {
                             Text("Mur \(i + 1)").foregroundStyle(.white)
-                            if !w.isSure { Text("incertain").font(.caption).foregroundStyle(CW.orange) }
+                            if let n = note(p, w) { Text(n).font(.caption).foregroundStyle(CW.orange) }
+                            if p.checks.contains(where: { $0.target == w.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
                             Spacer()
                             Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.green)
-                            Text("± " + Units.centimetres(p.margin(length: w.length))).font(.caption).foregroundStyle(CW.secondary)
+                            Text("± " + Units.centimetres(p.margin(wall: w.id))).font(.caption).foregroundStyle(CW.secondary)
                         }
                     }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
                 }
-                if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { actual = ""; isCorrecting = true }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
-            } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan.") }.listRowSeparatorTint(CW.stroke)
+                if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { ask(w.id) }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
+            } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan. « Deux surfaces » : un meuble ou un renfoncement cache peut-être le vrai mur, sa marge est plus large.") }.listRowSeparatorTint(CW.stroke)
             let holes = p.openings.filter { $0.room == room }
             if !holes.isEmpty { Section("Ouvertures") { ForEach(holes) { LabeledContent($0.kind.title, value: "\(Units.metres($0.width)) × \(Units.metres($0.height))") } }.cyberRow() }
             let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title), names = items.keys.sorted()
@@ -222,16 +243,22 @@ struct RoomView: View {
             TextField("En mètres, par exemple 4,25", text: $actual).keyboardType(.decimalPad)
             Button("Corriger", action: correct)
             Button("Annuler", role: .cancel) {}
-        } message: { Text("Tout le plan sera mis à l'échelle de cette longueur.") }
+        } message: { Text("Mesurez d'une face à l'autre, sans la plinthe. Tout le plan s'ajustera à cette longueur.") }
     }
     private func rename() {
         guard let old = app.survey.building(building)?.plan.rooms.first(where: { $0.id == room })?.name, old != name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         app.survey.change(building) { $0.plan.rename(room, to: name) }
     }
+    private func ask(_ id: UUID) { target = id; actual = ""; isCorrecting = true }
+    private func note(_ p: FloorPlan, _ w: FloorPlan.Wall) -> String? {
+        if !w.isSure { return "incertain" }
+        guard p.precision != nil else { return nil }
+        return switch p.survey(of: w.id) { case .asScanned: "peu vu"; case .ambiguous: "deux surfaces"; case .remeasured: nil }
+    }
     private func correct() {
-        guard let selected else { return }
+        guard let target else { return }
         guard let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Longueur illisible. Écrivez-la en mètres, par exemple 4,25.") }
-        app.survey.change(building) { try $0.plan.calibrate(wall: selected, actual: v) }
+        app.survey.change(building) { try $0.plan.check(target, actual: v) }
     }
 }
 
@@ -304,7 +331,7 @@ struct ScanView: View {
             switch model.phase {
             case .ready where model.rooms.isEmpty:
                 Text("Avant de commencer").font(.headline)
-                Text("Allumez les lumières et ouvrez les portes. Tenez l'iPhone debout, faites lentement le tour de la pièce en visant les murs du sol au plafond. 9 × 9 m et 5 minutes au plus par pièce.").font(.callout).foregroundStyle(CW.secondary)
+                Text("Allumez les lumières et ouvrez les portes. Tenez l'iPhone debout, faites lentement deux tours de la pièce en visant les murs du sol au plafond : le second corrige le premier. 9 × 9 m et 5 minutes au plus par pièce.").font(.callout).foregroundStyle(CW.secondary)
                 main("Scanner la pièce", "viewfinder") { Task { await model.startRoom() } }
             case .ready:
                 Text("\(model.rooms.count) pièce\(model.rooms.count > 1 ? "s" : "") sur le plan").font(.headline)

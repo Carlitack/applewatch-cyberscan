@@ -45,7 +45,7 @@ extension FloorPlan {
         for r in rooms { out += "\(r.storey + 1);\(cell(r.name));\(Units.number(r.area, 2));\(Units.number(r.perimeter, 2));\(Units.number(r.height, 2));\(Units.number(r.volume, 2));\(r.isComplete ? "oui" : "non")\n" }
         out += "\nNiveau;Pièce;Élément;Longueur (m);Hauteur (m);Marge estimée (m)\n"
         for r in rooms {
-            for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(Units.number(margin(length: w.length), 3))\n" }
+            for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(Units.number(margin(wall: w.id), 3))\n" }
             for o in openings where o.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(o.kind.title);\(Units.number(o.width, 3));\(Units.number(o.height, 3));\(Units.number(margin(length: o.width), 3))\n" }
         }
         return out

@@ -74,7 +74,7 @@ enum Assistant {
         }.joined(separator: "\n")
     }
     static func figures(_ p: FloorPlan) -> String {
-        p.rooms.map { "\($0.name) : \(Units.squareMetres($0.area)), hauteur \(Units.metres($0.height))" }.joined(separator: "\n") + "\nTotal : \(Units.squareMetres(p.area)) (± \(Units.squareMetres(p.margin(area: p.area))))"
+        p.rooms.map { "\($0.name) : \(Units.squareMetres($0.area)), hauteur \(Units.metres($0.height))" }.joined(separator: "\n") + "\nTotal : \(Units.squareMetres(p.area)) (± \(Units.squareMetres(p.areaMargin)))"
     }
 
     static func explainPrompt(_ f: AuditFinding) -> String {

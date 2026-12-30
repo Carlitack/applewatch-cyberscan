@@ -60,6 +60,8 @@ final class SurveyModel {
         do { buildings = try archive.load(); measures = try archive.measures() }
         catch { services.message = error.localizedDescription }
     }
+    /// Erreur d'échelle de cet iPhone, apprise des murs déjà vérifiés au mètre.
+    var phoneBias: Bias { Bias.learned(buildings.compactMap(\.plan.observedBias)) }
     func building(_ id: UUID) -> Building? { buildings.first { $0.id == id } }
     /// Écrit d'abord sur le disque : l'écran ne montre jamais un plan qui n'est pas gardé.
     func store(_ b: Building) {
@@ -89,6 +91,8 @@ final class SurveyModel {
     func export(_ name: String, _ data: @autoclosure () throws -> Data) -> ExportFile? { services.attempt { try ExportFile(name: name, data: data()) } }
     /// Modèle d'Apple, tel que RoomPlan l'a écrit.
     func exportModel(_ b: Building) -> ExportFile? { services.attempt { try ExportFile(name: "\(b.name).usdz", data: Data(contentsOf: archive.model(b.id))) } }
+    /// Points du LiDAR et murs, sans aucune photo.
+    func exportRecording(_ b: Building) -> ExportFile? { services.attempt { try ExportFile(name: "\(b.name).cwscan", data: archive.recording(b.id)) } }
     func report(_ text: String) { services.message = text }
 
     // MARK: Montre
