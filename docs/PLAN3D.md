@@ -160,6 +160,7 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 Pendant le scan, visez aussi le plafond : l'app relève sa hauteur tous les 10 cm. S'il est en pente, ou s'il descend sous 1,80 m, la fiche de la pièce donne sa pente, le sol sous 1,80 m et la surface restante. Une ligne orange sur le plan montre où le plafond passe à 1,80 m. Le volume, la peinture du plafond et celle des pignons en tiennent compte.
 
 - Il faut avoir vu la moitié du plafond au moins ; sinon la pièce est comptée avec un plafond plat.
+- Collé à un plafond blanc, l'iPhone peut perdre ses repères un instant et se croire trop haut. Ces images-là sont écartées ; restez tout de même à plus d'un mètre.
 - Le dessous d'une table ou d'une étagère n'est pas pris pour un plafond. Dans une pièce dont le sol a une marche, les hauteurs partent du sol principal.
 - La surface restante est **indicative** : un mesurage « loi Carrez » retire aussi les marches, les gaines et les embrasures, et engage celui qui le signe.
 

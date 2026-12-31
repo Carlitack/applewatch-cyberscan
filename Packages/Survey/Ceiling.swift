@@ -20,7 +20,54 @@ public struct Ceiling: Codable, Sendable, Equatable {
     // MARK: Mesure
 
     /// Un point vu par en dessous : place dans le plan, hauteur au-dessus du sol, pente de la surface en ce point.
-    struct Point { var at: V2, height: Double, slope: V2 }
+    /// `image`, et d'où elle a été prise : dans le plan, et au-dessus du sol.
+    struct Point { var at: V2, height: Double, slope: V2, image: Int32 = 0, eye = V2.zero, eyeHeight = Double.infinity }
+
+    /// Collé à un plafond blanc, l'iPhone ne voit plus rien pour se repérer : il peut se croire 40 cm trop haut pendant deux secondes.
+    /// Il « voit » alors à travers le plafond que les autres images ont relevé. Ces images-là sont écartées, avec leurs voisines.
+    /// Au-dessus d'une étagère, rien de tel : le regard passe à côté d'elle.
+    static func astray(_ points: [Point], _ low: V2, _ columns: Int, _ rows: Int) -> Set<Int32> {
+        struct Tile { var image: Int32, cell: Int, sum: Double, n: Double, eye: V2, eyeHeight: Double; var height: Double { sum / n } }
+        func cell(_ p: V2) -> Int? {
+            let c = Int(((p.x - low.x) / Self.cell).rounded(.down)), r = Int(((p.y - low.y) / Self.cell).rounded(.down))
+            return c >= 0 && r >= 0 && c < columns && r < rows ? r * columns + c : nil
+        }
+        func middle(_ k: Int) -> V2 { low + V2(Double(k % columns) + 0.5, Double(k / columns) + 0.5) * Self.cell }
+        var tiles: [Tile] = [], last = [Int32](repeating: -1, count: columns * rows), place = last
+        // Les points arrivent image par image.
+        for p in points {
+            guard p.height > 0.4, let k = cell(p.at) else { continue }
+            let h = p.height + dotted(p.slope, middle(k) - p.at)
+            if last[k] == p.image { tiles[Int(place[k])].sum += h; tiles[Int(place[k])].n += 1; continue }
+            last[k] = p.image; place[k] = Int32(tiles.count)
+            tiles.append(Tile(image: p.image, cell: k, sum: h, n: 1, eye: p.eye, eyeHeight: p.eyeHeight))
+        }
+        // La hauteur que le plus d'images donnent à chaque carreau, à 6 cm près.
+        var all = [[Double]](repeating: [], count: columns * rows)
+        for t in tiles { all[t.cell].append(t.height) }
+        for k in all.indices { all[k].sort() }
+        func votes(_ h: Double, _ k: Int) -> Int { all[k].count { abs($0 - h) < 0.06 } }
+        let usual = all.indices.map { k -> (height: Double, votes: Int) in
+            var best = (height: 0.0, votes: 0), i = 0
+            for j in all[k].indices {
+                while all[k][j] - all[k][i] > 0.12 { i += 1 }
+                if j - i + 1 > best.votes { best = (all[k][(i + j) / 2], j - i + 1) }
+            }
+            return best
+        }
+        var seen: [Int32: (through: Int, all: Int)] = [:]
+        for t in tiles {
+            seen[t.image, default: (0, 0)].all += 1
+            let u = usual[t.cell], h = t.height
+            guard u.votes >= 3, h - u.height > 0.15, t.eyeHeight < u.height - 0.1, votes(h, t.cell) < u.votes else { continue }
+            // Là où le regard traverse cette hauteur, y a-t-il la même surface ?
+            let to = middle(t.cell), at = to + (t.eye - to) * ((h - u.height) / (h - t.eyeHeight))
+            guard let q = cell(at), usual[q].votes >= 3, abs(usual[q].height - u.height) < 0.1 + norm(at - to) else { continue }
+            seen[t.image]!.through += 1
+        }
+        let wrong = seen.filter { $0.value.through >= 8 && $0.value.through * 2 > $0.value.all }.keys
+        return Set(wrong.flatMap { [$0 - 2, $0 - 1, $0, $0 + 1, $0 + 2] })
+    }
 
     /// Le plafond est la plus haute surface vue au-dessus de chaque carreau. Vide s'il est à peine vu.
     static func measure(_ points: [Point], outline: [V2]) -> Ceiling? {
@@ -29,7 +76,8 @@ public struct Ceiling: Codable, Sendable, Equatable {
         let columns = Int((size.x / cell).rounded(.up)), rows = Int((size.y / cell).rounded(.up))
         guard columns > 0, rows > 0, columns < 1000, rows < 1000 else { return nil }
         var heaps = [[Float]](repeating: [], count: columns * rows), most = [Float](repeating: 0, count: columns * rows)
-        for p in points {
+        let astray = astray(points, low, columns, rows)
+        for p in points where !astray.contains(p.image) {
             let g = (p.at - low) / cell, c = Int(g.x.rounded(.down)), r = Int(g.y.rounded(.down))
             guard g.x >= 0, g.y >= 0, c < columns, r < rows, p.height > 0.4 else { continue }
             // Ramené au centre du carreau par la pente du point : sous un rampant, 5 cm de côté font 5 cm de haut.
@@ -98,7 +146,7 @@ public struct Ceiling: Codable, Sendable, Equatable {
 
     /// Ce que le plafond change à la pièce.
     public struct Headroom: Sendable, Equatable {
-        /// Sol sous 1,80 m, en mètres carrés, et sa marge.
+        /// Sol sous 1,80 m, en mètres carrés, et sa marge : 3 cm de hauteur, et la moitié de ce que le plafond caché laisse deviner.
         public var low: Double, margin: Double
         /// Volume de la pièce et surface réelle du plafond, pentes comprises.
         public var volume: Double, surface: Double
@@ -119,7 +167,7 @@ public struct Ceiling: Codable, Sendable, Equatable {
         guard isValid, let v = filled() else { return nil }
         func height(_ p: V2) -> Double { Self.read(v, columns, rows, (p - origin) / Self.cell) * scale }
         let parts = 4, step = Self.cell / Double(parts)
-        var n = 0, seen = 0, low = [0, 0, 0], sum = 0.0, surface = 0.0, heights: [Double] = [], slopes: [Double] = []
+        var n = 0, seen = 0, low = [0, 0, 0], guessed = 0, sum = 0.0, surface = 0.0, heights: [Double] = [], slopes: [Double] = []
         /// Pente sur 40 cm. Elle doit être la même des deux côtés : une poutre ou un faux plafond fait une marche, pas une pente.
         func slant(_ k: Int, _ i: Int, _ count: Int, _ stride: Int) -> Double {
             let back = min(2, i), ahead = min(2, count - 1 - i)
@@ -137,7 +185,7 @@ public struct Ceiling: Codable, Sendable, Equatable {
                 guard Polygon.contains(outline, p) else { continue }
                 let h = height(p)
                 inside += 1; sum += h
-                if h < Self.limit { low[0] += 1 }
+                if h < Self.limit { low[0] += 1; if values[k] == Self.unseen { guessed += 1 } }
                 if h < Self.limit - Self.error { low[1] += 1 }
                 if h < Self.limit + Self.error { low[2] += 1 }
             }
@@ -154,7 +202,7 @@ public struct Ceiling: Codable, Sendable, Equatable {
         let tile = step * step, area = Double(n) * tile, whole = abs(Polygon.signedArea(outline)) / area
         slopes.sort(); heights.sort()
         let isSloped = Double(slopes.count) * Self.cell * Self.cell > max(0.3, 0.05 * area)
-        return Headroom(low: Double(low[0]) * tile * whole, margin: Double(low[2] - low[1]) / 2 * tile * whole, volume: sum * tile * whole, surface: surface * tile * whole, lowest: heights[heights.count / 200], highest: heights[heights.count - 1 - heights.count / 200],
+        return Headroom(low: Double(low[0]) * tile * whole, margin: Double(low[2] - low[1] + guessed) / 2 * tile * whole, volume: sum * tile * whole, surface: surface * tile * whole, lowest: heights[heights.count / 200], highest: heights[heights.count - 1 - heights.count / 200],
                         slope: isSloped ? atan(slopes[slopes.count / 2]) * 180 / .pi : nil, seen: Double(seen) / Double(n), line: Self.contour(v, columns, rows, Self.limit / scale).map { (origin + $0 * Self.cell, origin + $1 * Self.cell) }.filter { Polygon.contains(outline, ($0.0 + $0.1) / 2) }.flatMap { [$0.0, $0.1] })
     }
     /// Erreur de hauteur admise pour la marge.

@@ -100,6 +100,31 @@ final class RefinerTests: XCTestCase {
         let s = Studio.room, plan = Recording(scans: [s.plan(shift: shift, angle: angle)], frames: s.scan(noise: 0.004, laps: 2, tip: 0.1)).plan(), room = plan.rooms[0]
         XCTAssertNotNil(plan.ceilings[room.id]); XCTAssertNil(plan.headroom(of: room.id)); XCTAssertEqual(plan.takeoffs[0].volume, room.volume); XCTAssertEqual(plan.tallArea().low, 0); XCTAssertFalse(plan.csv.contains("1,80"))
     }
+    /// L'iPhone, collé au plafond, se croit 40 cm trop haut pendant deux secondes : le plafond ne monte pas pour autant.
+    func testCeilingIgnoresALostMoment() throws {
+        let s = Studio.room, good = s.scan(noise: 0.004, laps: 2, tip: 0.1)
+        let bad = good.enumerated().map { i, k in
+            guard 60..<72 ~= i || 200..<206 ~= i else { return k }
+            var p = k.pose
+            p.center.y += 0.4
+            return Keyframe(time: k.time, pose: p, points: k.points)
+        }
+        let clean = Recording(scans: [s.plan(shift: shift, angle: angle)], frames: good).plan(), plan = Recording(scans: [s.plan(shift: shift, angle: angle)], frames: bad).plan()
+        let a = try XCTUnwrap(clean.ceilings[clean.rooms[0].id]), b = try XCTUnwrap(plan.ceilings[plan.rooms[0].id]), high = b.values.filter { $0 != Ceiling.unseen }
+        XCTAssertGreaterThan(high.count, a.values.count { $0 != Ceiling.unseen } * 9 / 10)
+        XCTAssertLessThan(high.count { abs(Int($0) - 2500) > 60 }, high.count / 50)
+    }
+    /// Un plafond vu en passant à côté d'une étagère reste le plafond, même si presque toutes les images ne montrent que l'étagère.
+    func testCeilingAboveAShelfStays() throws {
+        func sheet(_ low: V2, _ high: V2, _ h: Double, _ image: Int32, _ eye: V2, _ eyeHeight: Double) -> [Ceiling.Point] {
+            stride(from: low.x + 0.025, to: high.x, by: 0.05).flatMap { x in stride(from: low.y + 0.025, to: high.y, by: 0.05).map { Ceiling.Point(at: V2(x, $0), height: h, slope: .zero, image: image, eye: eye, eyeHeight: eyeHeight) } }
+        }
+        let shelf = (0..<30).flatMap { sheet(V2(1, 1), V2(2, 2), 1.2, $0, V2(1.5, 1.5), 0.5) }, above = (30..<34).flatMap { sheet(V2(0, 0), V2(3, 3), 2.5, $0, V2(0.3, 0.3), 0.9) }
+        XCTAssertEqual(Ceiling.astray(shelf + above, .zero, 30, 30), [])
+        // La même chose vue depuis dessous l'étagère est impossible.
+        let through = (30..<34).flatMap { sheet(V2(1, 1), V2(2, 2), 2.5, $0, V2(1.5, 1.5), 0.5) }
+        XCTAssertEqual(Ceiling.astray(shelf + through, .zero, 30, 30), Set(28..<36))
+    }
     /// Le dessous d'une table à 75 cm, ou d'une étagère, n'est pas un plafond bas.
     func testFurnitureIsNotALowCeiling() throws {
         let square = [V2(0, 0), V2(3, 0), V2(3, 3), V2(0, 3)]

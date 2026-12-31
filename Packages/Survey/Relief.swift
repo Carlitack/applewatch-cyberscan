@@ -195,9 +195,9 @@ extension Refiner {
                 }
             }
             if s.up[i] < -0.25 {
-                let q = flat(p), m = flat(V2(c.x * n.x - c.y * n.y, c.y * n.x + c.x * n.y)) / -s.up[i]
+                let q = flat(p), m = flat(V2(c.x * n.x - c.y * n.y, c.y * n.x + c.x * n.y)) / -s.up[i], v = s.ray[i], eye = q - flat(V2(c.x * v.x - c.y * v.y, c.y * v.x + c.x * v.y))
                 for j in grounds.indices where q.x > grounds[j].low.x && q.y > grounds[j].low.y && q.x < grounds[j].high.x && q.y < grounds[j].high.y && y - grounds[j].height < 8 {
-                    above[j].append(Ceiling.Point(at: q, height: y - grounds[j].height, slope: m))
+                    above[j].append(Ceiling.Point(at: q, height: y - grounds[j].height, slope: m, image: s.node[i], eye: eye, eyeHeight: y - s.rise[i] - grounds[j].height))
                 }
             }
         }
