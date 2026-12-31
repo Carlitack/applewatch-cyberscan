@@ -191,7 +191,7 @@ struct CaptureView: View {
     @State private var actual = ""
     @State private var isSettling = false
     @State private var file: ExportFile?
-    @State private var shot: Shot?
+    @State private var shot: MarkupShot?
     @State private var isExporting = false
     @State private var isEditing = false
     @State private var isPlacing = false
@@ -268,7 +268,7 @@ struct CaptureView: View {
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
-                Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = Shot(name: c.name, image: scene.photo(on: Backdrop(rawValue: backdrop) ?? .system)) }.disabled(!scene.isReady)
+                Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = MarkupShot(name: c.name, image: scene.photo(on: Backdrop(rawValue: backdrop) ?? .system)) }.disabled(!scene.isReady)
                 Button("Créer une vidéo", systemImage: "video") { isFilming = true }.disabled(!scene.isReady)
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)

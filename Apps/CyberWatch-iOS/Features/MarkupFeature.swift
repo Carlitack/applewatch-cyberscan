@@ -3,7 +3,7 @@ import PencilKit
 import SwiftUI
 
 /// Photo d'une vue 3D, avant d'être annotée.
-struct Shot: Identifiable {
+struct MarkupShot: Identifiable {
     let id = UUID()
     let name: String, image: UIImage
 }
@@ -60,7 +60,7 @@ final class Ink: NSObject, PKCanvasViewDelegate {
 struct MarkupSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    let shot: Shot
+    let shot: MarkupShot
     @State private var ink: Ink?
     @State private var file: ExportFile?
     var body: some View {

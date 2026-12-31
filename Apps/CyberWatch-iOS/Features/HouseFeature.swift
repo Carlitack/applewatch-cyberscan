@@ -32,7 +32,7 @@ struct HouseView: View {
     @State private var isListing = false
     @State private var isDecorating = false
     @State private var file: ExportFile?
-    @State private var shot: Shot?
+    @State private var shot: MarkupShot?
     @State private var augmented: URL?
 
     private var plan: FloorPlan? { app.survey.building(building)?.plan }
@@ -109,7 +109,7 @@ struct HouseView: View {
     }
     private var share: some View {
         Menu("Partager", systemImage: "square.and.arrow.up") {
-            Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = Shot(name: "\(name)-maquette", image: model.picture()) }
+            Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = MarkupShot(name: "\(name)-maquette", image: model.picture()) }
             Button("Vidéo", systemImage: "video") { isFilming = true }
             Button("Voir chez soi en réalité augmentée", systemImage: "arkit") { make(.usdz) { augmented = $0.url } }
             Button("Fichier USDZ", systemImage: "cube.transparent") { make(.usdz) { file = $0 } }
