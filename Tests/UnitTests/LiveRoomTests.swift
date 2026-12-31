@@ -15,7 +15,20 @@ final class LiveRoomTests: XCTestCase {
         let few = coverage(0..<5), all = coverage(0..<ExampleRoom.count)
         let a = try XCTUnwrap(LiveRoom(room.scan, few, map: few.map(eye: eye), eye: eye)), b = try XCTUnwrap(LiveRoom(room.scan, all, map: all.map(eye: eye), eye: eye))
         XCTAssertGreaterThan(a.holes.count, b.holes.count + 50); XCTAssertLessThan(try XCTUnwrap(a.share), 0.7)
-        XCTAssertGreaterThan(try XCTUnwrap(b.share), 0.9, "\(b.holes.count) carreaux manquent encore")
+        XCTAssertGreaterThan(try XCTUnwrap(b.share), try XCTUnwrap(a.share) + 0.15)
+        // Un carreau orange est un vrai trou : presque aucune surface relevée ne s'y trouve.
+        let v = Volume(voxel: 0.04)
+        for i in 0..<ExampleRoom.count { v.add(room.frame(i)) }
+        let skin = v.skin().positions
+        for h in b.holes {
+            let u = h[1] - h[0], w = h[3] - h[0], near = skin.filter { p in
+                let e = V3(p) - h[0], x = dot(e, u) / dot(u, u), y = dot(e, w) / dot(w, w)
+                guard x > 0, x < 1, y > 0, y < 1 else { return false }
+                return length(e - u * x - w * y) < 0.05
+            }
+            let full = length(u) * length(w) / (0.04 * 0.04)
+            XCTAssertLessThan(Double(near.count), full * 0.6, "carreau déjà vu en \(h[0])")
+        }
         XCTAssertEqual(b.items, [.chair]); XCTAssertEqual(b.inventory, "Chaise"); XCTAssertEqual(b.level, 0, accuracy: 0.01)
     }
     /// Rien vu du tout : chaque carreau manque, sauf dans les ouvertures et derrière le fauteuil.
