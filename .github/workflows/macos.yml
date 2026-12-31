@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, essais-app, memoire, jumeles, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, essais-app, un-ecran, memoire, jumeles, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -25,6 +25,10 @@ on:
         type: choice
         options: [tout, cyma, plan3d, sorties]
         default: tout
+      ecran:
+        description: Pour « un-ecran », le nom du test, par exemple testDarkScreens
+        type: string
+        default: testDarkScreens
 permissions:
   contents: read
 concurrency:
@@ -45,14 +49,14 @@ jobs:
           CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' || { tail -40 test.log; exit 1; }
 
   apps:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","jumeles"]'), inputs.quoi) }}
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","un-ecran","jumeles"]'), inputs.quoi) }}
     name: Apps (${{ matrix.suite }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || inputs.quoi == 'essais-app' && '["CyberWatchAppTests"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
+        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || inputs.quoi == 'essais-app' && '["CyberWatchAppTests"]' || inputs.quoi == 'un-ecran' && '["CyberWatchUITests"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
     env:
       DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
     steps:
@@ -77,9 +81,13 @@ jobs:
       - name: Tests sur simulateur iPhone
         if: ${{ !cancelled() && matrix.suite != 'simulateurs-jumeles' }}
         timeout-minutes: 40
+        env:
+          SUITE: ${{ matrix.suite }}
+          ECRAN: ${{ inputs.quoi == 'un-ecran' && inputs.ecran || '' }}
         run: |
           set -o pipefail
           mkdir -p shots
+          only=$SUITE; [ -z "$ECRAN" ] || only="$SUITE/SmokeTests/$ECRAN"
           # Au tout premier lancement, un simulateur neuf peut dépasser le délai de Xcode : on l'ouvre une fois avant de compter.
           sim=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,v in json.load(sys.stdin)['devices'].items() if r.endswith('iOS-26-5') for d in v if d['name']=='iPhone 17 Pro Max'))")
           xcrun simctl bootstatus "$sim" -b > /dev/null
@@ -89,7 +97,7 @@ jobs:
           Scripts/sample-when-busy.sh CyberWatch shots &
           trap "kill $!" EXIT
           xcodebuild test-without-building -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
-            -destination "$DEST" -derivedDataPath dd -only-testing:${{ matrix.suite }} \
+            -destination "$DEST" -derivedDataPath dd "-only-testing:$only" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 480 \
             -parallel-testing-enabled NO ${{ (inputs.essais || '1') != '1' && format('-test-iterations {0} ', inputs.essais) || '' }}-resultBundlePath result.xcresult 2>&1 \
             | tee shots/test.log | grep --line-buffered -E "error:|Test Case|Executed|\*\* TEST" || { tail -60 shots/test.log; exit 1; }

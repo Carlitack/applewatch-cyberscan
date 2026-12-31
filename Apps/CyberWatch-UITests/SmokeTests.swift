@@ -51,6 +51,51 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// Un iPhone en mode sombre : aucun écran ne reste blanc, aucun texte ne disparaît. Les images se regardent.
+    func testDarkScreens() {
+        app.terminate()
+        app.launchArguments += ["-appearance", "dark"]
+        app.launch()
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 30)); shot("s1-projets")
+        XCTAssertLessThan(brightness(), 0.35, "l'app reste claire")
+        open("Scanner"); shot("s2-scanner")
+        open("Carte"); sleep(4); shot("s3-carte")
+        open("Projets"); plan.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 1"].waitForExistence(timeout: 30)); shot("s4-plan")
+        app.buttons["3D"].tap()
+        XCTAssertTrue(app.buttons["Ouvrir la maquette"].waitForExistence(timeout: 30)); app.buttons["Ouvrir la maquette"].tap()
+        XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 20)); sleep(4); shot("s5-maquette")
+        app.buttons["Toutes les cotes"].tap(); sleep(2); shot("s5-cotes"); app.buttons["Toutes les cotes"].tap()
+        app.buttons["Ajouter un meuble"].tap()
+        XCTAssertTrue(app.staticTexts["Canapé"].waitForExistence(timeout: 10)); sleep(1); shot("s5-meubles"); app.staticTexts["Canapé"].tap()
+        XCTAssertTrue(app.staticTexts["Profondeur"].waitForExistence(timeout: 15)); sleep(3); shot("s5-canape")
+        app.buttons["Visiter"].firstMatch.tap(); walk("s6-visite")
+        app.buttons["Fermer"].firstMatch.tap()
+        let quote = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Estimer des travaux'")).firstMatch
+        for _ in 0..<6 where !(quote.exists && quote.isHittable) { app.swipeUp(velocity: .slow) }
+        shot("s7-plan-bas"); quote.tap()
+        XCTAssertTrue(app.navigationBars["Estimation"].waitForExistence(timeout: 20)); shot("s7-estimation")
+        open("Scanner"); button("Scan 3D libre").tap()
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30)); app.buttons["Commencer"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch.waitForExistence(timeout: 90)); shot("s8-scan")
+        app.buttons["Terminer"].tap()
+        let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
+        XCTAssertTrue(volume.waitForExistence(timeout: 240), "le scan ne s'ouvre pas"); sleep(4); shot("s9-photos")
+        app.buttons["Relief"].tap(); sleep(3); shot("s9-relief")
+    }
+    /// Clarté moyenne de l'écran, de 0 à 1.
+    private func brightness() -> Double {
+        guard let image = app.screenshot().image.cgImage else { return 1 }
+        let n = 32
+        var p = [UInt8](repeating: 0, count: n * n * 4)
+        p.withUnsafeMutableBytes { (r: UnsafeMutableRawBufferPointer) in
+            CGContext(data: r.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+        }
+        return stride(from: 1, to: p.count, by: 4).reduce(0.0) { $0 + Double(p[$1]) } / Double(n * n) / 255
+    }
+
     func testPlanOpensInEveryView() {
         let plan = app.staticTexts["Bâtiment d'essai"]
         XCTAssertTrue(plan.waitForExistence(timeout: 30))
