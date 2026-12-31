@@ -71,10 +71,10 @@ final class RebuildTests: XCTestCase {
     /// Une ouverture laisse passer le LiDAR ; une vitre l'égare. Ni l'une ni l'autre n'est bouchée.
     func testAnOpeningStaysOpen() throws {
         let through: (Float) -> Float = { $0 + 2 }, lost: (Float) -> Float = { _ in 0 }
-        for change in [through, lost] {
+        for (name, change) in [("passage", through), ("vitre", lost)] {
             let (s, footage) = try scanned(change)
-            XCTAssertEqual(inside(s), 0)
-            XCTAssertEqual(inside(s.rebuilt(voxel: voxel, footage: footage)), 0)
+            XCTAssertEqual(inside(s), 0, name)
+            XCTAssertEqual(inside(s.rebuilt(voxel: voxel, footage: footage)), 0, name)
         }
     }
     func testNothingIsInventedFromAlmostNothing() {

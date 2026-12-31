@@ -262,8 +262,8 @@ private struct Sheet {
         } }
     }
 
-    /// Des rayons sont passés au travers : au moins deux, et un sur dix.
-    private func isOpen(_ i: Int) -> Bool { through[i] >= 2 && Int(through[i]) * 9 >= Int(stopped[i]) }
+    /// Des rayons sont passés au travers : un sur dix, et au moins deux si l'endroit a été souvent regardé.
+    private func isOpen(_ i: Int) -> Bool { through[i] >= (stopped[i] > 1 ? 2 : 1) && Int(through[i]) * 9 >= Int(stopped[i]) }
     func fill(_ out: inout Skin, most: Float, _ back: (F3) -> F3) {
         for part in holes {
             let area = Float(part.count) * side * side
@@ -274,8 +274,9 @@ private struct Sheet {
             guard Double(part.filter { isBehind[$0] }.count) <= 0.12 * Double(part.count) else { continue }
             let open = part.filter(isOpen)
             guard Double(open.count) <= 0.12 * Double(part.count) else { continue }
-            let blind = part.filter { lost[$0] >= 3 && lost[$0] > stopped[$0] }
-            guard Double(blind.count) <= 0.4 * Double(part.count) else { continue }
+            // Une vitre ou un miroir : les rayons s'y perdent plus souvent qu'ils ne reviennent.
+            let blind = part.filter { lost[$0] > stopped[$0] }
+            guard Double(blind.count) <= 0.25 * Double(part.count) else { continue }
             let heights = edge.map { value[$0].x }.sorted()
             guard heights[heights.count * 9 / 10] - heights[heights.count / 10] <= 0.06 else { continue }
             pave(part.filter { !isOpen($0) }, edge, &out, back)
