@@ -127,6 +127,7 @@ struct BuildingView: View {
     let id: UUID
     @State private var storey = 0
     @State private var is3D = false
+    @State private var isVisiting = false
     @State private var file: ExportFile?
     @State private var preview: URL?
     @State private var name = ""
@@ -152,6 +153,7 @@ struct BuildingView: View {
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .sheet(item: $file) { ShareSheet(file: $0) }
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
+        .fullScreenCover(isPresented: $isVisiting) { NavigationStack { PlanWalkView(plan: b.plan, storey: storey) } }
         .fullScreenCover(isPresented: $isPlacing) {
             NavigationStack { GeoEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
         }
@@ -170,7 +172,10 @@ struct BuildingView: View {
             Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
             if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
             Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
-            Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }.buttonStyle(.bordered).controlSize(.large)
+            HStack {
+                Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }
+                Button { isVisiting = true } label: { Label("Visiter", systemImage: "figure.walk").frame(maxWidth: .infinity) }
+            }.buttonStyle(.bordered).controlSize(.large)
         }
     }
     private func summary(_ p: FloorPlan) -> some View {

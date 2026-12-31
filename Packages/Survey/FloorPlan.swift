@@ -400,6 +400,18 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             return (s.0 + r.area - (h?.low ?? 0), s.1 + (h?.low ?? 0), s.2 + (h?.margin ?? 0))
         }
     }
+    /// Plafonds, trois points par triangle, vus d'en dessous : avec leurs pentes là où elles ont été relevées.
+    public var ceilingTriangles: [V3] {
+        rooms.flatMap { r -> [V3] in
+            if headroom(of: r.id) != nil, let c = ceilings[r.id], let old = surveyed.rooms.first(where: { $0.id == r.id }), old.height > 0 {
+                return c.sheet(in: r.outline, scale: r.height / old.height).map { V3($0.x, $0.y + r.base, $0.z) }
+            }
+            return Polygon.triangles(r.outline).flatMap { a, b, c -> [V3] in
+                let isDown = cross(b - a, c - a) > 0
+                return (isDown ? [a, b, c] : [a, c, b]).map { V3($0.x, r.base + r.height, $0.y) }
+            }
+        }
+    }
     /// Hauteur moyenne d'un mur jusqu'au plafond : sous un rampant, un pignon n'est pas un rectangle.
     func meanHeight(of w: Wall) -> Double {
         guard headroom(of: w.room) != nil, let c = ceilings[w.room], let out = outward(w.id), let old = surveyed.rooms.first(where: { $0.id == w.room }), old.height > 0, let new = rooms.first(where: { $0.id == w.room }) else { return w.height }

@@ -220,6 +220,19 @@ public struct Ceiling: Codable, Sendable, Equatable {
         }
     }
 
+    /// Le plafond en triangles, trois points à la fois : place dans le plan et hauteur au-dessus du sol. Vu d'en dessous.
+    func sheet(in outline: [V2], scale: Double) -> [V3] {
+        guard let v = filled() else { return [] }
+        func point(_ c: Int, _ r: Int) -> V3 {
+            let g = V2(Double(c), Double(r)), p = origin + g * Self.cell
+            return V3(p.x, Self.read(v, columns, rows, g) * scale, p.y)
+        }
+        return v.indices.filter { Polygon.contains(outline, origin + V2(Double($0 % columns) + 0.5, Double($0 / columns) + 0.5) * Self.cell) }.flatMap { k -> [V3] in
+            let c = k % columns, r = k / columns, a = point(c, r), b = point(c + 1, r), d = point(c, r + 1), e = point(c + 1, r + 1)
+            return [a, b, e, a, e, d]
+        }
+    }
+
     /// Entre quatre centres de carreaux.
     private static func read(_ v: [Double], _ columns: Int, _ rows: Int, _ g: V2) -> Double {
         let x = min(max(g.x - 0.5, 0), Double(columns - 1)), y = min(max(g.y - 0.5, 0), Double(rows - 1)), c = min(Int(x), max(0, columns - 2)), r = min(Int(y), max(0, rows - 2))

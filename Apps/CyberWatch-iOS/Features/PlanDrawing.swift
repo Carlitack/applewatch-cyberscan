@@ -247,30 +247,7 @@ struct PlanScene: UIViewRepresentable {
 
     static func scene(_ plan: FloorPlan, _ storey: Int?) -> (SCNScene, SCNNode, SCNVector3) {
         let scene = SCNScene(), mesh = Mesh(plan, storey: storey)
-        for (part, t) in mesh.triangles {
-            let normals = stride(from: 0, to: t.count, by: 3).flatMap { i -> [SCNVector3] in
-                let u = t[i + 1] - t[i], v = t[i + 2] - t[i], n = V3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x), l = max((n * n).sum().squareRoot(), 1e-12)
-                return Array(repeating: SCNVector3(n.x / l, n.y / l, n.z / l), count: 3)
-            }
-            let g = SCNGeometry(sources: [SCNGeometrySource(vertices: t.map { SCNVector3($0.x, $0.y, $0.z) }), SCNGeometrySource(normals: normals)],
-                                elements: [SCNGeometryElement(indices: (0..<Int32(t.count)).map { $0 }, primitiveType: .triangles)])
-            let m = SCNMaterial(), look: (UIColor, CGFloat) = switch part {
-            case .floors: (UIColor(white: 0.32, alpha: 1), 1)
-            case .walls: (.white, 0.5)
-            case .doors: (UIColor(CW.green), 0.65)
-            case .windows: (.systemCyan, 0.5)
-            case .items: (UIColor(CW.orange), 0.85)
-            }
-            m.diffuse.contents = look.0
-            m.transparency = look.1
-            m.isDoubleSided = true
-            m.lightingModel = .lambert
-            m.writesToDepthBuffer = look.1 > 0.8
-            g.materials = [m]
-            let n = SCNNode(geometry: g)
-            n.renderingOrder = look.1 > 0.8 ? 0 : 1
-            scene.rootNode.addChildNode(n)
-        }
+        for (part, t) in mesh.triangles { scene.rootNode.addChildNode(node(part, t)) }
         let b = mesh.bounds, m = (b.min + b.max) / 2, c = SCNVector3(m.x, m.y, m.z), r = max((b.max - b.min).max(), 1), camera = SCNNode()
         camera.camera = SCNCamera()
         camera.camera?.zNear = 0.05
@@ -279,5 +256,30 @@ struct PlanScene: UIViewRepresentable {
         camera.look(at: c)
         scene.rootNode.addChildNode(camera)
         return (scene, camera, c)
+    }
+    /// `isInside` : vu de l'intérieur, un mur cache ce qu'il y a derrière.
+    static func node(_ part: Mesh.Part, _ t: [V3], isInside: Bool = false) -> SCNNode {
+        let normals = stride(from: 0, to: t.count, by: 3).flatMap { i -> [SCNVector3] in
+            let u = t[i + 1] - t[i], v = t[i + 2] - t[i], n = V3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x), l = max((n * n).sum().squareRoot(), 1e-12)
+            return Array(repeating: SCNVector3(n.x / l, n.y / l, n.z / l), count: 3)
+        }
+        let g = SCNGeometry(sources: [SCNGeometrySource(vertices: t.map { SCNVector3($0.x, $0.y, $0.z) }), SCNGeometrySource(normals: normals)],
+                            elements: [SCNGeometryElement(indices: (0..<Int32(t.count)).map { $0 }, primitiveType: .triangles)])
+        let m = SCNMaterial(), look: (UIColor, CGFloat) = switch part {
+        case .floors: (UIColor(white: 0.32, alpha: 1), 1)
+        case .walls: (.white, isInside ? 1 : 0.5)
+        case .doors: (UIColor(CW.green), 0.65)
+        case .windows: (.systemCyan, 0.5)
+        case .items: (UIColor(CW.orange), 0.85)
+        }
+        m.diffuse.contents = look.0
+        m.transparency = look.1
+        m.isDoubleSided = true
+        m.lightingModel = .lambert
+        m.writesToDepthBuffer = look.1 > 0.8
+        g.materials = [m]
+        let n = SCNNode(geometry: g)
+        n.renderingOrder = look.1 > 0.8 ? 0 : 1
+        return n
     }
 }

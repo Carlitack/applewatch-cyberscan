@@ -6,7 +6,8 @@ public struct Mesh: Sendable {
     /// Trois points par triangle.
     public private(set) var triangles: [Part: [V3]] = [:]
 
-    public init(_ plan: FloorPlan, storey: Int? = nil) {
+    /// `through` : une porte relevée d'un seul côté perce aussi le mur de la pièce voisine, pour qu'on puisse passer.
+    public init(_ plan: FloorPlan, storey: Int? = nil, through: Bool = false) {
         for r in plan.rooms where storey == nil || r.storey == storey {
             for (a, b, c) in Polygon.triangles(r.outline) { triangles[.floors, default: []] += [a, b, c].map { V3($0.x, r.base, $0.y) } }
         }
@@ -21,7 +22,7 @@ public struct Mesh: Sendable {
             let holes = plan.openings.filter { $0.wall == w.id || ($0.wall == nil && $0.room == w.room && Self.lies($0, on: w, u)) }.map { o -> (kind: FloorPlan.Opening.Kind, x0: Double, x1: Double, y0: Double, y1: Double) in
                 let a = ((o.start - w.start) * u).sum(), b = ((o.end - w.start) * u).sum(), y = o.base - w.base
                 return (o.kind, max(0, min(a, b)), min(w.length, max(a, b)), max(0, y), min(w.height, y + o.height))
-            }.filter { $0.x1 > $0.x0 && $0.y1 > $0.y0 }
+            }.filter { $0.x1 > $0.x0 && $0.y1 > $0.y0 } + (through ? Self.behind(plan, w, u) : [])
             let cuts = Set([0, w.length] + holes.flatMap { [$0.x0, $0.x1] }).sorted()
             for (x0, x1) in zip(cuts, cuts.dropFirst()) {
                 var y = 0.0
@@ -35,6 +36,13 @@ public struct Mesh: Sendable {
             var faces = [[high[0], high[1], high[2], high[3]], [low[3], low[2], low[1], low[0]]]
             for k in 0..<4 { let n = (k + 1) % 4; faces.append([low[k], low[n], high[n], high[k]]) }
             for f in faces { triangles[.items, default: []] += [f[0], f[1], f[2], f[0], f[2], f[3]] }
+        }
+    }
+    private static func behind(_ plan: FloorPlan, _ w: FloorPlan.Wall, _ u: V2) -> [(kind: FloorPlan.Opening.Kind, x0: Double, x1: Double, y0: Double, y1: Double)] {
+        plan.openings.compactMap { o in
+            guard o.kind != .window, o.room != w.room, o.storey == w.storey, o.width > 0, abs(cross(u, (o.end - o.start) / o.width)) < 0.2, abs(cross(u, (o.start + o.end) / 2 - w.start)) < 0.45 else { return nil }
+            let a = ((o.start - w.start) * u).sum(), b = ((o.end - w.start) * u).sum(), x0 = max(0, min(a, b)), x1 = min(w.length, max(a, b)), y0 = max(0, o.base - w.base), y1 = min(w.height, o.base - w.base + o.height)
+            return x1 - x0 > 0.1 && y1 - y0 > 0.1 ? (.opening, x0, x1, y0, y1) : nil
         }
     }
     private static func lies(_ o: FloorPlan.Opening, on w: FloorPlan.Wall, _ u: V2) -> Bool {

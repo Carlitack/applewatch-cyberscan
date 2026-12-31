@@ -21,6 +21,16 @@ Ouvrez un plan, touchez **Modifier le plan**.
 
 Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un mur déplacé porte la mention « modifié », car la marge du scan n'y vaut plus.
 
+## Visiter à pied
+
+**Visiter**, sous un plan ou en haut d'un scan 3D, vous place à l'intérieur, les yeux à 1,60 m du sol.
+
+- Glissez pour regarder, touchez le sol pour y aller. Les boutons du bas avancent d'un pas et tournent.
+- La visite contourne les meubles, passe les portes, monte les marches, et s'arrête devant les murs. Sous un plafond bas, les yeux descendent.
+- Dans un plan, **Aller dans** change de pièce ou d'étage.
+
+Dans un scan, on ne marche que là où le sol a été relevé : un trou de plus de 1,50 m arrête la visite. Les parties noires sont celles que le scan n'a pas vues. Essayé sur trois vraies pièces scannées : dans les huit directions, la visite reste sur le sol relevé, à 3 cm près en hauteur.
+
 ## Scan 3D libre
 
 Touchez **Scan 3D libre**, choisissez la finesse, puis tournez lentement autour de l'objet ou de la pièce.

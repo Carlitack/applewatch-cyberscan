@@ -187,6 +187,7 @@ struct CaptureView: View {
     @State private var isCompleting = false
     @State private var isWaiting = false
     @State private var augmented: URL?
+    @State private var walk = WalkModel()
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
@@ -194,17 +195,22 @@ struct CaptureView: View {
     private func content(_ c: Capture) -> some View {
         ZStack {
             CW.background.ignoresSafeArea()
-            if scene.isReady { Hosted(view: scene.view).ignoresSafeArea(edges: .horizontal).gesture(SpatialTapGesture().onEnded { scene.touch($0.location) }) }
+            if scene.isReady {
+                Hosted(view: scene.view).gesture(SpatialTapGesture().onEnded { scene.touch($0.location) })
+                    .overlay { if walk.isWalking { WalkPad(model: walk) } }
+                    .overlay(alignment: .topTrailing) { if !walk.isWalking { visit } }
+                    .ignoresSafeArea(edges: .horizontal)
+            }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
             else { ProgressView("Ouverture du scan…") }
         }
-        .safeAreaInset(edge: .bottom) { if scene.isReady { panel(c) } }
+        .safeAreaInset(edge: .bottom) { if walk.isWalking { WalkPanel(model: walk) } else if scene.isReady { panel(c) } }
         .navigationTitle(c.name).navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
         .toolbar {
             Menu {
                 if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
                 Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
-            } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting)
+            } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
@@ -212,7 +218,7 @@ struct CaptureView: View {
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
-            } label: { Label("Plus", systemImage: "ellipsis") }
+            } label: { Label("Plus", systemImage: "ellipsis") }.disabled(walk.isWalking)
         }
         // Le trajet se redresse pendant qu'on regarde : la version est prête quand on règle la taille au mètre ruban.
         .task { await scene.load(app.survey.archive, c); await app.survey.straighten(c) }
@@ -222,6 +228,7 @@ struct CaptureView: View {
         .fullScreenCover(isPresented: $isPlacing) { if let s = scene.skin { NavigationStack { GeoEditor(footprint: Footprint(s), place: c.place) { app.survey.setPlace(id, $0) } } } }
         .navigationDestination(isPresented: $isCompleting) { FreeScanView(survey: app.survey, isResuming: true) }
         .alert("Un scan interrompu attend déjà", isPresented: $isWaiting) { Button("OK") {} } message: { Text("Reprenez-le ou effacez-le d'abord, dans l'onglet Scanner.") }
+        .alert("Visite impossible", isPresented: Binding { walk.problem != nil } set: { if !$0 { walk.problem = nil } }) { Button("OK") {} } message: { Text(walk.problem ?? "") }
         .alert("Nom du scan", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
             Button("Enregistrer") { app.survey.renameCapture(id, to: name) }
@@ -240,6 +247,14 @@ struct CaptureView: View {
         .confirmationDialog("Supprimer ce scan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { app.survey.deleteCapture(id); dismiss() }
         }
+    }
+    private var visit: some View {
+        Button {
+            guard let s = scene.skin else { return }
+            scene.clear(); scene.cut = 1
+            Task { await walk.start(in: scene.view, s) }
+        } label: { if walk.isPreparing { ProgressView() } else { Label("Visiter", systemImage: "figure.walk") } }
+            .buttonStyle(.bordered).disabled(walk.isPreparing).padding()
     }
     private func rule() {
         guard scene.length != nil, let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Écrivez la longueur en mètres, par exemple 4,25.") }

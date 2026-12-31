@@ -71,6 +71,8 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<15 where !isDrawn { sleep(2); isDrawn = isPainted(volume) }
         shot("62-3d")
         XCTAssertTrue(isDrawn, "la vue 3D est vide")
+        app.buttons["Visiter"].firstMatch.tap()
+        walk("62b-visite-plan")
         app.buttons["Plan"].tap()
 
         // Correction d'échelle : le mur de 5 m en fait 5,10, la surface suit.
@@ -232,6 +234,21 @@ final class SmokeTests: XCTestCase {
     }
 
     /// Scan 3D libre : une pièce inventée passe par le vrai moteur, est gardée, regardée, mesurée, puis partagée.
+    /// Visite à pied : elle montre quelque chose, avance, tourne, et se quitte.
+    private func walk(_ name: String) {
+        let pad = app.descendants(matching: .any)["Visite à pied"].firstMatch, step = app.buttons["Avancer d'un pas"]
+        XCTAssertTrue(step.waitForExistence(timeout: 30), "la visite ne démarre pas")
+        var isDrawn = false
+        for _ in 0..<15 where !isDrawn { sleep(1); isDrawn = isPainted(pad) }
+        shot(name); XCTAssertTrue(isDrawn, "la visite est vide")
+        step.tap(); app.buttons["Tourner à gauche"].tap()
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.05, thenDragTo: pad.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)))
+        sleep(2); shot(name + "-2"); XCTAssertTrue(isPainted(pad), "la visite se vide en marchant")
+        app.buttons["Quitter la visite"].tap()
+        XCTAssertTrue(step.waitForNonExistence(timeout: 20), "la visite ne se quitte pas")
+    }
+
     func testFreeScanIsBuiltKeptAndMeasured() {
         open("Scanner")
         button("Scan 3D libre").tap()
@@ -262,6 +279,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sûr' AND label CONTAINS '%'")).firstMatch.waitForExistence(timeout: 60), "le contrôle du scan manque")
         sleep(1); shot("82-scan3d-Fiabilité")
         app.buttons["Couleurs"].tap()
+        app.buttons["Visiter"].firstMatch.tap()
+        walk("82b-scan3d-visite")
         touch(volume, until: app.staticTexts["Touchez le second point"], "le premier point n'est pas pris")
         touch(volume, until: app.buttons["Garder"], "aucune longueur"); shot("83-scan3d-mesure")
         // Le mètre ruban : la question donne la longueur du scan, puis tout le scan suit.
