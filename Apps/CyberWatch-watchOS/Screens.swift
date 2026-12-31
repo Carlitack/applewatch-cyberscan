@@ -44,7 +44,7 @@ struct HomeScreen: View {
         }
         .navigationTitle("CYBER")
         // Aussi en bas de la liste, mais il fallait tout dérouler pour l'atteindre.
-        .toolbar { ToolbarItem(placement: .topBarLeading) { NavigationLink { SettingsScreen() } label: { Image(systemName: "gearshape") }.accessibilityLabel("Ouvrir les réglages") } }
+        .toolbar { ToolbarItem(placement: .topBarLeading) { NavigationLink { SettingsScreen() } label: { Image(systemName: "gearshape").foregroundStyle(.white) }.accessibilityLabel("Ouvrir les réglages") } }
         // Retour à l'accueil : le radar rend la radio.
         .onAppear { if router.screen == nil { radar.stop() } }
         .navigationDestination(item: $router.screen) { s in
