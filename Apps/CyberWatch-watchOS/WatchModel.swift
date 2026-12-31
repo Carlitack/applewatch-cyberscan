@@ -16,6 +16,12 @@ final class WatchModel {
     private(set) var survey: SurveyStatus?
     private(set) var isAsking = false
     @ObservationIgnored private var isDemonstrating = false
+    /// Un endroit est retenu sur l'iPhone : la note se dicte.
+    var isNoting = false
+    /// Dernière fois que chaque consigne a été sentie.
+    @ObservationIgnored private var felt: [SurveyCue: Date] = [:]
+    /// Phrase dite à Siri, en attente de l'état de l'iPhone.
+    @ObservationIgnored private var spoken: (voice: SurveyVoice, date: Date)?
 
     var hasData: Bool { snapshot.date != .distantPast }
 
@@ -72,9 +78,13 @@ final class WatchModel {
         if c != .status { WKInterfaceDevice.current().play(.click) }
         isAsking = true
         Task {
-            defer { isAsking = false }
-            do { if let r = try await link.send(WatchMessage(.action(.survey(c)))) { receive(r) } }
-            catch {
+            defer { isAsking = false; obey() }
+            do {
+                if let r = try await link.send(WatchMessage(.action(.survey(c)))) { receive(r) }
+                if c == .mark {
+                    if survey?.isMarked == true { isNoting = true } else if message == nil { message = "Rien de lisible au centre de l'iPhone. Visez une surface mate, puis recommencez." }
+                }
+            } catch {
                 survey = nil
                 // La liaison a pu revenir pendant cette attente : l'écran ne doit pas rester sur « injoignable ».
                 Task {
@@ -84,21 +94,52 @@ final class WatchModel {
             }
         }
     }
+    /// Pose la note à l'endroit retenu. Une note perdue se dit : elle ne se redicte que si on le sait.
+    func note(_ t: String) {
+        isNoting = false
+        guard let n = SurveyNote(t) else { return }
+        guard !isDemonstrating else { return }
+        Task {
+            do { if let r = try await link.send(WatchMessage(.action(.note(n)))) { receive(r) } }
+            catch { message = "Note non gardée : iPhone injoignable. « \(n.text) »" }
+        }
+    }
+    /// « Dis Siri, commence le scan » : l'app s'ouvre, puis demande à l'iPhone ce qu'il peut faire.
+    func say(_ v: SurveyVoice) {
+        spoken = (v, Date())
+        if link.isReachable { ask(.status) }
+    }
+    private func obey() {
+        guard let (voice, date) = spoken, let s = survey, !isAsking else { return }
+        spoken = nil
+        // La liaison a mis trop longtemps : l'ordre ne correspond plus à ce que la personne attend.
+        guard date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return }
+        if let c = s.command(for: voice) { ask(c) } else { message = s.stage == .closed ? "Aucun scan n'est ouvert sur l'iPhone." : "Pas possible maintenant : \(s.title)." }
+    }
     private func show(_ s: SurveyStatus) {
         let feel = s.feel(after: survey)
         survey = s
+        guard let feel, Wrist.isOn else { return }
         switch feel {
-        case .warning: WKInterfaceDevice.current().play(.notification)
-        case .done: WKInterfaceDevice.current().play(.success)
-        case nil: break
+        case .warning: Wrist.play([.strong])
+        case .done: Wrist.play([.success])
+        case .cue(let c):
+            guard felt[c].map({ $0.timeIntervalSinceNow < -c.rest }) ?? true else { return }
+            felt[c] = Date()
+            Wrist.play(c.beats)
         }
     }
     #if DEBUG
     /// États inventés, pour les captures d'écran.
     func demonstrateSurvey(_ kind: String) {
         isDemonstrating = true
-        show(kind == "mesure" ? SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.reset, .undo])
-            : SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom]))
+        switch kind {
+        case "mesure": show(SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.reset, .undo]))
+        case "manque": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", advice: "Il manque un mur à droite, à 2 m", commands: [.pause, .mark, .finish], cue: .gap, heading: 75, notes: 2))
+        case "note": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", commands: [.pause, .mark, .finish], isMarked: true)); isNoting = true
+        case "portes": show(.doors)
+        default: show(SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom, .mark], cue: .slow))
+        }
     }
     #endif
 

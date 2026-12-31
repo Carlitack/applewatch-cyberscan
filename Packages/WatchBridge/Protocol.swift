@@ -6,6 +6,8 @@ public enum WatchAction: Codable, Sendable, Equatable {
     case refresh
     /// Télécommande du scan et du mètre : un geste immédiat, sans effet si l'écran n'est pas ouvert sur l'iPhone.
     case survey(SurveyCommand)
+    /// Note à poser à l'endroit retenu par `mark`.
+    case note(SurveyNote)
 }
 
 public enum MessagePayload: Codable, Sendable, Equatable {
@@ -16,8 +18,8 @@ public enum MessagePayload: Codable, Sendable, Equatable {
 }
 
 public struct WatchMessage: Codable, Sendable, Equatable, Identifiable {
-    /// 2 : l'app ne transporte plus que la carte et le Plan 3D.
-    public static let currentVersion = 2
+    /// 3 : consignes senties au poignet, notes dictées, écrans ouverts depuis la montre.
+    public static let currentVersion = 3
     public let version: Int
     public let id: UUID
     public let date: Date

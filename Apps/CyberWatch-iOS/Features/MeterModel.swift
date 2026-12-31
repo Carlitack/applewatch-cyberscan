@@ -146,6 +146,8 @@ final class MeterModel: SurveyStation {
         if aim != a { aim = a }
     }
 
+    /// Endroit visé, s'il est lisible et assez près.
+    nonisolated static func aimed(_ f: ARFrame) -> V3? { read(f).flatMap { $0.distance <= reach ? $0.point : nil } }
     private nonisolated struct Reading { var point: V3, camera: V3, distance: Double, isOnEdge: Bool }
     /// Le centre de l'écran est le centre de l'image : pas de conversion d'orientation à faire.
     private nonisolated static func read(_ f: ARFrame) -> Reading? {

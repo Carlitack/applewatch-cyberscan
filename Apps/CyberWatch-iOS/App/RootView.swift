@@ -12,9 +12,15 @@ struct RootView: View {
             if app.isLocked { LockView() } else {
                 TabView(selection: $app.page) {
                     Tab("Projets", systemImage: "square.stack.3d.up", value: .projects) { NavigationStack { ProjectsView() } }
-                    Tab("Scanner", systemImage: "viewfinder", value: .scanner) { NavigationStack { ScannerView() } }
+                    Tab("Scanner", systemImage: "viewfinder", value: .scanner) { NavigationStack(path: $app.scannerPath) { ScannerView() } }
                     Tab("Carte", systemImage: "map", value: .map) { NavigationStack { MapView() } }
                     Tab("Outils", systemImage: "wrench.and.screwdriver", value: .tools) { NavigationStack { ToolsView() } }
+                }
+                // Une demande faite pendant que l'app était verrouillée attend ici.
+                .onChange(of: PhoneRouter.shared.wanted, initial: true) { _, k in
+                    guard let k else { return }
+                    PhoneRouter.shared.wanted = nil
+                    _ = app.open(Door(k))
                 }
             }
         }

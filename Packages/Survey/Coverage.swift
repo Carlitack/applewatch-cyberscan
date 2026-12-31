@@ -63,6 +63,9 @@ public struct CoverageMap: Sendable, Equatable {
     public private(set) var missing = 0.0
     /// Part du tour déjà bordée de murs.
     public private(set) var closed = 0.0
+    /// Un bord de sol sans mur, d'un seul tenant : l'endroit de son milieu, et sa longueur, en mètres.
+    public struct Gap: Sendable, Equatable { public var at: V2, length: Double }
+    public private(set) var gaps: [Gap] = []
     public static let pitch = Double(Coverage.pitch)
 
     init(origin: V2, columns w: Int, rows h: Int, floor: [Bool], bins: [UInt32]) {
@@ -110,6 +113,10 @@ public struct CoverageMap: Sendable, Equatable {
             guard group.count >= 4 else { continue }
             kept += group.count
             for i in group { tiles[i] = .missing }
+            // Le milieu d'un bord courbe tombe à côté : le carreau du groupe le plus proche fait foi.
+            func spot(_ i: Int) -> V2 { V2(Double(i % w), Double(i / w)) }
+            let middle = group.reduce(V2.zero) { $0 + spot($1) } / Double(group.count), nearest = group.min { norm(spot($0) - middle) < norm(spot($1) - middle) } ?? first
+            gaps.append(Gap(at: origin + (spot(nearest) + V2(0.5, 0.5)) * Self.pitch, length: Double(group.count) * Self.pitch))
         }
         missing = Double(kept) * Self.pitch
         closed = edge == 0 ? 0 : 1 - Double(kept) / Double(edge)

@@ -21,7 +21,7 @@ final class ScanModel: SurveyStation {
     private(set) var counts = Counts() { didSet { if counts != oldValue { survey.statusChanged() } } }
     /// Pièces déjà relevées. Le plan est gardé après chacune : rien n'est perdu si l'app s'arrête.
     private(set) var rooms: [RoomScan] = []
-    private(set) var advice: (text: String, isUrgent: Bool)?
+    private(set) var advice: ScanAdvice?
     private(set) var problem: String?
     /// Plan terminé, à ouvrir.
     private(set) var finished: UUID?
@@ -29,7 +29,11 @@ final class ScanModel: SurveyStation {
     let survey: SurveyModel
     @ObservationIgnored private var building: UUID?
     @ObservationIgnored private var isDiscarding = false
-    @ObservationIgnored private var hint: (text: String, isUrgent: Bool)?
+    @ObservationIgnored private var hint: ScanAdvice?
+    /// Notes dictées pendant le scan, à l'endroit visé dans le repère d'ARKit.
+    private struct Seen { let id = UUID(), date = Date(), text: String, place: V3 }
+    @ObservationIgnored private var seen: [Seen] = []
+    @ObservationIgnored private var marked: V3?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private let barometer = PhoneBarometer()
     @ObservationIgnored private var altitude: Double?
@@ -51,7 +55,7 @@ final class ScanModel: SurveyStation {
         let done = rooms.isEmpty ? "Aucune pièce relevée" : "\(rooms.count) pièce\(rooms.count > 1 ? "s" : "") relevée\(rooms.count > 1 ? "s" : "")"
         return switch phase {
         case .ready: SurveyStatus(stage: .ready, title: "Pièce \(rooms.count + 1)", detail: problem ?? done, commands: Self.isSupported ? [.startRoom] + (rooms.isEmpty ? [] : [.finishBuilding]) : [])
-        case .scanning: SurveyStatus(stage: .scanning, title: "Pièce \(rooms.count + 1)", detail: summary, advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.finishRoom])
+        case .scanning: SurveyStatus(stage: .scanning, title: "Pièce \(rooms.count + 1)", detail: summary, advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.finishRoom, .mark], cue: advice?.cue, isMarked: marked != nil, notes: seen.count)
         case .working(let what): SurveyStatus(stage: .working, title: what, detail: done)
         }
     }
@@ -60,6 +64,7 @@ final class ScanModel: SurveyStation {
         case .startRoom: Task { await startRoom() }
         case .finishRoom: finishRoom()
         case .finishBuilding: Task { await finishBuilding() }
+        case .mark: marked = look()
         default: break
         }
     }
@@ -86,8 +91,31 @@ final class ScanModel: SurveyStation {
         survey.close(self)
     }
 
-    private func setAdvice(_ a: (text: String, isUrgent: Bool)?) {
-        guard a?.text != advice?.text else { return }
+    // MARK: Notes
+
+    func note(_ text: String) -> Bool {
+        guard phase != .ready || !rooms.isEmpty, let p = marked ?? look() else { return false }
+        marked = nil
+        seen.append(Seen(text: text, place: p))
+        pinNotes()
+        survey.statusChanged()
+        return true
+    }
+    /// Pose les notes sur le plan. Refait à chaque pièce : le plan se recalcule, et elles le suivent. Avant la première, elles attendent.
+    private func pinNotes() {
+        guard !seen.isEmpty, let building, let plan = survey.building(building)?.plan else { return }
+        let own = Set(seen.map(\.id))
+        let fresh = seen.compactMap { s -> Pin? in
+            guard var p = plan.pinned(seen: s.place) else { return nil }
+            p.id = s.id; p.note = s.text; p.date = s.date
+            return p
+        }
+        do { try survey.archive.save(survey.archive.pins(on: .plan(building)).filter { !own.contains($0.id) } + fresh, on: .plan(building)) }
+        catch { survey.report("Le plan est gardé, mais pas ses notes : \(error.localizedDescription)") }
+    }
+
+    private func setAdvice(_ a: ScanAdvice?) {
+        guard a != advice else { return }
         advice = a
         survey.statusChanged()
     }
@@ -98,6 +126,7 @@ final class ScanModel: SurveyStation {
             building = b.id
             survey.store(b)
         }
+        pinNotes()
     }
 
     #if DEBUG
@@ -106,7 +135,7 @@ final class ScanModel: SurveyStation {
         isDemonstration = true
         phase = .scanning
         counts = Counts(walls: 4, doors: 1, windows: 2, items: 3)
-        advice = ("Ralentissez", true)
+        advice = ScanAdvice("Ralentissez", isUrgent: true, .slow)
         startedAt = Date()
     }
     #else
@@ -202,10 +231,10 @@ final class ScanModel: SurveyStation {
     private func watchOver() {
         guard phase == .scanning else { return }
         if case .limited(let reason)? = ar.currentFrame?.camera.trackingState, reason != .initializing {
-            setAdvice((reason == .excessiveMotion ? "Ralentissez" : "Repérage perdu : revenez vers une zone déjà vue", true))
+            setAdvice(reason == .excessiveMotion ? ScanAdvice("Ralentissez", isUrgent: true, .slow) : ScanAdvice("Repérage perdu : revenez vers une zone déjà vue", isUrgent: true, .lost))
         } else if let hint { setAdvice(hint) }
-        else if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { setAdvice(("L'iPhone chauffe : terminez cette pièce", true)) }
-        else if let startedAt, startedAt.timeIntervalSinceNow < -300 { setAdvice(("Plus de 5 minutes : terminez cette pièce", true)) }
+        else if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { setAdvice(ScanAdvice("L'iPhone chauffe : terminez cette pièce", isUrgent: true, .limit)) }
+        else if let startedAt, startedAt.timeIntervalSinceNow < -300 { setAdvice(ScanAdvice("Plus de 5 minutes : terminez cette pièce", isUrgent: true, .limit)) }
         else { setAdvice(nil) }
     }
 
@@ -214,7 +243,7 @@ final class ScanModel: SurveyStation {
         case .update(let r):
             guard phase == .scanning else { return }
             counts = Counts(walls: r.walls.count, doors: r.doors.count, windows: r.windows.count, items: r.objects.count)
-        case .instruction(let text, let isUrgent): hint = text.map { ($0, isUrgent) }
+        case .instruction(let a): hint = a
         case .ended(let data, let error): Task { await ended(data, error) }
         }
     }
@@ -282,8 +311,11 @@ final class ScanModel: SurveyStation {
         default: c.localizedDescription
         }
     }
+    /// Endroit visé au centre de l'image, dans le repère d'ARKit.
+    private func look() -> V3? { phase == .scanning ? ar.currentFrame.flatMap(MeterModel.aimed) : nil }
     #else
     static let isSupported = false
+    private func look() -> V3? { isDemonstration ? V3(1, 1, 1) : nil }
     func startRoom() async {}
     func finishRoom() {}
     func restartRoom() {}
@@ -302,24 +334,23 @@ extension Pose {
 #if canImport(RoomPlan) && !targetEnvironment(simulator)
 /// Les rappels arrivent sur une file de RoomPlan. Tout ce qui est transmis est une copie.
 private nonisolated final class CaptureProxy: RoomCaptureSessionDelegate, @unchecked Sendable {
-    nonisolated enum Event: Sendable { case update(CapturedRoom), instruction(String?, isUrgent: Bool), ended(CapturedRoomData, (any Error)?) }
+    nonisolated enum Event: Sendable { case update(CapturedRoom), instruction(ScanAdvice?), ended(CapturedRoomData, (any Error)?) }
     private let send: @Sendable (Event) -> Void
     init(_ send: @escaping @Sendable (Event) -> Void) { self.send = send }
-    private static func text(_ i: RoomCaptureSession.Instruction) -> (String, Bool)? {
+    private static func advice(_ i: RoomCaptureSession.Instruction) -> ScanAdvice? {
         switch i {
         case .normal: nil
-        case .moveCloseToWall: ("Approchez-vous du mur", false)
-        case .moveAwayFromWall: ("Éloignez-vous du mur", false)
-        case .turnOnLight: ("Trop sombre : allumez la lumière", true)
-        case .slowDown: ("Ralentissez", true)
-        case .lowTexture: ("Surface trop unie : visez un coin ou un meuble", false)
+        case .moveCloseToWall: ScanAdvice("Approchez-vous du mur", .far)
+        case .moveAwayFromWall: ScanAdvice("Éloignez-vous du mur", .close)
+        case .turnOnLight: ScanAdvice("Trop sombre : allumez la lumière", isUrgent: true)
+        case .slowDown: ScanAdvice("Ralentissez", isUrgent: true, .slow)
+        case .lowTexture: ScanAdvice("Surface trop unie : visez un coin ou un meuble")
         @unknown default: nil
         }
     }
     func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) { send(.update(room)) }
     func captureSession(_ session: RoomCaptureSession, didProvide instruction: RoomCaptureSession.Instruction) {
-        let i = Self.text(instruction)
-        send(.instruction(i?.0, isUrgent: i?.1 ?? false))
+        send(.instruction(Self.advice(instruction)))
     }
     func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: (any Error)?) { send(.ended(data, error)) }
 }

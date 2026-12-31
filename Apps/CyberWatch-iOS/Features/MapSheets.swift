@@ -130,6 +130,8 @@ struct PlacesSheet: View {
                                 VStack(alignment: .leading) {
                                     Text(t.name).foregroundStyle(.white)
                                     Text("\(Measure.distance(t.distance)) · \(Measure.duration(t.activeDuration)) · +\(Int(t.ascent)) m").font(.caption).foregroundStyle(CW.secondary)
+                                    // À quelques mètres près : une idée de la taille, pas une limite de propriété.
+                                    if let a = t.enclosedText { Text("Terrain entouré : \(a)").font(.caption).foregroundStyle(CW.green) }
                                 }
                             }.cyberRow().swipeActions { Button("Supprimer", systemImage: "trash", role: .destructive) { m.delete(t) } }
                         }

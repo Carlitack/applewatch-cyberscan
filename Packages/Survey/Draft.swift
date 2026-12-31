@@ -248,6 +248,8 @@ public struct Draft: Codable, Sendable, Equatable, Identifiable {
     public var nudge: Nudge?
     /// Endroit de la Terre, dans le repère du volume.
     public var place: Georeference?
+    /// Notes prises depuis la montre, dans le repère du volume.
+    public var pins: [Pin]?
     public init(id: UUID = UUID(), startedAt: Date = Date(), fineness: String, elapsed: TimeInterval = 0, area: Double = 0, views: [Viewpoint] = [], source: UUID? = nil) {
         self.id = id; self.startedAt = startedAt; self.fineness = fineness; self.elapsed = elapsed; self.area = area; self.views = views; self.source = source
     }

@@ -634,7 +634,7 @@
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils proches dans le radar, et recevoir les mesures d'un télémètre laser.";
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, et photographier ce que vous notez. Les photos restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Enregistrer un mémo vocal dans une note, quand vous le demandez. Il reste sur cet iPhone.";
@@ -665,7 +665,7 @@
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils proches dans le radar, et recevoir les mesures d'un télémètre laser.";
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, et photographier ce que vous notez. Les photos restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Enregistrer un mémo vocal dans une note, quand vous le demandez. Il reste sur cet iPhone.";

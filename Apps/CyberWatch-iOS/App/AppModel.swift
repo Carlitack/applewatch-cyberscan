@@ -2,6 +2,7 @@ import CyberCore
 import Database
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Racine de composition : crée les services, les modèles de chaque écran et le pont vers la montre.
 @Observable
@@ -13,9 +14,13 @@ final class AppModel {
     let map: MapModel
     let survey: SurveyModel
     let bluetooth: BluetoothModel
+    let laser = LaserModel()
     let watch: WatchCoordinator
     var page = Page.projects
-    private(set) var isLocked = false
+    /// Écrans ouverts dans l'onglet Scanner.
+    var scannerPath: [Door] = []
+    private(set) var isLocked = false { didSet { showToWatch() } }
+    @ObservationIgnored private var isActive = false { didSet { showToWatch() } }
     /// Affiché sur l'écran de verrouillage, contrairement aux autres messages.
     private(set) var unlockError: String?
 
@@ -33,13 +38,26 @@ final class AppModel {
         watch.start()
         map.onPlacesChange = { [weak self] in self?.watch.republish() }
         survey.onBuildingsChange = { [weak self] in self?.watch.republish() }
+        survey.onOpen = { [weak self] in self?.open($0) ?? false }
         services.attempt { try services.repository.purge() }
     }
 
     func scenePhaseChanged(to phase: ScenePhase) {
+        isActive = phase == .active
         guard phase == .background else { return }
         if (try? services.repository.settings().appLock) == true { isLocked = true }
         bluetooth.stop()
+        laser.stop()
+    }
+    private func showToWatch() { survey.isVisible = isActive && !isLocked }
+
+    /// Écran demandé par la montre, Siri ou le bouton Action. Sous une feuille ouverte, il se lancerait sans être vu.
+    func open(_ d: Door) -> Bool {
+        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        guard !isLocked, root?.presentedViewController == nil else { return false }
+        page = .scanner
+        scannerPath = [d]
+        return true
     }
 
     func unlock() async {

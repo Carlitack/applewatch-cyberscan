@@ -20,13 +20,15 @@ public struct Shot: Sendable, Equatable {
 }
 
 public enum MeasureKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case distance, height, area, volume, angle
+    case distance, height, area, volume, angle, diameter
     public var id: String { rawValue }
-    public var title: String { switch self { case .distance: "Longueur"; case .height: "Hauteur"; case .area: "Surface"; case .volume: "Volume"; case .angle: "Angle" } }
-    public var symbol: String { switch self { case .distance: "ruler"; case .height: "arrow.up.and.down"; case .area: "square.dashed"; case .volume: "cube"; case .angle: "angle" } }
+    public var title: String { switch self { case .distance: "Longueur"; case .height: "Hauteur"; case .area: "Surface"; case .volume: "Volume"; case .angle: "Angle"; case .diameter: "Diamètre" } }
+    /// Pour une rangée de six boutons.
+    public var short: String { self == .diameter ? "Rond" : title }
+    public var symbol: String { switch self { case .distance: "ruler"; case .height: "arrow.up.and.down"; case .area: "square.dashed"; case .volume: "cube"; case .angle: "angle"; case .diameter: "circle.dashed" } }
     /// Points à partir desquels un résultat existe, et nombre au-delà duquel on n'en ajoute plus.
-    public var needed: Int { switch self { case .distance, .height: 2; case .area, .angle: 3; case .volume: 4 } }
-    public var limit: Int { switch self { case .distance, .height: 2; case .angle: 3; case .area, .volume: 24 } }
+    public var needed: Int { switch self { case .distance, .height: 2; case .area, .angle, .diameter: 3; case .volume: 4 } }
+    public var limit: Int { switch self { case .distance, .height: 2; case .angle: 3; case .diameter: 8; case .area, .volume: 24 } }
     public var advice: String {
         switch self {
         case .distance: "Visez un bout, puis l'autre."
@@ -34,6 +36,7 @@ public enum MeasureKind: String, Codable, CaseIterable, Sendable, Identifiable {
         case .area: "Visez chaque coin, dans l'ordre."
         case .volume: "Visez les coins de la base, dans l'ordre, puis un point du dessus."
         case .angle: "Visez un côté, le sommet, puis l'autre côté."
+        case .diameter: "Tronc, tuyau, table ronde : visez au moins trois points autour, à la même hauteur, le plus écartés possible."
         }
     }
 }
@@ -57,12 +60,45 @@ public struct Measure: Codable, Sendable, Equatable {
             // Tant que le dernier point est dans le plan de la base, il n'y a pas encore de hauteur.
             guard h > eh else { return nil }
             self.init(kind: kind, value: a.value * h, margin: hyp(a.margin * h, a.value * eh))
+        case .diameter:
+            guard let d = Self.diameter(s) else { return nil }
+            self.init(kind: kind, value: d.value, margin: d.margin)
         case .angle:
             let u = p[0] - p[1], v = p[2] - p[1], a = norm(u), b = norm(v)
             guard a > 1e-3, b > 1e-3 else { return nil }
             // atan2 reste précis près de 0° et de 180°.
             self.init(kind: kind, value: atan2(norm(cross(u, v)), dot(u, v)) * 180 / .pi, margin: hyp(hyp(s[0].error, s[1].error) / a, hyp(s[2].error, s[1].error) / b) * 180 / .pi)
         }
+    }
+    /// Cercle au plus près des points. Un tronc est supposé debout : trois points visés à la main ne sont jamais à la même hauteur.
+    private static func diameter(_ s: [Shot]) -> (value: Double, margin: Double)? {
+        let p = s.map(\.position), o = p[0], a = area(s)
+        guard a.value > 1e-6 else { return nil }
+        let up = abs(a.normal.y) > 0.8 ? V3(0, 1, 0) : a.normal, e = abs(up.y) > 0.8 ? V3(1, 0, 0) : V3(0, 1, 0)
+        let x = cross(e, up) / norm(cross(e, up)), y = cross(up, x)
+        let flat = p.map { V2(dot($0 - o, x), dot($0 - o, y)) }
+        guard let r = circle(flat) else { return nil }
+        // Chaque point est déplacé de son erreur, tour à tour : ce que le diamètre en ressent fait la marge.
+        var sum = 0.0
+        for i in flat.indices {
+            for d in [V2(s[i].error, 0), V2(0, s[i].error)] {
+                var q = flat
+                q[i] += d
+                guard let t = circle(q) else { return nil }
+                sum += (2 * (t - r)) * (2 * (t - r)) / 2
+            }
+        }
+        return (2 * r, sum.squareRoot())
+    }
+    /// Rayon du cercle des moindres carrés (Kåsa). Vide si les points sont alignés.
+    static func circle(_ p: [V2]) -> Double? {
+        let n = Double(p.count), m = p.reduce(V2.zero, +) / n
+        var a = 0.0, b = 0.0, c = 0.0, d = 0.0, e = 0.0
+        for q in p { let u = q - m, r = dotted(u, u); a += u.x * u.x; b += u.x * u.y; c += u.y * u.y; d += u.x * r; e += u.y * r }
+        let k = a * c - b * b
+        guard p.count > 2, k > 1e-6 * (a + c) * (a + c) else { return nil }
+        let u = V2(d * c - e * b, e * a - d * b) / (2 * k)
+        return (dotted(u, u) + (a + c) / n).squareRoot()
     }
     /// Polygone à peu près plan : normale de Newell, et erreur de chaque coin propagée.
     private static func area(_ s: [Shot]) -> (value: Double, margin: Double, normal: V3) {
@@ -74,7 +110,7 @@ public struct Measure: Codable, Sendable, Equatable {
 
     public var text: String {
         switch kind {
-        case .distance, .height: value < 1 ? Units.number(value * 100, 1) + " cm" : Units.metres(value)
+        case .distance, .height, .diameter: value < 1 ? Units.number(value * 100, 1) + " cm" : Units.metres(value)
         case .area: value < 1 ? Units.number(value * 10_000, 0) + " cm²" : Units.number(value, 2) + " m²"
         case .volume: value < 0.1 ? Units.number(value * 1000, 1) + " L" : Units.cubicMetres(value)
         case .angle: Units.number(value, 0) + "°"
@@ -82,7 +118,7 @@ public struct Measure: Codable, Sendable, Equatable {
     }
     public var marginText: String {
         switch kind {
-        case .distance, .height: "± " + Units.centimetres(margin)
+        case .distance, .height, .diameter: "± " + Units.centimetres(margin)
         case .area: value < 1 ? "± " + Units.number((margin * 10_000).rounded(.up), 0) + " cm²" : "± " + Units.number((margin * 100).rounded(.up) / 100, 2) + " m²"
         case .volume: value < 0.1 ? "± " + Units.number((margin * 10_000).rounded(.up) / 10, 1) + " L" : "± " + Units.number((margin * 1000).rounded(.up) / 1000, 3) + " m³"
         case .angle: "± " + Units.number(margin.rounded(.up), 0) + "°"

@@ -26,6 +26,15 @@ extension FloorPlan {
     public func spot(of p: Pin) -> V2 { V2(p.place.x, p.place.y) * scale }
     /// Épingle à cet endroit du plan affiché.
     public func pinned(at p: V2, storey: Int, height: Double = 0) -> Pin { Pin(place: V3(p.x / scale, p.y / scale, height), storey: storey) }
+    /// Épingle à un endroit vu pendant le scan, dans le repère de l'appareil. Vide pour un plan d'avant, ou sans pièce.
+    public func pinned(seen p: V3) -> Pin? {
+        guard let mount else { return nil }
+        let q = mount.spot(p), flat = V2(q.x, q.y)
+        // Le sol sous ce point : la pièce qui l'entoure, sinon le niveau juste en dessous.
+        let below = rooms.filter { $0.base <= q.z + 0.3 }, around = below.filter { Polygon.contains($0.outline, flat) }
+        guard let r = (around.isEmpty ? below : around).max(by: { $0.base < $1.base }) ?? rooms.min(by: { $0.base < $1.base }) else { return nil }
+        return Pin(place: V3(q.x, q.y, max(0, q.z - r.base)), storey: r.storey)
+    }
     /// Pièce où se trouve cette note.
     public func room(of p: Pin) -> Room? { let s = spot(of: p); return rooms.first { $0.storey == p.storey && Polygon.contains($0.outline, s) } }
 }
@@ -33,6 +42,14 @@ extension Capture {
     public func spot(of p: Pin) -> V3 { p.place * factor }
     /// Épingle à cet endroit du scan affiché, à sa taille réglée.
     public func pinned(at p: V3) -> Pin { Pin(place: p / factor) }
+}
+extension Pin {
+    /// Suit une surface tournée autour de la verticale, de l'axe x vers l'axe z.
+    public func turned(_ a: Double) -> Pin {
+        var p = self
+        p.place = V3(place.x * cos(a) - place.z * sin(a), place.y, place.x * sin(a) + place.z * cos(a))
+        return p
+    }
 }
 
 extension SurveyArchive {

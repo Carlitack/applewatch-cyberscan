@@ -31,7 +31,10 @@ final class WatchCoordinator {
         case .survey(let command):
             // Un geste n'a de sens que sur le moment.
             guard message.date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return WatchMessage(.failure("Geste arrivé trop tard. Recommencez.")) }
-            return WatchMessage(.survey(survey.answer(command)))
+            guard let door = Door(command) else { return WatchMessage(.survey(survey.answer(command))) }
+            return WatchMessage(survey.open(door) ? .survey(survey.status) : .failure("L'iPhone n'est pas prêt : ouvrez CYBER WATCH et fermez la fenêtre en cours."))
+        case .note(let n):
+            return WatchMessage(survey.note(n) ? .survey(survey.status) : .failure("Note non gardée : visez une surface pendant le scan, puis recommencez."))
         }
     }
 

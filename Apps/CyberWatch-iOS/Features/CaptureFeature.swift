@@ -27,6 +27,7 @@ private struct FreeScanScreen: View {
     let model: FreeScanModel
     @State private var isLeaving = false
     @State private var isReplacing = false
+    @State private var voice = VoiceGuide()
 
     var body: some View {
         if let id = model.finished { CaptureView(id: id) }
@@ -41,7 +42,14 @@ private struct FreeScanScreen: View {
             TopShade()
             VStack {
                 AdviceBanner(text: model.advice?.text, isUrgent: model.advice?.isUrgent ?? false)
-                CoverageView(model: model).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
+                HStack(alignment: .top) {
+                    if let w = model.way {
+                        Image(systemName: "arrow.up").font(.system(size: 54, weight: .heavy)).foregroundStyle(CW.orange).shadow(radius: 6)
+                            .rotationEffect(.degrees(w.turn)).animation(.snappy, value: w.turn).accessibilityLabel("Il manque un mur \(w.words)")
+                    }
+                    Spacer()
+                    CoverageView(model: model)
+                }.padding(.horizontal)
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
                     if let p = model.problem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange) }
@@ -64,7 +72,8 @@ private struct FreeScanScreen: View {
         // Avant de passer à une autre app : iOS peut fermer celle-ci à tout moment.
         .onChange(of: scenePhase) { if scenePhase != .active { shelter() } }
         .task { await model.appear() }
-        .onDisappear { model.disappear() }
+        .onDisappear { model.disappear(); voice.stop() }
+        .onChange(of: model.advice?.text) { _, t in voice.say(t) }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
     }
     private func shelter() {
@@ -77,6 +86,7 @@ private struct FreeScanScreen: View {
             Picker("Taille", selection: fineness) { ForEach(FreeScanModel.Fineness.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             Text(model.fineness.advice).font(.callout).foregroundStyle(CW.secondary)
             Toggle(isOn: photos) { VStack(alignment: .leading) { Text("Garder les photos"); Text("Pour un rendu net. Elles restent sur cet iPhone.").font(.caption).foregroundStyle(CW.secondary) } }
+            VoiceToggle()
             PlaceToggle(finder: model.survey.finder)
             main("Commencer", "viewfinder") { if model.survey.draft != nil { isReplacing = true } else { Task { await model.start() } } }
         case .scanning:
@@ -103,6 +113,7 @@ private struct FreeScanScreen: View {
             Text("\(Units.squareMetres(model.area)) relevés").font(.headline).contentTransition(.numericText())
             Spacer()
             PlaceBadge(finder: model.survey.finder)
+            if !model.pins.isEmpty { Label("\(model.pins.count)", systemImage: "mappin.and.ellipse").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary).accessibilityLabel("\(model.pins.count) notes") }
             if model.keepsPhotos { Label("\(model.photos)", systemImage: "camera").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary).accessibilityLabel("\(model.photos) photos") }
             Text(Duration.seconds(model.elapsed), format: .time(pattern: .minuteSecond)).monospacedDigit().foregroundStyle(CW.secondary)
         }
@@ -193,13 +204,30 @@ struct CaptureView: View {
     @State private var isListing = false
     @State private var isPinning = false
     @State private var isJoining = false
+    @State private var isComparing = false
+    @State private var isTerrain = false
+    @State private var isPrinting = false
+    @State private var isViewing = false
     @State private var isHiding = false
     @State private var hidden: Int?
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
     }
-    private func content(_ c: Capture) -> some View { noted(screen(c), c) }
+    private func content(_ c: Capture) -> some View { studied(noted(screen(c), c), c) }
+    /// Outils qui partent du scan sans le changer, et le télémètre.
+    private func studied(_ v: some View, _ c: Capture) -> some View {
+        v
+        .fullScreenCover(isPresented: $isComparing) { NavigationStack { CompareView(c) } }
+        .fullScreenCover(isPresented: $isTerrain) { NavigationStack { TerrainView(c) } }
+        .fullScreenCover(isPresented: $isPrinting) { NavigationStack { PrintView(c) } }
+        .fullScreenCover(isPresented: $isViewing) { NavigationStack { ViewsView(c) } }
+        // Une longueur est choisie sur le scan : la mesure du télémètre la remplit, la personne n'a plus qu'à confirmer.
+        .onChange(of: app.laser.reading) { _, r in
+            guard let r, scene.length != nil, !isSettling, !isKeeping, !isRenaming else { return }
+            actual = LaserModel.text(r.metres); isRuling = true
+        }
+    }
     /// Notes, réunion et visages : à part, pour que le compilateur suive.
     private func noted(_ v: some View, _ c: Capture) -> some View {
         v
@@ -235,6 +263,10 @@ struct CaptureView: View {
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
                 Button("Réunir avec un autre scan", systemImage: "square.on.square") { isJoining = true }.disabled(!scene.isReady)
+                Button("Comparer avec un autre scan", systemImage: "square.split.2x1") { isComparing = true }.disabled(!scene.isReady)
+                Button("Vues à l'échelle", systemImage: "square.3.layers.3d.top.filled") { isViewing = true }.disabled(!scene.isReady)
+                Button("Volume et relief", systemImage: "mountain.2") { isTerrain = true }.disabled(!scene.isReady)
+                Button("Imprimer en 3D", systemImage: "printer") { isPrinting = true }.disabled(!scene.isReady)
                 if scene.hasPhotos || scene.awaitsPhotos { Button("Flouter les visages", systemImage: "face.dashed") { isHiding = true }.disabled(isSettling) }
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
@@ -328,7 +360,7 @@ struct CaptureView: View {
                 if !scene.points.isEmpty { Button("Effacer") { scene.clear() } }
             }.frame(minHeight: 36)
             if isSettling { HStack { ProgressView(); Text("Réglage du scan…").font(.callout) } }
-            else if scene.length != nil { Button("J'ai mesuré cette longueur", systemImage: "ruler") { actual = ""; isRuling = true }.buttonStyle(.bordered) }
+            else if scene.length != nil { Button("J'ai mesuré cette longueur", systemImage: "ruler") { actual = ""; isRuling = true }.buttonStyle(.bordered); LaserRow() }
             else if let k = c.scale {
                 HStack {
                     Label("\(c.isStraight == true ? "Trajet redressé, réglé" : "Réglé") au mètre ruban : \(k < 1 ? "−" : "+")\(Units.number(abs(k - 1) * 100, 2)) %", systemImage: "ruler").font(.caption).foregroundStyle(CW.secondary)
@@ -336,7 +368,7 @@ struct CaptureView: View {
                     Button("Retirer") { settle { await app.survey.unrule(id) } }.font(.caption)
                 }
             }
-            Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+            Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.short).tag($0) } }.pickerStyle(.segmented)
             if scene.awaitsPhotos {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
             }
@@ -625,6 +657,7 @@ final class SkinScene {
         case .area: "Touchez chaque coin, dans l'ordre"
         case .volume: "Touchez les coins de la base, puis un point du dessus"
         case .angle: "Touchez un côté, le sommet, puis l'autre côté"
+        case .diameter: "Touchez au moins trois points autour, à la même hauteur"
         }
     }
     /// Une fois la mesure pleine, un point de plus en recommence une.
@@ -640,6 +673,8 @@ final class SkinScene {
         mark()
     }
     func clear() { points = []; mark() }
+    /// Points et numéros n'ont rien à faire sur un dessin à l'échelle.
+    func hidesMarks(_ isHidden: Bool) { marks.isHidden = isHidden; pins.isHidden = isHidden }
     /// Du plan proche au plan lointain de la caméra, sous le doigt.
     private func ray(_ p: CGPoint) -> (F3, F3) {
         let a = view.unprojectPoint(SCNVector3(p.x, p.y, 0)), b = view.unprojectPoint(SCNVector3(p.x, p.y, 1)), o = F3(a.x, a.y, a.z)

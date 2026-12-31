@@ -174,6 +174,7 @@ struct OutingDetail: View {
             row("Allure", Measure.pace(track.averageSpeed))
             row("Vitesse", Measure.speed(track.averageSpeed))
             row("Dénivelé +", "\(Int(track.ascent)) m")
+            if let a = track.enclosedText { row("Terrain entouré", a) }
             Label(model.isWaiting(track) ? "En attente de l'iPhone" : "Remise à l'iPhone", systemImage: model.isWaiting(track) ? "iphone.slash" : "iphone").font(.caption2).foregroundStyle(CW.secondary)
         }
         .navigationTitle(track.name).navigationBarTitleDisplayMode(.inline)

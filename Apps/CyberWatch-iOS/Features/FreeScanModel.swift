@@ -20,6 +20,8 @@ final class FreeScanModel: SurveyStation {
         var reach: Float { self == .object ? 2 : 4.5 }
         /// Une photo tous les combien, en mètres, et combien au plus.
         var picker: PhotoPicker { switch self { case .object: PhotoPicker(step: 0.06, most: 300); case .room: PhotoPicker(step: 0.12, most: 400); case .house: PhotoPicker(step: 0.18, most: 600) } }
+        /// Distances confortables, en mètres. Un objet n'a pas de murs à fermer.
+        var guide: Guide { switch self { case .object: Guide(near: 0.2, far: 1.6, hasWalls: false); case .room, .house: Guide(near: 0.4, far: 4, hasWalls: true) } }
         static func nearest(_ voxel: Double) -> Self { allCases.min { abs(Double($0.voxel) - voxel) < abs(Double($1.voxel) - voxel) } ?? .room }
         var advice: String {
             switch self {
@@ -40,7 +42,11 @@ final class FreeScanModel: SurveyStation {
     private(set) var phase = Phase.ready { didSet { if phase != oldValue { survey.statusChanged() } } }
     /// Surface relevée, en mètres carrés.
     private(set) var area = 0.0
-    private(set) var advice: (text: String, isUrgent: Bool)?
+    private(set) var advice: ScanAdvice?
+    /// Vers où aller pour le mur qui manque, tant que c'est la consigne affichée.
+    private(set) var way: Way?
+    /// Notes prises pendant le scan, dans le repère du volume.
+    private(set) var pins: [Pin] = []
     private(set) var problem: String?
     private(set) var elapsed: TimeInterval = 0
     /// Photos gardées, qui seront posées sur la surface.
@@ -74,6 +80,10 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var nudge = Nudge()
     @ObservationIgnored private var sightings: [DepthFrame] = []
     @ObservationIgnored private var sightedAt: TimeInterval = 0
+    @ObservationIgnored private var guide = Guide(near: 0, far: 10, hasWalls: false)
+    /// Endroit visé par la dernière image, et celui retenu pour la note qu'on dicte.
+    @ObservationIgnored private var aimed: V3?
+    @ObservationIgnored private var marked: V3?
     /// Dernière image du trajet gardée, et vrai juste après un recalage.
     @ObservationIgnored private var moment: Int?
     @ObservationIgnored private var isFresh = false
@@ -99,15 +109,18 @@ final class FreeScanModel: SurveyStation {
     }
     var hasStarted: Bool { builder != nil }
     var isCompletion: Bool { draft?.source != nil }
+    /// Un autre scan attend d'être repris : en commencer un l'effacerait. Cela se décide sur l'iPhone, pas au poignet.
+    private var isBlocked: Bool { builder == nil && draft == nil && survey.draft != nil }
 
     // MARK: Montre
 
     var status: SurveyStatus {
         let seen = Units.squareMetres(area)
         return switch phase {
-        case .ready: SurveyStatus(stage: .ready, title: "Scan 3D", detail: problem ?? fineness.title, commands: [.scan])
-        case .scanning: SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "\(seen) relevés", advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.pause, .finish])
-        case .paused: SurveyStatus(stage: .ready, title: "En pause", detail: problem ?? "\(seen) relevés", commands: [.scan, .finish])
+        case .ready: SurveyStatus(stage: .ready, title: "Scan 3D", detail: problem ?? (isBlocked ? "Un scan interrompu attend : choisissez sur l'iPhone." : fineness.title), commands: isBlocked ? [] : [.scan])
+        case .scanning: SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "\(seen) relevés", advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.pause, .mark, .finish],
+                                     cue: advice?.cue, heading: way.map { ($0.turn / 15).rounded() * 15 }, isMarked: marked != nil, notes: pins.count)
+        case .paused: SurveyStatus(stage: .ready, title: "En pause", detail: problem ?? "\(seen) relevés", commands: [.scan, .finish], notes: pins.count)
         case .working(let what): SurveyStatus(stage: .working, title: what, detail: "\(seen) relevés")
         }
     }
@@ -116,8 +129,23 @@ final class FreeScanModel: SurveyStation {
         case .scan: Task { await start() }
         case .pause: pause()
         case .finish: Task { await finish() }
+        case .mark: marked = aimed
         default: break
         }
+    }
+    func note(_ text: String) -> Bool {
+        guard builder != nil, finished == nil, let p = marked ?? aimed else { return false }
+        marked = nil
+        pins.append(Pin(note: text, place: p))
+        // La fiche est petite : la note est à l'abri sans attendre la prochaine écriture du volume.
+        Task { await saving?.value; keepPins() }
+        survey.statusChanged()
+        return true
+    }
+    private func keepPins() {
+        guard !isAbandoned, finished == nil, var d = draft else { return }
+        d.pins = pins
+        do { try survey.archive.save(d); draft = d } catch { problem = "La note n'a pas pu être protégée : \(error.localizedDescription)" }
     }
 
     // MARK: Écran
@@ -162,7 +190,7 @@ final class FreeScanModel: SurveyStation {
             area = r.area; builder = b; moment = r.moment
         } catch { problem = "Ce scan ne peut pas être relu : \(error.localizedDescription)"; draft = nil; phase = .ready; return }
         landmarks = await Task.detached(priority: .userInitiated) { Landmarks((try? Data(contentsOf: map)).flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: $0) }) }.value.map
-        elapsed = d.elapsed; photos = d.views.count; nudge = d.nudge ?? Nudge()
+        elapsed = d.elapsed; photos = d.views.count; nudge = d.nudge ?? Nudge(); pins = d.pins ?? []; guide = fineness.guide
         picker = fineness.picker; picker.remember(d.views)
         isPlacing = true
         if landmarks == nil, Self.isSupported { problem = "Les repères de ce scan manquent : vous pouvez le terminer, mais pas l'agrandir." }
@@ -190,6 +218,7 @@ final class FreeScanModel: SurveyStation {
             try await builder.write(to: archive.draftVolume)
             d.elapsed = elapsed; d.area = area; d.views = await album.views; d.nudge = nudge.isNone ? nil : nudge
             d.place = Georeference.best(survey.finder.place, d.place)
+            d.pins = pins
             try archive.save(d)
             // Les repères viennent après : s'ils manquent, le scan peut au moins être terminé.
             guard !isPlacing, let marks = await currentLandmarks() else { return done(d) }
@@ -227,7 +256,7 @@ final class FreeScanModel: SurveyStation {
             survey.finder.begin()
             builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach, footage: Self.freeSpace > 3_000_000_000 ? survey.archive.draftFootage : nil)
             survey.holdStraightening()
-            picker = fineness.picker
+            picker = fineness.picker; guide = fineness.guide
         }
         phase = .scanning
         survey.finder.start()
@@ -251,6 +280,7 @@ final class FreeScanModel: SurveyStation {
         loop?.cancel(); loop = nil
         survey.finder.stop()
         set(nil)
+        guide.rest(); aimed = nil; way = nil
         phase = .paused
         Task { await save() }
     }
@@ -296,6 +326,9 @@ final class FreeScanModel: SurveyStation {
             await builder.clear()
             let views = await album.views.map { $0.turned(turn) }
             await survey.close(into: c, views: views)
+            if !pins.isEmpty {
+                do { try survey.archive.save(pins.map { $0.turned(Double(turn)) }, on: .scan(c.id)) } catch { survey.report("Le scan est gardé, mais pas ses notes : \(error.localizedDescription)") }
+            }
             // Le même volume, tourné autrement : les notes de l'original y retrouvent leur place.
             if let old { let a = Double(turn - (old.turn ?? 0)); try? survey.archive.copyPins(from: old.id, to: c.id) { V3($0.x * cos(a) - $0.z * sin(a), $0.y, $0.x * sin(a) + $0.z * cos(a)) } }
             if Faces.isOn, !views.isEmpty { phase = .working("Floutage des visages"); _ = await survey.hideFaces(c) }
@@ -374,6 +407,8 @@ final class FreeScanModel: SurveyStation {
         var d = raw
         d.camera.pose = nudge.applied(to: raw.camera.pose)
         watch(d.camera.pose)
+        aimed = d.aimed
+        guide.see(d.sight, at: time)
         isBusy = true
         let isDrawing = drawnAt.timeIntervalSinceNow < -0.4, isFirst = isFresh
         building = Task { [weak self] in
@@ -386,24 +421,36 @@ final class FreeScanModel: SurveyStation {
             drawnAt = Date()
             area = r.area
             map = r.map
+            guide.grow(area: r.area, map: r.map, eye: eye, aim: aim, at: time)
+            if case .gap(let w)? = guide.hint(at: time) { way = w } else { way = nil }
             for t in r.tiles { show(t) }
             survey.statusChanged()
         }
     }
     private func watchOver(_ f: ARFrame, _ speed: Double) {
         if isPlacing {
-            if case .normal = f.camera.trackingState { set(("Visez un coin déjà scanné, avec le sol", false)) } else { set(("Revenez là où vous étiez, et visez la même chose", false)) }
+            if case .normal = f.camera.trackingState { set(ScanAdvice("Visez un coin déjà scanné, avec le sol")) } else { set(ScanAdvice("Revenez là où vous étiez, et visez la même chose")) }
         } else if case .limited(let reason) = f.camera.trackingState, reason != .initializing {
-            set((reason == .excessiveMotion ? "Ralentissez" : "Repérage perdu : revenez vers une zone déjà vue", true))
-        } else if isFull { set(("Zone trop grande : terminez ce scan, puis commencez-en un autre", true)) }
+            set(reason == .excessiveMotion ? ScanAdvice("Ralentissez", isUrgent: true, .slow) : ScanAdvice("Repérage perdu : revenez vers une zone déjà vue", isUrgent: true, .lost))
+        } else if isFull { set(ScanAdvice("Zone trop grande : terminez ce scan, puis commencez-en un autre", isUrgent: true, .limit)) }
         else if Self.isMemoryShort { pause(); problem = "Mémoire presque pleine : terminez ce scan, puis commencez-en un autre." }
-        else if speed > 1.2 { set(("Ralentissez", true)) }
-        else if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { set(("L'iPhone chauffe : terminez ce scan", true)) }
-        else if let l = f.lightEstimate, l.ambientIntensity < 80 { set(("Trop sombre : les couleurs seront ternes", false)) }
+        else if speed > 1.2 { set(ScanAdvice("Ralentissez", isUrgent: true, .slow)) }
+        else if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { set(ScanAdvice("L'iPhone chauffe : terminez ce scan", isUrgent: true, .limit)) }
+        else if let h = guide.hint(at: f.timestamp) { set(Self.advice(h)) }
+        else if let l = f.lightEstimate, l.ambientIntensity < 80 { set(ScanAdvice("Trop sombre : les couleurs seront ternes")) }
         else { set(nil) }
     }
-    private func set(_ a: (text: String, isUrgent: Bool)?) {
-        guard a?.text != advice?.text else { return }
+    private static func advice(_ h: Guide.Hint) -> ScanAdvice {
+        switch h {
+        case .close: ScanAdvice("Trop près : reculez un peu", .close)
+        case .far: ScanAdvice("Trop loin pour être précis : approchez-vous", .far)
+        case .blind: ScanAdvice("Vitre, miroir ou noir brillant : le LiDAR voit mal ici", .blind)
+        case .gap(let w): ScanAdvice("Il manque un mur \(w.words)", .gap)
+        case .complete: ScanAdvice("Tout le tour est vu : vous pouvez terminer", .complete)
+        }
+    }
+    private func set(_ a: ScanAdvice?) {
+        guard a != advice else { return }
         advice = a
         survey.statusChanged()
     }

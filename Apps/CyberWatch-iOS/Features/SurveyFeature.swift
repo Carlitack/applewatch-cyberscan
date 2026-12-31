@@ -71,21 +71,29 @@ private struct ProjectRow: View {
 /// Choix de ce qu'on scanne.
 struct ScannerView: View {
     @Environment(AppModel.self) private var app
-    @State private var isResuming = false
     @State private var isErasing = false
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 if let d = app.survey.draft { interrupted(d) }
-                card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge") { ScanView(survey: app.survey) }
-                card("Scan 3D libre", "Pièce, meuble ou objet en couleurs, à regarder sous tous les angles", "cube.transparent") { FreeScanView(survey: app.survey) }
-                card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: app.survey) }
+                card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge", .plan)
+                card("Scan 3D libre", "Pièce, meuble ou objet en couleurs, à regarder sous tous les angles", "cube.transparent", .scan)
+                card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler", .meter)
                 Text(ScanModel.isSupported ? "La marge d'erreur est toujours affichée : de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. Plans et mesures gardés se retrouvent dans Projets." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles dans Projets.")
                     .font(.caption).foregroundStyle(CW.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             }.padding()
         }
         .background(CW.background).navigationTitle("Scanner")
-        .navigationDestination(isPresented: $isResuming) { FreeScanView(survey: app.survey, isResuming: true) }
+        .navigationDestination(for: Door.self) { d in
+            Group {
+                switch d.kind {
+                case .plan: ScanView(survey: app.survey)
+                case .scan: FreeScanView(survey: app.survey)
+                case .resume: FreeScanView(survey: app.survey, isResuming: true)
+                case .meter: MeterView(survey: app.survey)
+                }
+            }.id(d.id)
+        }
         .confirmationDialog("Effacer ce scan interrompu ?", isPresented: $isErasing, titleVisibility: .visible) { Button("Effacer", role: .destructive) { app.survey.deleteDraft() } }
     }
     private func interrupted(_ d: Draft) -> some View {
@@ -94,14 +102,14 @@ struct ScannerView: View {
             Text("\(Units.squareMetres(d.area)) relevés, commencé le \(d.startedAt.formatted(.dateTime.day().month().hour().minute())). Rien n'est perdu.").font(.subheadline).foregroundStyle(CW.secondary)
             HStack {
                 Button("Effacer", role: .destructive) { isErasing = true }.buttonStyle(.bordered)
-                Button { isResuming = true } label: { Text("Reprendre ce scan").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                Button { app.scannerPath.append(Door(.resume)) } label: { Text("Reprendre ce scan").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
             }.controlSize(.large)
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         .background(CW.surface, in: .rect(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(CW.orange.opacity(0.6)))
     }
-    private func card(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
-        NavigationLink(destination: destination) {
+    private func card(_ title: String, _ detail: String, _ symbol: String, _ kind: Door.Kind) -> some View {
+        Button { app.scannerPath.append(Door(kind)) } label: {
             HStack(spacing: 18) {
                 Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(CW.green).frame(width: 52)
                 VStack(alignment: .leading, spacing: 4) {
@@ -333,7 +341,7 @@ struct RoomView: View {
                 }
                 if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let f = p.front(of: w.id) { FrontCard(front: f) }
                 if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let r = p.reliefs[w.id] { ReliefCard(relief: r, notes: p.flaws(of: w.id), holes: p.holes(in: w.id)) }
-                if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { ask(w.id) }.accessibilityHint("Scanné : \(Units.metres(w.length))") }
+                if let w = p.walls.first(where: { $0.id == selected && !$0.isCurved }) { Button("J'ai mesuré ce mur", systemImage: "ruler") { ask(w.id) }.accessibilityHint("Scanné : \(Units.metres(w.length))"); LaserRow() }
             } header: { Text("Murs") } footer: { Text("Touchez un mur pour le repérer sur le plan et voir ses défauts. « Deux surfaces » : un meuble ou un renfoncement cache peut-être le vrai mur, sa marge est plus large.") }.listRowSeparatorTint(CW.stroke)
             if p.precision != nil || p.reliefs[room] != nil {
                 Section {
@@ -371,6 +379,11 @@ struct RoomView: View {
         .navigationTitle(r.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .onAppear { name = r.name }
         .onDisappear(perform: rename)
+        // Un mur est choisi, ou une mesure est demandée : le télémètre la remplit.
+        .onChange(of: app.laser.reading) { _, r in
+            guard let r, let id = isCorrecting ? target : p.walls.first(where: { $0.id == selected && $0.room == room && !$0.isCurved })?.id else { return }
+            target = id; actual = LaserModel.text(r.metres); isCorrecting = true
+        }
         .alert("Longueur vérifiée", isPresented: $isCorrecting) {
             TextField("En mètres, par exemple 4,25", text: $actual).keyboardType(.decimalPad)
             Button("Corriger", action: correct)
@@ -429,6 +442,7 @@ struct AdviceBanner: View {
 
 struct ScanView: View {
     @State private var model: ScanModel
+    @State private var voice = VoiceGuide()
     init(survey: SurveyModel) { _model = State(initialValue: ScanModel(survey)) }
 
     var body: some View {
@@ -454,7 +468,8 @@ struct ScanView: View {
         .navigationBarBackButtonHidden(isWorking)
         .toolbar(.hidden, for: .tabBar)
         .onAppear { model.appear() }
-        .onDisappear { model.disappear() }
+        .onDisappear { model.disappear(); voice.stop() }
+        .onChange(of: model.advice?.text) { _, t in voice.say(t) }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
         .sensoryFeedback(.success, trigger: model.rooms.count)
     }
@@ -465,6 +480,7 @@ struct ScanView: View {
             case .ready where model.rooms.isEmpty:
                 Text("Avant de commencer").font(.headline)
                 Text("Allumez les lumières et ouvrez les portes. Tenez l'iPhone debout, faites lentement deux tours de la pièce en visant les murs du sol au plafond : le second corrige le premier. 9 × 9 m et 5 minutes au plus par pièce.").font(.callout).foregroundStyle(CW.secondary)
+                VoiceToggle()
                 PlaceToggle(finder: model.survey.finder)
                 main("Scanner la pièce", "viewfinder") { Task { await model.startRoom() } }
             case .ready:

@@ -70,6 +70,31 @@ public extension Track {
         return segments.map { s in s.indices.filter { $0 % step == 0 || $0 == s.count - 1 }.map { s[$0].point } }
     }
     var activeDuration: TimeInterval { active ?? duration }
+    /// Terrain dont on a fait le tour, en mètres carrés. Vide si la fin est loin du départ, ou si le tour est trop petit pour un GPS.
+    /// Un tracé qui se croise en huit compterait une boucle en moins : lui aussi est refusé.
+    var enclosed: Double? {
+        let p = fixes.map(\.point)
+        guard p.count > 8, let a = p.first, let z = p.last, a.distance(to: z) < max(20, distance * 0.05) else { return nil }
+        // Repère local en mètres, sur l'ellipsoïde WGS 84.
+        let f = a.latitude * .pi / 180, e2 = 0.006_694_379_990_14, w = 1 - e2 * sin(f) * sin(f), north = 6_378_137 * (1 - e2) / (w * w.squareRoot()) * .pi / 180, east = 6_378_137 / w.squareRoot() * cos(f) * .pi / 180
+        // Quatre cents côtés au plus : assez pour l'aire, et la recherche de croisements reste immédiate.
+        let step = max(1, p.count / 400), q = p.indices.filter { $0 % step == 0 }.map { ((p[$0].longitude - a.longitude) * east, (p[$0].latitude - a.latitude) * north) }, n = q.count
+        func side(_ a: (Double, Double), _ b: (Double, Double), _ c: (Double, Double)) -> Double { (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0) }
+        // Près du départ, l'arrivée croise souvent le début du tracé sans rien changer à l'aire.
+        let edge = max(2, n / 12)
+        for i in edge..<max(edge, n - edge) {
+            for j in i + 2..<max(i + 2, n - edge) where side(q[i], q[i + 1], q[j]) * side(q[i], q[i + 1], q[j + 1]) < 0 && side(q[j], q[j + 1], q[i]) * side(q[j], q[j + 1], q[i + 1]) < 0 { return nil }
+        }
+        let area = abs(q.indices.reduce(0.0) { let b = q[($1 + 1) % n]; return $0 + q[$1].0 * b.1 - q[$1].1 * b.0 }) / 2
+        return area > 100 ? area : nil
+    }
+    /// « Environ 1 240 m² », ou en hectares.
+    var enclosedText: String? {
+        enclosed.map { a in
+            let digits = max(0, Int(log10(a)) - 1), k = pow(10.0, Double(digits)), v = (a / k).rounded() * k
+            return v < 10_000 ? "environ \(Int(v)) m²" : "environ " + String(format: "%.1f", v / 10_000).replacingOccurrences(of: ".", with: ",") + " ha"
+        }
+    }
     var averageSpeed: Double { activeDuration > 0 ? distance / activeDuration : 0 }
     /// Dénivelé positif. L'altitude du GPS tremble de quelques mètres : seuls les écarts de cinq mètres comptent.
     var ascent: Double {

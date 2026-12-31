@@ -9,6 +9,27 @@ import WatchBridge
 protocol SurveyStation: AnyObject {
     var status: SurveyStatus { get }
     func perform(_ command: SurveyCommand)
+    /// Pose une note à l'endroit retenu, ou visé. Faux si rien n'est lisible.
+    func note(_ text: String) -> Bool
+}
+extension SurveyStation {
+    func note(_ text: String) -> Bool { false }
+}
+
+/// Consigne affichée pendant un scan, et ce qu'en sent le poignet.
+nonisolated struct ScanAdvice: Equatable {
+    var text: String, isUrgent: Bool, cue: SurveyCue?
+    init(_ text: String, isUrgent: Bool = false, _ cue: SurveyCue? = nil) { self.text = text; self.isUrgent = isUrgent; self.cue = cue }
+}
+
+/// Écran de scan à ouvrir. Un nouvel identifiant à chaque fois : rouvrir le même écran en commence un neuf.
+nonisolated struct Door: Hashable {
+    nonisolated enum Kind: String { case plan, scan, resume, meter }
+    let kind: Kind, id = UUID()
+    init(_ k: Kind) { kind = k }
+    init?(_ c: SurveyCommand) {
+        switch c { case .openPlan: kind = .plan; case .openScan: kind = .scan; case .openMeter: kind = .meter; default: return nil }
+    }
 }
 
 /// Bâtiments et mesures gardés sur l'iPhone, et liaison avec la montre.
@@ -25,6 +46,10 @@ final class SurveyModel {
     @ObservationIgnored var onBuildingsChange: (() -> Void)?
     @ObservationIgnored var onStatus: ((SurveyStatus) -> Void)?
     @ObservationIgnored private weak var station: (any SurveyStation)?
+    /// L'app est à l'écran et déverrouillée : la montre peut y ouvrir un scan.
+    @ObservationIgnored var isVisible = false { didSet { if isVisible != oldValue { statusChanged() } } }
+    /// Ouvre un écran de scan. Faux si une fenêtre ouverte le cacherait.
+    @ObservationIgnored var onOpen: ((Door) -> Bool)?
     @ObservationIgnored private var sent: SurveyStatus?
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var straightening: (id: UUID, task: Task<Void, Never>)?
@@ -212,7 +237,7 @@ final class SurveyModel {
 
     // MARK: Montre
 
-    var status: SurveyStatus { station?.status ?? .closed }
+    var status: SurveyStatus { station?.status ?? (isVisible ? .doors : .closed) }
     func open(_ s: any SurveyStation) { station = s; statusChanged() }
     func close(_ s: any SurveyStation) { if station === s { station = nil; statusChanged() } }
 
@@ -235,6 +260,9 @@ final class SurveyModel {
         if let station, station.status.commands.contains(command) { station.perform(command) }
         return status
     }
+    /// Vrai si l'écran demandé s'ouvre.
+    func open(_ d: Door) -> Bool { station == nil && isVisible && onOpen?(d) == true }
+    func note(_ n: SurveyNote) -> Bool { station?.note(n.text) ?? false }
 }
 
 /// Altitude relative donnée par le baromètre de l'iPhone. Facultative : sans elle, seul l'écart d'étage du scan est affiché.

@@ -62,9 +62,29 @@ nonisolated struct SurveyIntent: AppIntent {
     }
 }
 
+/// Les deux mains tiennent l'iPhone : le scan se pilote à la voix. L'app s'ouvre, demande à l'iPhone ce qui est possible, puis transmet.
+nonisolated struct StartScanIntent: AppIntent {
+    static let title: LocalizedStringResource = "Commencer le scan"
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { WatchRouter.shared.screen = .survey; WatchModel.shared.say(.start); return .result() }
+}
+nonisolated struct PauseScanIntent: AppIntent {
+    static let title: LocalizedStringResource = "Mettre le scan en pause"
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { WatchRouter.shared.screen = .survey; WatchModel.shared.say(.pause); return .result() }
+}
+nonisolated struct FinishScanIntent: AppIntent {
+    static let title: LocalizedStringResource = "Terminer le scan"
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { WatchRouter.shared.screen = .survey; WatchModel.shared.say(.finish); return .result() }
+}
+
 nonisolated struct CyberWatchShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SurveyIntent(), phrases: ["Plan 3D avec \(.applicationName)"], shortTitle: "Plan 3D", systemImageName: "viewfinder")
+        AppShortcut(intent: StartScanIntent(), phrases: ["Commence le scan avec \(.applicationName)", "Commencer le scan avec \(.applicationName)"], shortTitle: "Commencer le scan", systemImageName: "play.fill")
+        AppShortcut(intent: PauseScanIntent(), phrases: ["Pause du scan avec \(.applicationName)"], shortTitle: "Pause du scan", systemImageName: "pause.fill")
+        AppShortcut(intent: FinishScanIntent(), phrases: ["Termine le scan avec \(.applicationName)", "Terminer le scan avec \(.applicationName)"], shortTitle: "Terminer le scan", systemImageName: "flag.checkered")
         AppShortcut(intent: OpenRadarIntent(), phrases: ["Ouvrir le radar \(.applicationName)"], shortTitle: "Radar", systemImageName: "dot.radiowaves.left.and.right")
         AppShortcut(intent: SweepIntent(), phrases: ["Balayer la pièce avec \(.applicationName)"], shortTitle: "Balayage", systemImageName: "eye")
         AppShortcut(intent: WaypointIntent(), phrases: ["Retour au point avec \(.applicationName)"], shortTitle: "Retour au point", systemImageName: "mappin")
