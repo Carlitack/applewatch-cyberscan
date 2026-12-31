@@ -32,7 +32,8 @@ final class RebuildTests: XCTestCase {
     }
     private func added(_ s: Skin) -> [F3] { s.positions.indices.filter { s.colours[$0].w == Skin.rebuiltMark }.map { s.positions[$0] } }
     /// Points ajoutés bien à l'intérieur du carré.
-    private func inside(_ s: Skin) -> Int { added(s).filter { abs($0.x - 3) < 0.1 && abs($0.y - 1.2) < 0.3 && abs($0.z - 1.3) < 0.3 }.count }
+    private func inside(_ s: Skin, _ r: Float = 0.3) -> Int { added(s).filter { isNear($0, r) }.count }
+    private func isNear(_ p: F3, _ r: Float) -> Bool { let x = abs(p.x - 3), y = abs(p.y - 1.2), z = abs(p.z - 1.3); return x < 0.1 && y < r && z < r }
 
     func testAHiddenPieceOfWallIsRebuiltInPlace() throws {
         let (whole, footage) = try scanned(), cut = whole.kept { !self.isInPatch(whole.positions[$0]) }
@@ -41,7 +42,9 @@ final class RebuildTests: XCTestCase {
         // Tout ce qui est ajouté est sur un mur, au sol ou au plafond.
         let size = room.size
         for p in added(r) {
-            let q = V3(p), d = (0..<3).flatMap { [abs(q[$0]), abs(q[$0] - size[$0])] }.min()!
+            let q = V3(p)
+            var d = Double.infinity
+            for k in 0..<3 { d = min(d, abs(q[k]), abs(q[k] - size[k])) }
             XCTAssertLessThan(d, 0.02, "\(p)")
             for k in 0..<3 { XCTAssertGreaterThan(q[k], -0.12); XCTAssertLessThan(q[k], size[k] + 0.12) }
         }
@@ -61,13 +64,14 @@ final class RebuildTests: XCTestCase {
     }
     /// La même chose dans une pièce de travers.
     func testATurnedRoomIsRebuiltToo() throws {
-        let (whole, _) = try scanned(), cut = whole.kept { let p = whole.positions[$0]; return !(abs(p.x - 3) < 0.1 && abs(p.y - 1.2) < 0.2 && abs(p.z - 1.3) < 0.2) }
+        let (whole, _) = try scanned(), cut = whole.kept { !self.isNear(whole.positions[$0], 0.2) }
         let r = cut.turned(0.5).rebuilt(voxel: voxel).turned(-0.5)
-        XCTAssertGreaterThan(added(r).filter { abs($0.x - 3) < 0.02 && abs($0.y - 1.2) < 0.15 && abs($0.z - 1.3) < 0.15 }.count, 4)
+        XCTAssertGreaterThan(added(r).filter { isNear($0, 0.15) && abs($0.x - 3) < 0.02 }.count, 4)
     }
     /// Une ouverture laisse passer le LiDAR ; une vitre l'égare. Ni l'une ni l'autre n'est bouchée.
     func testAnOpeningStaysOpen() throws {
-        for change in [{ (d: Float) in d + 2 }, { (_: Float) in 0 }] {
+        let through: (Float) -> Float = { $0 + 2 }, lost: (Float) -> Float = { _ in 0 }
+        for change in [through, lost] {
             let (s, footage) = try scanned(change)
             XCTAssertEqual(inside(s), 0)
             XCTAssertEqual(inside(s.rebuilt(voxel: voxel, footage: footage)), 0)
@@ -81,7 +85,7 @@ final class RebuildTests: XCTestCase {
     private func sheet(_ x: Float, _ quality: UInt8, z: ClosedRange<Int>, facing: Float = 1) -> Skin {
         var s = Skin()
         let wide = z.count, tall = 100
-        for j in 0..<tall { for i in z { s.positions.append(F3(x, Float(j) * 0.01, Float(i) * 0.01)); s.normals.append(F3(facing, 0, 0)); s.colours.append(SIMD4(200, 200, 200, quality)) } }
+        for j in 0..<tall { for i in z { let y = Float(j) * 0.01, w = Float(i) * 0.01; s.positions.append(F3(x, y, w)); s.normals.append(F3(facing, 0, 0)); s.colours.append(SIMD4(200, 200, 200, quality)) } }
         for j in 0..<(tall - 1) { for i in 0..<(wide - 1) {
             let a = UInt32(j * wide + i), b = a + 1, c = a + UInt32(wide)
             s.triangles += facing > 0 ? [a, c, b, b, c, c + 1] : [a, b, c, b, c + 1, c]

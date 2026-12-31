@@ -84,7 +84,7 @@ extension Skin {
         func planes(_ axis: Int, _ sign: Float, _ least: Float) -> [(at: Float, area: Float)] {
             var bins = [Float](repeating: 0, count: Int(extent[axis] / 0.02) + 6), out: [(at: Float, area: Float)] = []
             for i in p.indices where n[i][axis] * sign > 0.9 { bins[Int((p[i][axis] - low[axis]) / 0.02) + 2] += voxel * voxel }
-            var wide = bins.indices.map { i in bins[max(0, i - 2)...min(bins.count - 1, i + 2)].reduce(0, +) }
+            var wide = bins.indices.map { (i: Int) -> Float in bins[max(0, i - 2)...min(bins.count - 1, i + 2)].reduce(0, +) }
             while let i = wide.indices.max(by: { wide[$0] < wide[$1] }), wide[i] > least {
                 out.append((at: low[axis] + (Float(i) - 1.5) * 0.02, area: wide[i]))
                 for k in max(0, i - 7)...min(wide.count - 1, i + 7) { wide[k] = 0 }
@@ -112,7 +112,10 @@ extension Skin {
         for i in sheets.indices where sheets[i].axis != 1 && !openings.isEmpty {
             sheets[i].drop { q in
                 let w = V3(back(q))
-                return openings.contains { o in let e = w - o.pose.center; return abs(dot(e, o.pose.x)) < o.width / 2 + 0.06 && abs(dot(e, o.pose.y)) < o.height / 2 + 0.06 && abs(dot(e, o.pose.z)) < 0.3 }
+                return openings.contains { (o: RoomScan.Surface) -> Bool in
+                    let e = w - o.pose.center, x = abs(dot(e, o.pose.x)), y = abs(dot(e, o.pose.y)), z = abs(dot(e, o.pose.z))
+                    return x < o.width / 2 + 0.06 && y < o.height / 2 + 0.06 && z < 0.3
+                }
             }
         }
         if let footage, footage.count > 0 {
@@ -196,7 +199,7 @@ private struct Sheet {
             var high = [Bool](repeating: false, count: wide)
             for i in isSeen.indices where isSeen[i] { let h = low.y + (Float(i / wide) + 0.5) * side; if h < top, top - h < 0.6 { high[i % wide] = true } }
             let near = Int((0.16 / side).rounded(.up))
-            isWall = (0..<wide).map { x in high[max(0, x - near)...min(wide - 1, x + near)].contains(true) }
+            isWall = (0..<wide).map { (x: Int) -> Bool in high[max(0, x - near)...min(wide - 1, x + near)].contains(true) }
             guard Float(isWall.filter { $0 }.count) * side >= 0.8 else { return }
         }
         // De chaque côté, à quelle distance se trouve la même surface.
@@ -255,6 +258,8 @@ private struct Sheet {
         } }
     }
 
+    /// Des rayons sont passés au travers : au moins deux, et un sur dix.
+    private func isOpen(_ i: Int) -> Bool { through[i] >= 2 && Int(through[i]) * 9 >= Int(stopped[i]) }
     func fill(_ out: inout Skin, most: Float, _ back: (F3) -> F3) {
         for part in holes {
             let area = Float(part.count) * side * side
@@ -263,13 +268,13 @@ private struct Sheet {
             guard edge.count >= 4, axis != 1 || Double(edge.count) >= 0.45 * Double(ring.count) else { continue }
             // Une vraie surface juste derrière : c'est un renfoncement, pas un trou du scan.
             guard Double(part.filter { isBehind[$0] }.count) <= 0.12 * Double(part.count) else { continue }
-            let open = part.filter { through[$0] >= 2 && Int(through[$0]) * 10 >= Int(through[$0]) + Int(stopped[$0]) }
+            let open = part.filter(isOpen)
             guard Double(open.count) <= 0.12 * Double(part.count) else { continue }
             let blind = part.filter { lost[$0] >= 3 && lost[$0] > stopped[$0] }
             guard Double(blind.count) <= 0.4 * Double(part.count) else { continue }
             let heights = edge.map { value[$0].x }.sorted()
             guard heights[heights.count * 9 / 10] - heights[heights.count / 10] <= 0.06 else { continue }
-            pave(part.filter { !(through[$0] >= 2 && Int(through[$0]) * 10 >= Int(through[$0]) + Int(stopped[$0])) }, edge, &out, back)
+            pave(part.filter { !isOpen($0) }, edge, &out, back)
         }
     }
 
@@ -277,16 +282,21 @@ private struct Sheet {
     private func pave(_ part: [Int], _ edge: Set<Int>, _ out: inout Skin, _ back: (F3) -> F3) {
         var now: [Int: SIMD4<Float>] = [:]
         // L'ordre d'un ensemble change à chaque lancement : trié, le même scan donne toujours la même surface.
-        let start = edge.sorted().reduce(SIMD4<Float>.zero) { $0 + value[$1] } / Float(edge.count), cells = part.sorted(), inner = Set(part)
+        var sum = SIMD4<Float>.zero
+        for i in edge.sorted() { sum += value[i] }
+        let start = sum / Float(edge.count), cells = part.sorted(), inner = Set(part)
         var tight = cells.map { _ in start }
         let place = Dictionary(uniqueKeysWithValues: cells.enumerated().map { ($1, $0) })
         // Voisins du trou, et somme de ceux qui ont été vus.
         let links = cells.map { i in beside(i).compactMap { place[$0] } }, rims = cells.map { i in beside(i).filter { isSeen[$0] } }
-        let held = rims.map { r in r.reduce(SIMD4<Float>.zero) { $0 + value[$1] } }
+        let held = rims.map { (r: [Int]) -> SIMD4<Float> in var t = SIMD4<Float>.zero; for i in r { t += value[i] }; return t }
         for _ in 0..<300 {
             for i in cells.indices {
                 let n = links[i].count + rims[i].count
-                if n > 0 { tight[i] = links[i].reduce(held[i]) { $0 + tight[$1] } / Float(n) }
+                guard n > 0 else { continue }
+                var t = held[i]
+                for j in links[i] { t += tight[j] }
+                tight[i] = t / Float(n)
             }
         }
         for (k, i) in cells.enumerated() { now[i] = tight[k] }

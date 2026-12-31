@@ -48,7 +48,7 @@ final class PrivateDropTests: XCTestCase {
     /// Un gros scan part compressé et en morceaux : bout à bout, ils redonnent exactement le fichier.
     func testPackedFileOpensAnywhere() throws {
         XCTAssertEqual(Gzip.checksum(Data("123456789".utf8)), 0xCBF4_3926)
-        let file = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 / 7 &* 31) }), packed = try Gzip.packed(file), parts = PrivateDrop.parts(packed, limit: 1000)
+        let file = Data((0..<300_000).map { (i: Int) -> UInt8 in UInt8(i / 7 * 31 % 256) }), packed = try Gzip.packed(file), parts = PrivateDrop.parts(packed, limit: 1000)
         XCTAssertLessThan(packed.count, file.count); XCTAssertGreaterThan(parts.count, 1); XCTAssertTrue(parts.allSatisfy { $0.count <= 1000 })
         XCTAssertEqual(parts.reduce(Data(), +), packed); XCTAssertEqual(PrivateDrop.parts(file), [file])
         #if os(macOS)

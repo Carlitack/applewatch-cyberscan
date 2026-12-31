@@ -126,7 +126,17 @@ Avant que l'iPhone reconnaisse un mur, la maquette montre le sol et les murs rel
 
 ### Le grain effacé
 
-À la fin, l'app retire les miettes à peine entrevues et lisse le grain du LiDAR, sans arrondir les angles. Aucun point ne bouge de plus de 0,6 fois la finesse, soit 6 mm pour une pièce. Sur des surfaces calculées, le grain est divisé par quatre environ, et la position moyenne d'un mur ne change pas. C'est un calcul géométrique, pas une image inventée : rien n'est ajouté là où l'iPhone n'a rien vu.
+À la fin, l'app retire les miettes à peine entrevues et lisse le grain du LiDAR, sans arrondir les angles. Aucun point ne bouge de plus de 0,6 fois la finesse, soit 6 mm pour une pièce. Sur des surfaces calculées, le grain est divisé par quatre environ, et la position moyenne d'un mur ne change pas. C'est un calcul géométrique, pas une image inventée.
+
+### Les murs en double retirés
+
+Quand l'iPhone se décale en marchant, le même mur peut être relevé deux fois. On ne voit pas à travers un mur : de deux couches parallèles à moins de 12 cm et tournées du même côté, l'app retire la bien moins vue. Une couche aussi bien vue que l'autre, ou le dos d'une cloison, reste.
+
+### Les trous sûrs complétés
+
+L'app prolonge les murs, le sol et le plafond derrière un lit, sous un canapé ou entre deux passages. Il faut la même surface plane sur au moins trois côtés, et 4 m² au plus. Une porte ou une fenêtre reconnue, un passage que le LiDAR a traversé ou une vitre où il s'est perdu restent ouverts. Les meubles ne sont jamais complétés.
+
+Ces parties ne sont pas mesurées : la vue du contrôle les montre en « À revoir », avec leur surface. Les couleurs y sont celles du bord. Essai du même calcul, hors de l'app, sur 3 vrais scans, avec 144 trous de 25 à 45 cm de rayon faits exprès : l'écart médian avec le vrai mur est de 1 à 2 mm, et 9 points sur 10 sont à moins de 8 mm dans la plupart des trous (4 cm au pire).
 
 ### Les bords sans mur
 

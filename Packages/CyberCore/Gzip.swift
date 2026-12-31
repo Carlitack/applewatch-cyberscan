@@ -13,7 +13,16 @@ public enum Gzip {
     #endif
     /// Somme de contrôle CRC-32.
     static func checksum(_ d: Data) -> UInt32 {
-        let table = (0..<256).map { i in (0..<8).reduce(UInt32(i)) { c, _ in c & 1 == 1 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 } }
-        return d.withUnsafeBytes { bytes in ~bytes.reduce(~UInt32(0)) { c, b in table[Int((c ^ UInt32(b)) & 255)] ^ (c >> 8) } }
+        var table: [UInt32] = []
+        for i in 0..<256 {
+            var c = UInt32(i)
+            for _ in 0..<8 { let half = c >> 1; c = c & 1 == 1 ? half ^ 0xEDB8_8320 : half }
+            table.append(c)
+        }
+        var sum = UInt32.max
+        d.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            for b in bytes { let k = Int((sum ^ UInt32(b)) & 255); sum = table[k] ^ (sum >> 8) }
+        }
+        return ~sum
     }
 }
