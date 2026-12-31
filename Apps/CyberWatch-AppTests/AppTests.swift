@@ -171,7 +171,7 @@ final class AppTests: XCTestCase {
         await a.survey.close(into: c, views: views)
         await a.survey.dress(c, s)
         XCTAssertNil(a.services.message); XCTAssertTrue(archive.hasPainting(c.id)); XCTAssertNotNil(UIImage(contentsOfFile: archive.thumbnail(c.id).path))
-        let (p, images, auto) = try await SurveyModel.painting(archive, c)
+        let d = try await SurveyModel.painting(archive, c), p = d.painting, images = d.images, auto = d.finish
         XCTAssertGreaterThan(p.covered, 0.6); XCTAssertEqual(images.count, p.pages.count)
         let shown = XCTAttachment(image: SkinScene.image(p, images, auto, side: 640))
         shown.name = "scan3d-photos.png"; shown.lifetime = .keepAlways

@@ -68,6 +68,9 @@ struct HouseView: View {
         .sheet(isPresented: $isFilming) { if let p = plan { FilmSheet(name: name, moves: [.turn, .rooms]) { m, ratio in await Dollhouse.film(p, storey: storey, m, ratio: ratio) } } }
         .sheet(isPresented: $isListing) { KeptSheet(building: building) }
         .sheet(isPresented: $isDecorating) { if case .room(let id) = model.choice, let p = plan { DecorSheet(plan: p, room: id, change: edit) } }
+        // La pièce qu'on change reste entière au-dessus de la feuille.
+        .onChange(of: isDecorating) { _, on in if on, case .room(let id) = model.choice { model.feature(room: id, covered: 420) } else { model.feature(room: nil) } }
+        .onChange(of: isResizing) { _, on in if on, case .item(let id) = model.choice { model.feature(room: plan?.items.first { $0.id == id }?.room, covered: Double(model.view.bounds.height) / 2 + 12) } else { model.feature(room: nil) } }
         .fullScreenCover(isPresented: $isVisiting) { if let p = plan { NavigationStack { PlanWalkView(plan: p, storey: storey ?? p.storeys.first ?? 0) } } }
     }
 
@@ -239,12 +242,12 @@ struct KeptSheet: View {
                         LabeledContent { Text(k.value).font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(CW.ink) } label: { TextField("Nom", text: name(k)) }
                     }
                     .onDelete { i in app.survey.change(building) { $0.rulers?.remove(atOffsets: i) } }
-                } footer: { Text("Touchez un nom pour le changer. Ces mesures figurent aussi dans le dossier PDF.") }
+                } footer: { Text("Touchez un nom pour le changer. Ces mesures figurent aussi dans le dossier PDF.") }.cyberRow()
             }
             .overlay { if kept.isEmpty { ContentUnavailableView("Aucune mesure gardée", systemImage: "ruler") } }
             .navigationTitle("Mesures gardées").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }; ToolbarItem(placement: .primaryAction) { EditButton() } }
-        }.presentationDetents([.medium, .large])
+        }.presentationDetents([.medium, .large]).cyberSheet()
     }
     private func name(_ k: KeptRuler) -> Binding<String> {
         Binding { kept.first { $0.id == k.id }?.name ?? k.name } set: { v in
@@ -277,7 +280,7 @@ struct DecorSheet: View {
             .navigationTitle(plan.rooms.first { $0.id == room }?.name ?? "Pièce").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }
-        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400)))
+        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400))).cyberSheet()
         .task { await HouseLook.prepare(Set(Dollhouse.Matter.floors + Dollhouse.Matter.paints)); isReady = true }
         .sensoryFeedback(.selection, trigger: plan.decor(of: room))
     }
@@ -303,6 +306,17 @@ struct DecorSheet: View {
     }
 }
 
+/// Le meuble tel qu'il sera posé.
+private struct ModelPortrait: View {
+    let model: FloorPlan.Model
+    @State private var image: UIImage?
+    var body: some View {
+        ZStack { if let image { Image(uiImage: image).resizable().scaledToFit().transition(.opacity) } }
+            .frame(width: 52, height: 52).background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: 10)).accessibilityHidden(true)
+            .task { let i = await HouseLook.portrait(model); withAnimation(.easeOut(duration: 0.2)) { image = i } }
+    }
+}
+
 /// Meubles à poser, rangés par pièce.
 struct ModelPicker: View {
     @Environment(\.dismiss) private var dismiss
@@ -314,15 +328,15 @@ struct ModelPicker: View {
                     Section(f.rawValue) {
                         ForEach(FloorPlan.Model.all.filter { $0.family == f }) { m in
                             Button { pick(m); dismiss() } label: {
-                                HStack { Text(m.title).foregroundStyle(CW.ink); Spacer(); Text("\(Units.number(m.width * 100, 0)) × \(Units.number(m.depth * 100, 0)) × \(Units.number(m.height * 100, 0)) cm").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary) }
+                                HStack(spacing: 14) { ModelPortrait(model: m); Text(m.title).foregroundStyle(CW.ink); Spacer(); Text("\(Units.number(m.width * 100, 0)) × \(Units.number(m.depth * 100, 0)) × \(Units.number(m.height * 100, 0)) cm").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary) }
                             }
                         }
-                    }
+                    }.cyberRow()
                 }
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-        }.presentationDetents([.medium, .large])
+        }.presentationDetents([.medium, .large]).cyberSheet()
     }
 }
 
@@ -338,15 +352,15 @@ struct ItemSheet: View {
             Form {
                 if let p = plan, let i = p.items.first(where: { $0.id == item }) {
                     let d = p.dimensions(of: i)
-                    Section { Button { isReplacing = true } label: { LabeledContent("Type", value: p.title(of: i)) }.foregroundStyle(CW.ink) }
+                    Section { Button { isReplacing = true } label: { LabeledContent("Type", value: p.title(of: i)) }.foregroundStyle(CW.ink) }.cyberRow()
                     Section("Dimensions") {
                         LengthRow(title: "Largeur", value: d.width, field: $field) { v in change { try $0.resize(item: item, width: v) } }
                         LengthRow(title: "Profondeur", value: d.depth, field: $field) { v in change { try $0.resize(item: item, depth: v) } }
                         LengthRow(title: "Hauteur", value: d.height, field: $field) { v in change { try $0.resize(item: item, height: v) } }
-                    }
+                    }.cyberRow()
                     Section("Orientation") {
                         HStack { ForEach([-90, -15, 15, 90], id: \.self) { a in Button("\(a > 0 ? "+" : "−")\(abs(a))°") { change { $0.turn(item: item, by: Double(a) * .pi / 180) } }.frame(maxWidth: .infinity) } }.buttonStyle(.bordered)
-                    }
+                    }.cyberRow()
                 }
             }
             .navigationTitle("Modifier le meuble").navigationBarTitleDisplayMode(.inline)
@@ -355,6 +369,6 @@ struct ItemSheet: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("OK") { field = nil } }
             }
             .sheet(isPresented: $isReplacing) { ModelPicker(title: "Remplacer par") { m in change { $0.replace(item: item, with: m) } } }
-        }.presentationDetents([.medium, .large])
+        }.presentationDetents([.medium, .large]).cyberSheet()
     }
 }

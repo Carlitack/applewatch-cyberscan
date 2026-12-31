@@ -104,7 +104,7 @@ struct WalkPanel: View {
                 button("Avancer d'un pas", "arrow.up") { model.advance() }
                 button("Tourner à droite", "arrow.turn.up.right") { model.turn(left: -.pi / 6) }
                 Spacer()
-                Button("Quitter la visite") { model.stop() }.buttonStyle(.bordered).controlSize(.large)
+                Button("Quitter") { model.stop() }.buttonStyle(.bordered).controlSize(.large).fixedSize().accessibilityLabel("Quitter la visite")
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }
@@ -142,7 +142,8 @@ struct PlanWalkView: View {
         let house = await Task.detached(priority: .userInitiated) { Dollhouse(p, storey: nil) }.value, scene = HouseModel.scene()
         await HouseLook.prepare(house.matters)
         // Portes ouvertes : on passe d'une pièce à l'autre.
-        for piece in house.pieces where piece.layer != .leaves { scene.rootNode.addChildNode(HouseModel.node(piece)) }
+        for piece in house.pieces where piece.layer != .leaves { scene.rootNode.addChildNode(HouseModel.node(piece, isInside: true)) }
+        HouseModel.brighten(scene)
         view.scene = scene
         view.backgroundColor = UIColor(red: 0.8, green: 0.88, blue: 0.95, alpha: 1)
         view.antialiasingMode = .multisampling4X

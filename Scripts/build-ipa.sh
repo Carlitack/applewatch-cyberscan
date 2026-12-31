@@ -32,6 +32,8 @@ id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 [ "$(plutil -extract WKCompanionAppBundleIdentifier raw "$watch/Info.plist")" = "$id" ]
 [ "$(plutil -extract CFBundleIdentifier raw "$watch/Info.plist")" = "$id.watchkitapp" ]
 lipo -archs "$watch/$(plutil -extract CFBundleExecutable raw "$watch/Info.plist")"
+# Une app dont une fonction écrit hors de sa place se ferme sur l'iPhone : on ne la livre pas.
+python3 -I Scripts/async-frames.py "$app/CyberWatch" "$watch/CyberWatchRemote"
 (cd "$work" && zip -qr -X "$out" Payload)
 unzip -tq "$out"
 ls -l "$out"; shasum -a 256 "$out"

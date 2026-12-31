@@ -185,10 +185,11 @@ extension Dollhouse {
         let scene = HouseModel.scene(), camera = HouseModel.camera(), watch = HouseWatch()
         var walls: [HouseWatch.Wall] = []
         for p in h.pieces where isInside || p.layer != .ceilings {
-            let n = HouseModel.node(p)
+            let n = HouseModel.node(p, isInside: isInside)
             scene.rootNode.addChildNode(n)
-            if !isInside, let out = p.outward, let f = p.positions.first { walls.append(.init(node: n, at: f, out: F3(Float(out.x), Float(out.y), Float(out.z)))) }
+            if !isInside, let w = HouseWatch.Wall(n, p) { walls.append(w) }
         }
+        if isInside { HouseModel.brighten(scene) }
         watch.follow(walls: walls)
         camera.camera?.fieldOfView = CGFloat(Film.field)
         scene.rootNode.addChildNode(camera)

@@ -75,13 +75,13 @@ private struct QuoteLineSheet: View {
                     TextField("Travaux", text: $line.title).focused($isTyping)
                     Picker("Compter", selection: $line.unit) { ForEach(Quote.Unit.allCases, id: \.self) { Text($0.title).tag($0) } }
                     Picker("Où", selection: $line.room) { Text("Partout").tag(UUID?.none); ForEach(plan.rooms) { Text($0.name).tag(UUID?.some($0.id)) } }
-                }
+                }.cyberRow()
                 Section {
                     LabeledContent("Prix hors taxes") {
                         HStack { TextField("0", value: $line.price, format: .number.precision(.fractionLength(0...2))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("En euros"); Text("€").accessibilityHidden(true) }
                     }
                     LabeledContent("Quantité") { Text("\(Units.number(quote.quantity(line, on: plan), 1)) \(line.unit.title)").monospacedDigit() }
-                }
+                }.cyberRow()
             }
             .navigationTitle("Ligne").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -89,7 +89,7 @@ private struct QuoteLineSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("OK") { finish() } }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Terminé") { isTyping = false } }
             }
-        }.presentationDetents([.medium, .large])
+        }.presentationDetents([.medium, .large]).cyberSheet()
     }
     private func finish() {
         // Le nombre en cours de frappe n'est lu qu'une fois le champ quitté.

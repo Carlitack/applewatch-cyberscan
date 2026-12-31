@@ -195,17 +195,23 @@ extension SurveyModel {
         do {
             try await Task.detached(priority: .userInitiated) { try prepare(archive); try Dresser.dress(archive, c, skin, isAligned: isAligned) }.value
             guard archive.hasPainting(c.id, c.shape) else { return }
-            let (p, images, auto) = try await Self.painting(archive, c)
-            if let t = SkinScene.thumbnail(p, images, c.finish ?? auto) { try archive.save(thumbnail: t, for: c.id) }
+            let d = try await Self.painting(archive, c)
+            if let t = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: t, for: c.id) }
         } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }
+    }
+    /// Une classe, et pas un simple groupe de valeurs : rendu tel quel par une fonction asynchrone, ce groupe fait réserver
+    /// trop peu de mémoire au compilateur de Xcode 26.6, et l'app se ferme. `Scripts/async-frames.py` le vérifie.
+    nonisolated final class Dressing: Sendable {
+        let painting: Painting, images: [UIImage], finish: Finish
+        init(_ painting: Painting, _ images: [UIImage], _ finish: Finish) { self.painting = painting; self.images = images; self.finish = finish }
     }
     /// L'habillage et ses images, décodées hors de l'écran.
     /// Le réglage automatique de la lumière vient avec.
-    static func painting(_ archive: SurveyArchive, _ c: Capture) async throws -> (Painting, [UIImage], Finish) {
+    static func painting(_ archive: SurveyArchive, _ c: Capture) async throws -> Dressing {
         try await Task.detached(priority: .userInitiated) {
             let (p, pages) = try archive.painting(c.id, c.shape), images = pages.compactMap { UIImage(data: $0)?.preparingForDisplay() }
             guard images.count == p.pages.count else { throw Dresser.Unreadable() }
-            return (p, images, Dresser.light(p, pages))
+            return Dressing(p, images, Dresser.light(p, pages))
         }.value
     }
     /// Fichier avec photos, écrit hors de l'écran : il peut peser quelques centaines de mégaoctets.

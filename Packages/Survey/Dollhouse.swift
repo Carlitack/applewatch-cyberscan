@@ -19,6 +19,8 @@ public struct Dollhouse: Sendable {
         public var owner: UUID?
         /// Vers le dehors, pour un mur extérieur : il s'efface quand on regarde la maquette à travers lui.
         public var outward: V3?
+        /// Pan de mur dont ce morceau fait partie : il s'efface quand il cache le meuble choisi.
+        public var screen: Screen?
         /// Trois points par triangle, en mètres. `uvs` : en mètres aussi, le long de la surface.
         public var positions: [F3], normals: [F3], uvs: [SIMD2<Float>], triangles: [UInt32]
     }
@@ -41,8 +43,9 @@ public struct Dollhouse: Sendable {
             for i in items { take(Furniture(i, plan, among: items).shape(), .furniture, s, owner: i.id) }
         }
     }
-    mutating func take(_ s: Shaper, _ l: Layer, _ storey: Int, owner: UUID? = nil, outward: V3? = nil) {
-        for m in Matter.allCases { if let p = s.parts[m], !p.triangles.isEmpty { pieces.append(Piece(layer: l, matter: m, storey: storey, owner: owner, outward: outward, positions: p.positions, normals: p.normals, uvs: p.uvs, triangles: p.triangles)) } }
+    init(empty: Void) {}
+    mutating func take(_ s: Shaper, _ l: Layer, _ storey: Int, owner: UUID? = nil, outward: V3? = nil, screen: Screen? = nil) {
+        for m in Matter.allCases { if let p = s.parts[m], !p.triangles.isEmpty { pieces.append(Piece(layer: l, matter: m, storey: storey, owner: owner, outward: outward, screen: screen, positions: p.positions, normals: p.normals, uvs: p.uvs, triangles: p.triangles)) } }
     }
 
     /// Carrelage là où il y a de l'eau, parquet ailleurs : le scan ne dit pas la nature du sol.
@@ -197,10 +200,12 @@ private struct Rampart {
                 var dusk = Shaper()
                 shade(s, before, after, t, holes, base, reach, &ground, &dusk)
                 let out = t.isOuter ? V3(s.out.x, 0, s.out.y) : nil, owner = t.isOuter ? w.id : nil
-                house.take(dusk, .shades, room.storey, owner: owner, outward: out)
-                house.take(body, .walls, room.storey, owner: owner, outward: out)
-                house.take(frames, .frames, room.storey, owner: owner, outward: out)
-                house.take(leaves, .leaves, room.storey, owner: owner, outward: out)
+                let screen = Dollhouse.Screen(at: F3(Float(s.start.x), Float(base), Float(s.start.y)), out: F3(Float(s.out.x), 0, Float(s.out.y)), along: F3(Float(s.way.x), 0, Float(s.way.y)),
+                                              from: Float(t.from), to: Float(t.to), low: Float(base), high: Float(base + top))
+                house.take(dusk, .shades, room.storey, owner: owner, outward: out, screen: screen)
+                house.take(body, .walls, room.storey, owner: owner, outward: out, screen: screen)
+                house.take(frames, .frames, room.storey, owner: owner, outward: out, screen: screen)
+                house.take(leaves, .leaves, room.storey, owner: owner, outward: out, screen: screen)
             }
         }
     }

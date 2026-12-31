@@ -660,9 +660,9 @@ final class SkinScene {
     }
     /// Un habillage absent ou abîmé n'empêche pas de voir le scan.
     private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
-        if archive.hasPainting(c.id, c.shape), let (p, images, auto) = try? await SurveyModel.painting(archive, c) {
-            automatic = auto; finish = c.finish ?? auto
-            forms[.photos] = Self.form(p.scaled(c.factor), images, finish)
+        if archive.hasPainting(c.id, c.shape), let d = try? await SurveyModel.painting(archive, c) {
+            automatic = d.finish; finish = c.finish ?? d.finish
+            forms[.photos] = Self.form(d.painting.scaled(c.factor), d.images, finish)
             if !hasPhotos { look = .photos }
             hasPhotos = true
         }
@@ -944,8 +944,8 @@ struct FinishSheet: View {
                     slider("Contraste", "circle.lefthalf.filled", $scene.finish.contrast, 1)
                     slider("Chaleur", "thermometer.medium", $scene.finish.warmth, 1)
                     slider("Couleurs", "drop", $scene.finish.colour, 0.6)
-                }
-                Section { Picker("Fond", selection: $backdrop) { ForEach(Backdrop.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.segmented) }
+                }.cyberRow()
+                Section { Picker("Fond", selection: $backdrop) { ForEach(Backdrop.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.segmented) }.cyberRow()
             }
             .navigationTitle("Image").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -958,7 +958,7 @@ struct FinishSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
             }
         }
-        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400)))
+        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400))).cyberSheet()
     }
     private func slider(_ title: String, _ symbol: String, _ value: Binding<Double>, _ most: Double) -> some View {
         HStack(spacing: 12) {

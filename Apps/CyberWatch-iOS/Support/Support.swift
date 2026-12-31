@@ -47,6 +47,8 @@ extension FloorPlan {
 extension View {
     func cyberScreen() -> some View { scrollContentBackground(.hidden).background(CW.background) }
     func cyberRow() -> some View { listRowBackground(CW.surface).listRowSeparatorTint(CW.stroke) }
+    /// Feuille pleine, au-dessus d'une vue 3D : le verre laisserait voir la maquette à travers les réglages.
+    func cyberSheet() -> some View { scrollContentBackground(.hidden).presentationBackground(CW.background) }
 }
 
 /// Ligne de menu : symbole, titre et ce qu'on y trouve.

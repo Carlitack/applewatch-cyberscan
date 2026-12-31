@@ -16,6 +16,12 @@ xcodebuild build -project Apps/CyberWatch.xcodeproj -scheme "CyberWatch Watch Ap
   -destination "platform=watchOS Simulator,id=$udid" -derivedDataPath build/wdd CODE_SIGNING_ALLOWED=NO > "$out/build.log" 2>&1 \
   || { grep "error:" "$out/build.log" | sort -u; tail -20 "$out/build.log"; exit 1; }
 app=$(find build/wdd/Build/Products -maxdepth 2 -path '*watchsimulator*' -name '*.app' | head -1)
+# Une fonction qui écrit hors de sa place ferme l'app plus tard, ailleurs : on le dit ici, sans arrêter les captures.
+if [ "$(uname -m)" = arm64 ]; then
+  bin="$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+  [ ! -f "$bin.debug.dylib" ] || bin="$bin.debug.dylib"
+  python3 -I Scripts/async-frames.py "$bin" || echo "::warning::mémoire réservée trop petite, voir ci-dessus"
+fi
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app" || exit 1
 for s in microphone location motion; do xcrun simctl privacy "$udid" grant $s $id 2>&1 | head -1; done
