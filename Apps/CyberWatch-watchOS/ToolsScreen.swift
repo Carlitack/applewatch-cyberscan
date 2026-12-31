@@ -13,7 +13,7 @@ private struct StatusLine: View {
     var body: some View {
         let ok = text.hasPrefix("Actif")
         Text(text).font(.caption2)
-            .foregroundStyle(ok ? CW.green : CW.orange)
+            .foregroundStyle(ok ? CW.tint : CW.orange)
             .frame(maxWidth: .infinity)
     }
 }
@@ -46,12 +46,12 @@ struct LevelScreen: View {
             ZStack {
                 Circle().stroke(CW.secondary.opacity(0.4), lineWidth: 2).frame(width: 110, height: 110)
                 Circle().stroke(CW.secondary.opacity(0.25), lineWidth: 1).frame(width: 12, height: 12)
-                Circle().fill(tool.level ? CW.green : CW.orange).frame(width: 24, height: 24)
+                Circle().fill(tool.level ? CW.tint : CW.orange).frame(width: 24, height: 24)
                     .offset(x: tool.bubble.x * 46, y: tool.bubble.y * 46)
                     .animation(.easeOut(duration: 0.1), value: tool.bubble)
             }
             Text(tool.level ? "Au niveau" : String(format: "%.0f° / %.0f°", tool.pitch, tool.roll))
-                .font(.caption.monospaced()).foregroundStyle(tool.level ? CW.green : CW.secondary)
+                .font(.caption.monospaced()).foregroundStyle(tool.level ? CW.tint : CW.secondary)
             StatusLine(text: tool.status)
         }
         .navigationTitle("Niveau").onAppear { tool.start() }.onDisappear { tool.stop() }
@@ -61,7 +61,7 @@ struct LevelScreen: View {
 struct MagnetScreen: View {
     @State private var tool = MagnetTool()
     private var color: Color {
-        switch tool.level { case .calm: CW.green; case .near: CW.orange; case .strong, .veryStrong: CW.red }
+        switch tool.level { case .calm: CW.tint; case .near: CW.orange; case .strong, .veryStrong: CW.red }
     }
     var body: some View {
         List {
@@ -112,7 +112,7 @@ struct BaroScreen: View {
             LabeledContent("Dénivelé", value: String(format: "%+.1f m", tool.relativeAltitude)).font(.caption)
             if tool.samples.count > 1 {
                 Chart(tool.samples, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("hPa", $0.hPa)) }
-                    .chartYScale(domain: .automatic(includesZero: false)).foregroundStyle(CW.green).frame(height: 70)
+                    .chartYScale(domain: .automatic(includesZero: false)).foregroundStyle(CW.tint).frame(height: 70)
             }
             Text(tool.trend?.rawValue ?? "Tendance : rouvrez cet écran dans 30 min ou plus.").font(.caption)
                 .foregroundStyle(tool.trend == .storm ? CW.red : CW.secondary)
@@ -170,7 +170,7 @@ struct SoundScreen: View {
             VStack(spacing: 2) {
                 Text(text(tool.spl)).font(.system(size: 46, weight: .bold, design: .rounded))
                 Text("dB (approx.)").font(.caption2).foregroundStyle(CW.secondary)
-                if let v = tool.spl { Text(SoundMeter.scale(spl: v).rawValue).font(.caption).foregroundStyle(v >= 85 ? CW.red : v >= 70 ? CW.orange : CW.green) }
+                if let v = tool.spl { Text(SoundMeter.scale(spl: v).rawValue).font(.caption).foregroundStyle(v >= 85 ? CW.red : v >= 70 ? CW.orange : CW.tint) }
             }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             LabeledContent("Moyenne", value: text(tool.stats.average)).font(.caption)
             LabeledContent("Maximum", value: tool.stats.count == 0 ? "—" : text(tool.stats.peak)).font(.caption)
@@ -193,7 +193,7 @@ struct BearingArrow: View {
     let bearing: Double, compass: CompassTool, size: Double
     var body: some View {
         if let north = compass.trueHeading {
-            Image(systemName: "location.north.fill").font(.system(size: size)).foregroundStyle(CW.green)
+            Image(systemName: "location.north.fill").font(.system(size: size)).foregroundStyle(CW.tint)
                 .rotationEffect(.degrees(bearing - north)).accessibilityLabel("Vers \(GeoPoint.cardinal(bearing))")
         } else {
             // Sans cap fiable, une flèche enverrait dans une mauvaise direction.
@@ -229,10 +229,9 @@ struct WaypointScreen: View {
     }
 }
 
-/// Balayage d'une pièce : ce qui émet en Bluetooth, puis les inconnus du réseau vus par l'iPhone, puis l'inspection à la main.
+/// Balayage d'une pièce : ce qui émet en Bluetooth, puis l'inspection à la main.
 struct SweepScreen: View {
     @Environment(RadarModel.self) private var radar
-    @Environment(WatchModel.self) private var model
     @AppStorage("sweep.mine") private var mine = ""
     @State private var started: Date?
     @State private var results: [SweepItem]?
@@ -250,7 +249,7 @@ struct SweepScreen: View {
                 }
                 Text("Faites lentement le tour de la pièce.").font(.caption2).foregroundStyle(CW.secondary)
             } else {
-                Button(results == nil ? "Balayer la pièce" : "Recommencer", systemImage: "dot.radiowaves.left.and.right") { started = Date() }.foregroundStyle(CW.green)
+                Button(results == nil ? "Balayer la pièce" : "Recommencer", systemImage: "dot.radiowaves.left.and.right") { started = Date() }.foregroundStyle(CW.tint)
             }
             if let p = radar.problem { Text(p).font(.caption).foregroundStyle(CW.orange) }
             if let results {
@@ -265,19 +264,8 @@ struct SweepScreen: View {
                             Text(r.reason).font(.caption2).foregroundStyle(CW.secondary)
                             Text("Signal \(r.rssi) dBm").font(.caption2.monospaced())
                         }
-                        .swipeActions { Button("À moi", systemImage: "checkmark") { mine += r.id.uuidString + ","; self.results?.removeAll { $0.id == r.id } }.tint(CW.green) }
+                        .swipeActions { Button("À moi", systemImage: "checkmark") { mine += r.id.uuidString + ","; self.results?.removeAll { $0.id == r.id } }.tint(CW.tint) }
                     }
-                }
-                Section("Réseau (dernière analyse iPhone)") {
-                    let s = model.snapshot, unknown = s.devices.filter { $0.severity != nil }
-                    if let date = s.networkDate {
-                        NetworkOrigin(name: s.networkName, date: date)
-                        if let n = s.unknownDevices, n == 0 { Text("Aucun inconnu parmi \(s.deviceCount) appareil(s).").font(.caption2) }
-                        ForEach(unknown) { d in
-                            VStack(alignment: .leading) { Text(d.title).font(.caption.bold()); Text(d.detail).font(.caption2).foregroundStyle(CW.secondary) }
-                        }
-                        if let n = s.unknownDevices, n > unknown.count { Text("Et \(n - unknown.count) autre(s), à voir sur l'iPhone.").font(.caption2).foregroundStyle(CW.orange) }
-                    } else { Text("Lancez une analyse réseau sur l'iPhone.").font(.caption2).foregroundStyle(CW.secondary) }
                 }
                 Section("À la main") { NavigationLink { MagnetScreen() } label: { Label("Chercher un aimant", systemImage: "wave.3.right") } }
             }
@@ -309,7 +297,7 @@ struct StepScreen: View {
     var body: some View {
         List {
             VStack(spacing: 2) {
-                Text("\(tool.steps)").font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(CW.green)
+                Text("\(tool.steps)").font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(CW.ink)
                 Text("pas aujourd'hui").font(.caption2).foregroundStyle(CW.secondary)
             }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             LabeledContent("Distance", value: String(format: "%.2f km", tool.distance / 1000)).font(.caption)
@@ -357,7 +345,7 @@ struct ChronoScreen: View {
                 Button(running ? "Pause" : "Départ", systemImage: running ? "pause.fill" : "play.fill") {
                     if running { base = elapsed(Date()); startedAt = 0 }
                     else { startedAt = Date().timeIntervalSince1970 }
-                }.tint(running ? CW.orange : CW.green)
+                }.tint(running ? CW.orange : CW.tint)
                 Button("Zéro", systemImage: "arrow.counterclockwise") { startedAt = 0; base = 0 }.tint(CW.secondary)
             }.buttonStyle(.bordered)
         }
@@ -377,7 +365,7 @@ struct TorchScreen: View {
 struct DiagnosticScreen: View {
     private func row(_ name: String, _ ok: Bool) -> some View {
         HStack {
-            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? CW.green : CW.red)
+            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? CW.tint : CW.red)
             Text(name).font(.caption)
         }
     }

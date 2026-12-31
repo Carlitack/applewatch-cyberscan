@@ -1,0 +1,2 @@
+# Windows ne doit pas changer les fins de ligne des modifications à appliquer.
+*.patch -text

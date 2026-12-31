@@ -1,6 +1,6 @@
-# Installer sans Mac : GitHub et AltStore-Watch
+# Installer sans Mac
 
-Un compte Apple gratuit suffit. SideStore n'installe pas l'app Watch : utilisez AltStore-Watch.
+Un compte Apple gratuit suffit. Beaucoup d'outils ignorent l'app Watch : iloader, SideStore et AltStore officiel ne l'installent pas. Utilisez **WatchBridge** sous Windows, ou **AltStore-Watch** sur l'iPhone.
 
 ## Obtenir l'IPA
 
@@ -10,12 +10,33 @@ Un compte Apple gratuit suffit. SideStore n'installe pas l'app Watch : utilisez 
 
 Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en modifiant `.github/macos-request`. Autre voie : Codemagic, avec `codemagic.yaml`, en modifiant `BUILD_REQUEST`.
 
-## Installer
+## Installer avec WatchBridge (Windows)
+
+[WatchBridge](https://github.com/AdminZachary/WatchBridge) est un logiciel libre qui signe l'app iPhone et l'app Watch avec votre compte, puis transfère la seconde sur la montre. Son code a été relu dans la version 0.1.9 ; l'installation de CYBER WATCH avec lui n'a pas encore été vérifiée.
+
+1. Téléchargez `watchbridge-windows.zip` depuis ses *Releases*, faites **Extraire tout**, puis ouvrez `WatchBridge.exe`. Le fichier n'est pas signé : Windows peut demander *Informations complémentaires* › *Exécuter quand même*.
+2. Branchez l'iPhone en USB, montre au poignet et déverrouillée. Touchez **Jumeler la montre**, puis acceptez sur la montre.
+3. Connectez votre compte Apple dans WatchBridge, puis **Choisir l'IPA** › `CyberWatch.ipa` › **Signer et installer**.
+4. Si le mode développeur de la montre est coupé : **Afficher l'interrupteur du mode développeur** dans WatchBridge, puis, sur la montre, *Réglages* › *Confidentialité et sécurité* › *Mode développeur*. Elle redémarre ; confirmez, puis **Vérifier à nouveau**. L'iPhone a le même réglage.
+5. Si WatchBridge dit que le nombre maximal de certificats est atteint, continuer en révoque un : les autres apps installées avec lui ne s'ouvriront plus.
+
+Gardez la même app installée : une mise à jour garde vos plans et vos scans. Recommencez avant 7 jours.
+
+## Installer avec AltStore-Watch
 
 1. Wi-Fi et LocalDevVPN actifs, montre au poignet, déverrouillée, hors chargeur.
 2. AltStore-Watch › *My Apps* › **+** › `CyberWatch.ipa`. L'IPA ne contient pas les complications : la première version, qui les embarquait, était refusée par iOS (« intégrité non vérifiée »), cause exacte non établie.
 3. Restez dans AltStore jusqu'à la fin. Le transfert vers la montre vient après l'iPhone et peut demander plusieurs essais.
 4. Mode développeur actif sur les deux appareils.
+
+## Erreur « InvalidCompanionAppBundleIdentifier »
+
+L'outil d'installation a changé l'identifiant de l'app iPhone sans changer celui que l'app Watch lui associe. C'est le cas d'iloader, d'AltStore officiel et des outils qui ignorent les apps Watch : l'IPA n'est pas en cause. Quatre solutions :
+
+- **WatchBridge**, sous Windows : voir plus haut.
+- **AltStore-Watch**, qui corrige les deux et transfère l'app sur la montre.
+- **[Sidelight](https://github.com/second-light/sidelight)**, sur un ordinateur (essayé avec la 1.5.0) : `sidelight-cli account login`, puis `sidelight-cli sign -p CyberWatch.ipa --apple-id --register-and-install`. Il corrige les deux identifiants ; l'arrivée de l'app sur la montre n'a pas été vérifiée.
+- **Sans la montre** : `zip -d CyberWatch.ipa "Payload/CyberWatch.app/Watch/*"` retire la partie en cause (pas encore essayé sur un iPhone).
 
 ## Fréquence cardiaque
 
@@ -26,7 +47,6 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 - 3 apps actives au maximum sur l'iPhone, AltStore et SideStore compris.
 - 10 identifiants d'app par semaine ; CYBER WATCH en utilise 2 (iPhone et montre).
 - Renouvellement tous les 7 jours, depuis AltStore, montre déverrouillée.
-- Nom, point d'accès et sécurité du Wi-Fi indisponibles : l'entitlement exige un compte payant.
 
 ## AltStore ne se connecte plus à Apple (erreurs -20970 et -29004)
 

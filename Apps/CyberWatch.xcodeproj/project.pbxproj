@@ -68,6 +68,13 @@
 			"remoteGlobalIDString" = "E527D6ADE7B55DAA85F1AEF1";
 			"remoteInfo" = "CyberWatch";
 		};
+		F01F0259F2FDB0AB88E7CD49 = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "84100A6D1D60944A71E78511";
+			"remoteInfo" = "CyberWatch Watch App";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -101,12 +108,6 @@
 			"path" = "iOS-Info.plist";
 			"sourceTree" = "<group>";
 			"lastKnownFileType" = "text.plist.xml";
-		};
-		BDEB867FDB59414CD1AD5FC1 = {
-			"isa" = "PBXFileReference";
-			"path" = "iOS.entitlements";
-			"sourceTree" = "<group>";
-			"lastKnownFileType" = "text.plist.entitlements";
 		};
 		D9B27FA48222D5294A186A97 = {
 			"isa" = "PBXFileReference";
@@ -161,6 +162,13 @@
 			"path" = "CyberWatchUITests.xctest";
 			"sourceTree" = "BUILT_PRODUCTS_DIR";
 		};
+		C561A11A957CA4C9519728F1 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = "0";
+			"path" = "CyberWatchWatchUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -192,6 +200,11 @@
 		5476644603C66402BA1384B7 = {
 			"isa" = "PBXFileSystemSynchronizedRootGroup";
 			"path" = "CyberWatch-UITests";
+			"sourceTree" = "<group>";
+		};
+		63534767F2F0C87D20271FFC = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "CyberWatch-WatchUITests";
 			"sourceTree" = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -235,6 +248,13 @@
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
+		3C8BE4883123E5FEDCB3B71F = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -244,7 +264,6 @@
 			"sourceTree" = "<group>";
 			"children" = (
 				"DC4BBCBE025812D5096E5450",
-				"BDEB867FDB59414CD1AD5FC1",
 				"D9B27FA48222D5294A186A97",
 				"7B7B56EB0ECB8A2761EE8860",
 				"73E9A95DC9353FF05A972353",
@@ -260,6 +279,7 @@
 				"93619CEA5D2912853E39D765",
 				"6ACD94A611C1830B81232DAA",
 				"093D79A578E341F206E4B8C8",
+				"C561A11A957CA4C9519728F1",
 			);
 		};
 		FAD58DE7366495DB4650CFEF = {
@@ -272,6 +292,7 @@
 				"34150627C7E71AAD84EB43ED",
 				"91A2F346F1B483A6F0CF1144",
 				"5476644603C66402BA1384B7",
+				"63534767F2F0C87D20271FFC",
 				"2245023265AE4CF87D02C8B6",
 				"86024CAD1E83101D97359D73",
 			);
@@ -400,6 +421,29 @@
 			"packageProductDependencies" = (
 			);
 		};
+		FB9FE84DCDD222A8238B4C00 = {
+			"isa" = "PBXNativeTarget";
+			"name" = "CyberWatchWatchUITests";
+			"productName" = "CyberWatchWatchUITests";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+			"productReference" = "C561A11A957CA4C9519728F1";
+			"buildConfigurationList" = "E0D1365C4A565AEAE1871454";
+			"buildPhases" = (
+				"2DEAC02670DB0EF6FED3DE63",
+				"3C8BE4883123E5FEDCB3B71F",
+				"5F18B9A690F1BD97B098D902",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+				"EC2573530D5568398A459187",
+			);
+			"fileSystemSynchronizedGroups" = (
+				"63534767F2F0C87D20271FFC",
+			);
+			"packageProductDependencies" = (
+			);
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -415,6 +459,9 @@
 					};
 					"75D05009281D8292F79E719F" = {
 						"TestTargetID" = "E527D6ADE7B55DAA85F1AEF1";
+					};
+					"FB9FE84DCDD222A8238B4C00" = {
+						"TestTargetID" = "84100A6D1D60944A71E78511";
 					};
 				};
 			};
@@ -440,6 +487,7 @@
 				"66A968FCDB8E52747D145503",
 				"F4D2DEF9E2B67CAA78847CA2",
 				"75D05009281D8292F79E719F",
+				"FB9FE84DCDD222A8238B4C00",
 			);
 		};
 /* End PBXProject section */
@@ -474,6 +522,13 @@
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 		68AB31A38985E5B440F1A592 = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		5F18B9A690F1BD97B098D902 = {
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = "2147483647";
 			"files" = (
@@ -518,6 +573,13 @@
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
+		2DEAC02670DB0EF6FED3DE63 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -541,6 +603,11 @@
 			"target" = "E527D6ADE7B55DAA85F1AEF1";
 			"targetProxy" = "5E9831460977EE701F35E02E";
 		};
+		EC2573530D5568398A459187 = {
+			"isa" = "PBXTargetDependency";
+			"target" = "84100A6D1D60944A71E78511";
+			"targetProxy" = "F01F0259F2FDB0AB88E7CD49";
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -554,7 +621,6 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
 				"PRODUCT_NAME" = "CyberWatch";
 				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
-				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
 				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
@@ -566,12 +632,13 @@
 				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.utilities";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
-				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
-				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
-				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils proches dans le radar, et recevoir les mesures d'un télémètre laser.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, et photographier ce que vous notez. Les photos restent sur cet iPhone.";
+				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Enregistrer un mémo vocal dans une note, quand vous le demandez. Il reste sur cet iPhone.";
+				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};
 		42567FB85BD7615DF245C009 = {
@@ -584,7 +651,6 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch";
 				"PRODUCT_NAME" = "CyberWatch";
 				"INFOPLIST_FILE" = "Config/iOS-Info.plist";
-				"CODE_SIGN_ENTITLEMENTS" = "Config/iOS.entitlements";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
 				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
@@ -596,12 +662,13 @@
 				"INFOPLIST_KEY_LSApplicationCategoryType" = "public.app-category.utilities";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
 				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
-				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
 				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_NSLocalNetworkUsageDescription" = "Découvrir les appareils des réseaux que vous avez autorisés.";
-				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils Bluetooth LE à proximité dans le radar.";
-				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider et enregistrer vos trajets. iOS l’exige aussi pour donner le nom du réseau Wi-Fi.";
-				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app et confirmer les actions sensibles.";
+				"INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription" = "Afficher les appareils proches dans le radar, et recevoir les mesures d'un télémètre laser.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
+				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, et photographier ce que vous notez. Les photos restent sur cet iPhone.";
+				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Enregistrer un mémo vocal dans une note, quand vous le demandez. Il reste sur cet iPhone.";
+				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages pendant un scan.";
+				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};
 		550A02884D99311B93965CE6 = {
@@ -734,6 +801,18 @@
 				"TEST_TARGET_NAME" = "CyberWatch";
 			};
 		};
+		666EBF7DEEA69881F81F7CCA = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchuitests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"TEST_TARGET_NAME" = "CyberWatch Watch App";
+			};
+		};
 		F55D5351E0B30048F8B2E2BB = {
 			"isa" = "XCBuildConfiguration";
 			"name" = "Release";
@@ -744,6 +823,18 @@
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.uitests";
 				"PRODUCT_NAME" = "$(TARGET_NAME)";
 				"TEST_TARGET_NAME" = "CyberWatch";
+			};
+		};
+		96E87AAB9C1808DA308EB065 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "watchos";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.carlitack.cyberwatch.watchuitests";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"TEST_TARGET_NAME" = "CyberWatch Watch App";
 			};
 		};
 		7087447C25FFC1B42559D411 = {
@@ -839,6 +930,15 @@
 			"buildConfigurations" = (
 				"6870778A365041688580AEBC",
 				"F55D5351E0B30048F8B2E2BB",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		E0D1365C4A565AEAE1871454 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"666EBF7DEEA69881F81F7CCA",
+				"96E87AAB9C1808DA308EB065",
 			);
 			"defaultConfigurationIsVisible" = "0";
 			"defaultConfigurationName" = "Release";

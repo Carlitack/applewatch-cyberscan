@@ -1,8 +1,5 @@
 import BluetoothAnalyzer
-import CyberCore
 import Foundation
-import LabCore
-import LabLink
 import WatchBridge
 import WatchKit
 import WidgetKit
@@ -10,107 +7,155 @@ import WidgetKit
 @Observable
 final class WatchModel {
     static let shared = WatchModel()
-    let link: WatchLink
-    /// Le labo : ce que l'iPhone sait de son serveur, et les ordres que le poignet peut donner.
-    let lab: FieldModel
-    /// Un écran du labo est ouvert : son état est redemandé tant que l'app est à l'écran.
-    @ObservationIgnored private var isInLab = false
-    private(set) var snapshot = ComplicationStore.load() ?? DashboardSnapshot()
-    private(set) var pending = PendingCommands()
+    let link = WatchLink()
+    /// L'écran Plan 3D est ouvert : son état est redemandé jusqu'à ce qu'on le quitte.
+    @ObservationIgnored private var follower: Task<Void, Never>?
+    private(set) var snapshot = ComplicationStore.load() ?? PhoneSnapshot()
     var message: String?
-    @ObservationIgnored private var ticker: Task<Void, Never>?
+    /// Plan 3D ouvert sur l'iPhone : son dernier état, tant qu'il est joignable.
+    private(set) var survey: SurveyStatus?
+    private(set) var isAsking = false
+    @ObservationIgnored private var isDemonstrating = false
+    /// Un endroit est retenu sur l'iPhone : la note se dicte.
+    var isNoting = false
+    /// Dernière fois que chaque consigne a été sentie.
+    @ObservationIgnored private var felt: [SurveyCue: Date] = [:]
+    /// Phrase dite à Siri, en attente de l'état de l'iPhone.
+    @ObservationIgnored private var spoken: (voice: SurveyVoice, date: Date)?
 
     var hasData: Bool { snapshot.date != .distantPast }
-    var latest: PendingCommands.Entry? { pending.entries.first }
-    func entry(_ id: UUID?) -> PendingCommands.Entry? { pending.entries.first { $0.id == id } }
 
-    private init() {
-        let link = WatchLink()
-        self.link = link
-        lab = FieldModel(carrier: WatchCarrier(link: link), last: ComplicationStore.loadLab()) {
-            ComplicationStore.save(lab: $0)
-            WidgetCenter.shared.reloadTimelines(ofKind: "lab")
-        }
-        lab.onNews = { news in WKInterfaceDevice.current().play(news.contains(where: \.isUrgent) ? .notification : .directionUp) }
-    }
+    private init() {}
 
-    func enterLab() { isInLab = true; lab.follow() }
-    func leaveLab() { isInLab = false; lab.rest() }
-    /// Au retour à l'écran : le labo n'est suivi en continu que si on le regarde.
-    func resumeLab() {
-        if isInLab { lab.follow() } else if lab.snapshot != nil { Task { await lab.refresh() } }
-    }
-
-    func start() {
-        guard ticker == nil else { return }
-        link.onMessage = { [weak self] in self?.receive($0); return nil }
-        link.onStateChange = { [weak self] in self?.connectionChanged() }
-        link.activate()
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                self?.pending.expire()
+    /// L'iPhone annonce ses changements une seule fois ; une annonce perdue laisserait l'écran sur un vieil état.
+    func enterSurvey() {
+        ask(.status)
+        follower?.cancel()
+        follower = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                await checkSurvey()
             }
         }
     }
+    func leaveSurvey() { follower?.cancel(); follower = nil }
+    /// Sans `isAsking`, pour ne jamais bloquer un bouton. La réponse à un geste, plus récente, prévaut.
+    private func checkSurvey() async {
+        guard !isDemonstrating, !isAsking, link.isReachable, let r = try? await link.send(WatchMessage(.action(.survey(.status)))), !isAsking else { return }
+        receive(r)
+    }
+    /// Au retour à l'écran, l'état du Plan 3D a pu changer sur l'iPhone.
+    func resumeSurvey() { if follower != nil { ask(.status) } }
+
+    func start() {
+        guard link.onMessage == nil else { return }
+        link.onMessage = { [weak self] in self?.receive($0); return nil }
+        link.onStateChange = { [weak self] in self?.connectionChanged(); OutingModel.shared.deliver() }
+        link.activate()
+    }
 
     private func connectionChanged() {
+        if !link.isReachable, !isDemonstrating { survey = nil }
         guard link.isReachable else { return }
-        // Même identifiant : l'iPhone reconnaît un renvoi et ne l'exécute pas deux fois.
-        for m in pending.resendable() { Task { await transmit(m) } }
         refresh()
-        resumeLab()
+        // La liaison arrive souvent après l'écran, par exemple au poignet levé.
+        resumeSurvey()
     }
 
     func refresh() {
         guard link.isReachable else { return }
         Task {
-            do { if let r = try await link.send(.command(.refresh)) { receive(r) } }
+            do { if let r = try await link.send(WatchMessage(.action(.refresh))) { receive(r) } }
             catch { message = error.localizedDescription }
         }
     }
 
-    /// Reste « en attente » jusqu'à confirmation de l'iPhone. Renvoie l'identifiant de suivi.
-    @discardableResult
-    func perform(_ action: WatchAction) -> UUID {
-        let m = WatchMessage.command(action)
-        pending.add(m)
-        WKInterfaceDevice.current().play(.click)
-        Task { await transmit(m) }
-        return m.id
+    /// Geste pour le Plan 3D. Envoyé une seule fois : en retard, il n'aurait plus de sens.
+    func ask(_ c: SurveyCommand) {
+        guard !isDemonstrating, !isAsking else { return }
+        guard link.isReachable else { survey = nil; return }
+        if c != .status { WKInterfaceDevice.current().play(.click) }
+        isAsking = true
+        Task {
+            defer { isAsking = false; obey() }
+            do {
+                if let r = try await link.send(WatchMessage(.action(.survey(c)))) { receive(r) }
+                if c == .mark {
+                    if survey?.isMarked == true { isNoting = true } else if message == nil { message = "Rien de lisible au centre de l'iPhone. Visez une surface mate, puis recommencez." }
+                }
+            } catch {
+                survey = nil
+                // La liaison a pu revenir pendant cette attente : l'écran ne doit pas rester sur « injoignable ».
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    if survey == nil { resumeSurvey() }
+                }
+            }
+        }
     }
-
-    private func transmit(_ m: WatchMessage) async {
-        // Échec d'envoi : la commande est conservée et renvoyée à la reconnexion pendant deux minutes.
-        if let r = try? await link.send(m) { receive(r) }
+    /// Pose la note à l'endroit retenu. Une note perdue se dit : elle ne se redicte que si on le sait.
+    func note(_ t: String) {
+        isNoting = false
+        guard let n = SurveyNote(t) else { return }
+        guard !isDemonstrating else { return }
+        Task {
+            do { if let r = try await link.send(WatchMessage(.action(.note(n)))) { receive(r) } }
+            catch { message = "Note non gardée : iPhone injoignable. « \(n.text) »" }
+        }
     }
+    /// « Dis Siri, commence le scan » : l'app s'ouvre, puis demande à l'iPhone ce qu'il peut faire.
+    func say(_ v: SurveyVoice) {
+        spoken = (v, Date())
+        if link.isReachable { ask(.status) }
+    }
+    private func obey() {
+        guard let (voice, date) = spoken, let s = survey, !isAsking else { return }
+        spoken = nil
+        // La liaison a mis trop longtemps : l'ordre ne correspond plus à ce que la personne attend.
+        guard date.timeIntervalSinceNow > -SurveyStatus.timeToLive else { return }
+        if let c = s.command(for: voice) { ask(c) } else { message = s.stage == .closed ? "Aucun scan n'est ouvert sur l'iPhone." : "Pas possible maintenant : \(s.title)." }
+    }
+    private func show(_ s: SurveyStatus) {
+        let feel = s.feel(after: survey)
+        survey = s
+        guard let feel, Wrist.isOn else { return }
+        switch feel {
+        case .warning: Wrist.play([.strong])
+        case .done: Wrist.play([.success])
+        case .cue(let c):
+            guard felt[c].map({ $0.timeIntervalSinceNow < -c.rest }) ?? true else { return }
+            felt[c] = Date()
+            Wrist.play(c.beats)
+        }
+    }
+    #if DEBUG
+    /// États inventés, pour les captures d'écran.
+    func demonstrateSurvey(_ kind: String) {
+        isDemonstrating = true
+        switch kind {
+        case "mesure": show(SurveyStatus(stage: .measuring, title: "2,43 m", detail: "± 3 cm", commands: [.reset, .undo]))
+        case "manque": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", advice: "Il manque un mur à droite, à 2 m", commands: [.pause, .mark, .finish], cue: .gap, heading: 75, notes: 2))
+        case "note": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", commands: [.pause, .mark, .finish], isMarked: true)); isNoting = true
+        case "portes": show(.doors)
+        default: show(SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom, .mark], cue: .slow))
+        }
+    }
+    #endif
 
     private func receive(_ m: WatchMessage) {
         switch m.payload {
-        case .operation(let o):
-            let before = entry(o.id)?.operation.status
-            pending.apply(o)
-            if let now = entry(o.id)?.operation.status, now != before, now.isFinal {
-                WKInterfaceDevice.current().play(now == .completed ? .success : .failure)
-                refresh()
-            }
         case .snapshot(let s):
             // L'applicationContext peut arriver après une réponse plus récente.
             guard s.date >= snapshot.date else { return }
             snapshot = s
             ComplicationStore.save(s)
             WidgetCenter.shared.reloadAllTimelines()
-        case .alert(let a):
-            guard snapshot.receive(a) else { return }
-            ComplicationStore.save(snapshot)
-            if a.severity >= .high { WKInterfaceDevice.current().play(.notification) }
-        case .lab: if let news = try? m.lab() { lab.receive(news) }
+        case .survey(let s): show(s)
         case .failure(let reason): message = reason
         case .action: break
         }
     }
-
-    func acknowledge(_ a: WatchAlert) { perform(.acknowledgeAlert(id: a.id)) }
 }
 
 /// Radar exécuté par la montre elle-même, sans l'iPhone, tant que l'app est à l'écran.

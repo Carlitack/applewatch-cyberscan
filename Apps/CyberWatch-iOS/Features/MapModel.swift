@@ -14,7 +14,7 @@ extension GeoPoint {
 }
 extension Place.Tint {
     var color: Color {
-        switch self { case .green: CW.green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
+        switch self { case .green: .green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
     }
 }
 
@@ -135,6 +135,8 @@ final class MapModel {
     private(set) var hasArrived = false
     var speaks = true { didSet { if !speaks { voice.stopSpeaking(at: .immediate) } } }
     private(set) var track: Track?
+    /// Trajet enregistré, affiché à la demande.
+    private(set) var shown: Track?
 
     @ObservationIgnored var onPlacesChange: (() -> Void)?
     @ObservationIgnored private let manager = CLLocationManager()
@@ -278,7 +280,7 @@ final class MapModel {
         }
     }
     func summary(of d: Discovery) async -> String? { try? await discovery.summary(of: d.id) }
-    func clearResults() { results = []; discoveries = []; resultsTitle = "" }
+    func clearResults() { results = []; discoveries = []; resultsTitle = ""; shown = nil }
 
     private func run(_ body: () async throws -> Void) async {
         request += 1
@@ -328,8 +330,33 @@ final class MapModel {
         if let i = atlas.places.firstIndex(where: { $0.id == p.id }) { atlas.places[i] = p } else { atlas.places.insert(p, at: 0) }
         save()
     }
+    /// Pose un point là où l'on se trouve. Attend une position à 15 m près, vingt secondes au plus, et dit la précision obtenue.
+    func dropHere(name: String, note: String) async {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        guard ![.denied, .restricted].contains(manager.authorizationStatus) else { services.message = "Localisation refusée. Réglages › Confidentialité › Service de localisation › CYBER WATCH."; return }
+        let wasFollowing = updates != nil, start = Date()
+        follow()
+        defer { if !wasFollowing { pause() } }
+        while start.timeIntervalSinceNow > -20, !Task.isCancelled {
+            if let h = here, h.timestamp.timeIntervalSince(start) > -5, h.horizontalAccuracy <= 15 { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard let h = here, h.timestamp.timeIntervalSince(start) > -30 else { services.message = "Position introuvable. Réessayez près d'une fenêtre ou dehors."; return }
+        let margin = Int(h.horizontalAccuracy.rounded(.up))
+        store(Place(name: name, note: "\(note). Position GPS à ± \(margin) m.", point: GeoPoint(h.coordinate), icon: .home))
+        services.message = "« \(name) » est sur la carte, à ± \(margin) m."
+    }
     func delete(_ p: Place) { atlas.places.removeAll { $0.id == p.id }; save() }
-    func delete(_ t: Track) { atlas.tracks.removeAll { $0.id == t.id }; save() }
+    /// Ajoute les points et trajets absents. Ceux déjà là ne changent pas.
+    func merge(_ other: Atlas) -> Int {
+        guard !isReadOnly else { return 0 }
+        let p = other.places.filter { n in !atlas.places.contains { $0.id == n.id } }, t = other.tracks.filter { n in !atlas.tracks.contains { $0.id == n.id } }
+        guard !p.isEmpty || !t.isEmpty else { return 0 }
+        atlas.places += p; atlas.tracks += t
+        save()
+        return p.count + t.count
+    }
+    func delete(_ t: Track) { if shown?.id == t.id { shown = nil }; atlas.tracks.removeAll { $0.id == t.id }; save() }
     func export() -> ExportFile? {
         services.attempt { try ExportFile(name: "cyberwatch-carte.gpx", data: GPX.export(places: atlas.places, tracks: atlas.tracks)) }
     }
@@ -346,6 +373,17 @@ final class MapModel {
         track = nil
         updateBackground()
         if t.fixes.count > 1 { atlas.tracks.insert(t, at: 0); save() } else { services.message = "Trajet trop court : rien n'a été enregistré." }
+    }
+
+    func show(_ t: Track) {
+        sheet = nil; shown = t
+        frame(t.fixes.map(\.point))
+    }
+    /// Sortie enregistrée par la montre. Peut arriver deux fois si la confirmation s'est perdue.
+    func receive(_ file: Data) {
+        guard let t = try? JSONDecoder().decode(Track.self, from: file), t.fixes.count > 1, !atlas.tracks.contains(where: { $0.id == t.id }) else { return }
+        atlas.tracks.insert(t, at: 0)
+        save()
     }
 
     // MARK: Itinéraire et guidage
@@ -428,10 +466,10 @@ final class MapModel {
 
     // MARK: Montre
 
-    var watchPlaces: [DashboardSnapshot.PlaceItem] {
+    var watchPlaces: [PhoneSnapshot.PlaceItem] {
         atlas.places.map { .init(id: $0.id, name: $0.name, latitude: $0.latitude, longitude: $0.longitude, icon: $0.icon.rawValue, tint: $0.tint.rawValue) }
     }
-    var watchDestination: DashboardSnapshot.PlaceItem? {
+    var watchDestination: PhoneSnapshot.PlaceItem? {
         destination.map { .init(id: $0.place?.id ?? $0.id, name: $0.name, latitude: $0.point.latitude, longitude: $0.point.longitude, icon: $0.place?.icon.rawValue ?? "pin", tint: $0.place?.tint.rawValue ?? "orange") }
     }
 }

@@ -106,25 +106,6 @@ private final class BoundedLoader: NSObject, URLSessionDataDelegate, @unchecked 
     }
 }
 
-/// Fenêtre glissante : au plus `limit` acquisitions par `window`.
-public actor RateLimiter {
-    private var limit: Int
-    private let window: Duration
-    private var stamps: [ContinuousClock.Instant] = []
-    public init(limit: Int, per window: Duration) { self.limit = limit; self.window = window }
-
-    public func setLimit(_ n: Int) { limit = max(1, n) }
-
-    public func acquire() async throws {
-        while true {
-            let now = ContinuousClock.now
-            stamps.removeAll { now - $0 >= window }
-            if stamps.count < limit { stamps.append(now); return }
-            try await Task.sleep(until: stamps[0] + window, clock: .continuous)
-        }
-    }
-}
-
 public extension JSONEncoder {
     static var export: JSONEncoder {
         let e = JSONEncoder()
@@ -132,13 +113,4 @@ public extension JSONEncoder {
         e.dateEncodingStrategy = .iso8601
         return e
     }
-}
-
-public enum CSV {
-    /// Échappe un champ, en neutralisant l'injection de formules dans les tableurs.
-    public static func field(_ s: String) -> String {
-        let safe = s.first.map { "=+-@\t\r".contains($0) } == true ? "'" + s : s
-        return safe.contains(where: { ",\"\n\r;".contains($0) }) ? "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : safe
-    }
-    public static func row(_ fields: [String]) -> String { fields.map(field).joined(separator: ",") + "\r\n" }
 }

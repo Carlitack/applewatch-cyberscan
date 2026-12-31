@@ -2,7 +2,6 @@
 import CyberCore
 import Foundation
 import SensorKit
-import WatchBridge
 import XCTest
 
 final class AtlasTests: XCTestCase {
@@ -100,6 +99,93 @@ final class AtlasTests: XCTestCase {
         XCTAssertTrue(t.add(p(43.601, 1.44), altitude: nil, accuracy: 5, at: d + 60))
         XCTAssertEqual(t.distance, 111, accuracy: 1); XCTAssertEqual(t.duration, 60)
     }
+    /// Marche vers le nord, un relevé tous les 11 mètres et toutes les 10 secondes.
+    private func walk(_ o: inout Outing, from lat: Double, count: Int, at start: Date, climb: Double = 0) -> [Outing.Lap] {
+        (0..<count).compactMap { i in o.add(p(lat + Double(i) * 0.0001, 1.44), altitude: 100 + Double(i) * climb, accuracy: 5, at: start + Double(i) * 10) }
+    }
+    func testOutingIgnoresWhatHappensDuringAPause() throws {
+        let d = Date(timeIntervalSince1970: 1_000)
+        var o = Outing(activity: .walk, name: "Balade", at: d)
+        XCTAssertNil(o.add(p(43.5, 1.44), altitude: nil, accuracy: 5, at: d - 60), "position d'avant le départ")
+        XCTAssertTrue(o.track.fixes.isEmpty)
+        _ = walk(&o, from: 43.6, count: 11, at: d)
+        o.pause(at: d + 100); o.pause(at: d + 150)
+        XCTAssertTrue(o.isPaused)
+        _ = walk(&o, from: 43.7, count: 5, at: d + 200)
+        XCTAssertEqual(o.track.fixes.count, 11, "rien n'est relevé en pause")
+        XCTAssertEqual(o.elapsed(at: d + 900), 100)
+        o.resume(at: d + 1000)
+        _ = walk(&o, from: 43.8, count: 11, at: d + 1000)
+        XCTAssertEqual(o.track.distance, 222, accuracy: 2, "le saut de la pause ne compte pas")
+        XCTAssertEqual(o.elapsed(at: d + 1100), 200)
+        let t = try XCTUnwrap(o.finished(at: d + 1100))
+        XCTAssertEqual(t.segments.map(\.count), [11, 11]); XCTAssertEqual(t.activeDuration, 200)
+        XCTAssertEqual(t.averageSpeed, 1.11, accuracy: 0.02)
+        XCTAssertEqual(String(decoding: GPX.export(tracks: [t]), as: UTF8.self).components(separatedBy: "<trkseg>").count - 1, 2)
+    }
+    func testOutingCountsKilometresOnce() {
+        let d = Date(timeIntervalSince1970: 0)
+        var o = Outing(activity: .run, name: "Course", at: d)
+        let laps = walk(&o, from: 43.6, count: 200, at: d)
+        XCTAssertEqual(laps.map(\.number), [1, 2]); XCTAssertEqual(o.laps, laps)
+        XCTAssertEqual(laps[0].duration, 900, accuracy: 10); XCTAssertEqual(laps[1].duration, 900, accuracy: 10)
+        // Un tunnel : trois kilomètres d'un coup ne font qu'une annonce.
+        let after = o.add(p(43.65, 1.44), altitude: nil, accuracy: 5, at: d + 3000)
+        XCTAssertEqual(after?.number, 5)
+        XCTAssertNil(o.add(p(43.6501, 1.44), altitude: nil, accuracy: 5, at: d + 3010))
+    }
+    func testOutingSurvivesAnInterruptedApp() throws {
+        let d = Date(timeIntervalSince1970: 0)
+        var o = Outing(activity: .bike, name: "Vélo", at: d)
+        XCTAssertNil(o.recovered(), "rien à garder")
+        _ = walk(&o, from: 43.6, count: 11, at: d)
+        let copy = try JSONDecoder().decode(Outing.self, from: JSONEncoder().encode(o))
+        XCTAssertEqual(copy, o); XCTAssertEqual(copy.recovered()?.activeDuration, 100, "le temps passé app fermée ne compte pas")
+    }
+    func testAscentIgnoresGPSNoise() {
+        var flat = Track(name: ""), hill = Track(name: ""); let d = Date(timeIntervalSince1970: 0)
+        for i in 0..<100 {
+            flat.add(p(43.6 + Double(i) * 0.0001, 1.44), altitude: i.isMultiple(of: 2) ? 100 : 104, accuracy: 5, at: d + Double(i))
+            hill.add(p(43.6 + Double(i) * 0.0001, 1.44), altitude: 100 + Double(i <= 50 ? i : 100 - i), accuracy: 5, at: d + Double(i))
+        }
+        XCTAssertEqual(flat.ascent, 0); XCTAssertEqual(hill.ascent, 50)
+    }
+    /// Tour d'un terrain, un relevé tous les cinq mètres.
+    private func lap(_ corners: [(Double, Double)]) -> Track {
+        var t = Track(name: "Tour"), n = 0
+        for (a, b) in zip(corners, corners.dropFirst()) {
+            let l = hypot(b.0 - a.0, b.1 - a.1), steps = Int(l / 5)
+            for i in 0..<steps { let k = Double(i) / Double(steps), x = a.0 + (b.0 - a.0) * k, y = a.1 + (b.1 - a.1) * k; t.add(p(45 + y / 111_132, 3 + x / 78_847), altitude: nil, accuracy: 4, at: Date(timeIntervalSince1970: Double(n) * 4)); n += 1 }
+        }
+        return t
+    }
+    func testWalkingAroundALandGivesItsSize() throws {
+        let land = lap([(0, 0), (100, 0), (100, 80), (0, 80), (0, 0)])
+        XCTAssertEqual(try XCTUnwrap(land.enclosed), 8000, accuracy: 120); XCTAssertEqual(land.enclosedText, "environ 8000 m²")
+        XCTAssertEqual(lap([(0, 0), (400, 0), (400, 300), (0, 300), (0, 0)]).enclosedText, "environ 12,0 ha")
+        XCTAssertNil(lap([(0, 0), (100, 0), (100, 80)]).enclosed, "le tour n'est pas fermé")
+        XCTAssertNil(lap([(0, 0), (100, 0), (0, 80), (100, 80), (0, 0)]).enclosed, "un huit compterait une boucle en moins")
+        XCTAssertNil(lap([(0, 0), (300, 0), (0, 0)]).enclosed, "un aller-retour n'entoure rien"); XCTAssertNil(Track(name: "").enclosed)
+    }
+    func testLongTracksAreThinnedForDrawing() {
+        var t = Track(name: ""); let d = Date(timeIntervalSince1970: 0)
+        for i in 0..<5000 { t.add(p(43 + Double(i) * 0.0001, 1.44), altitude: nil, accuracy: 5, at: d + Double(i)) }
+        let line = t.lines(limit: 400)[0]
+        XCTAssertLessThanOrEqual(line.count, 402); XCTAssertEqual(line.first, t.fixes.first?.point); XCTAssertEqual(line.last, t.fixes.last?.point)
+        XCTAssertEqual(Track(name: "").lines().count, 0)
+    }
+    func testTracksSavedBeforeOutingsStillOpen() throws {
+        var t = Track(name: "Ancien"); t.add(p(43.6, 1.44), altitude: 1, accuracy: 5, at: Date(timeIntervalSince1970: 0)); t.add(p(43.601, 1.44), altitude: 1, accuracy: 5, at: Date(timeIntervalSince1970: 60))
+        let json = try JSONEncoder().encode(t)
+        XCTAssertFalse(String(decoding: json, as: UTF8.self).contains("breaks"))
+        let old = try JSONDecoder().decode(Track.self, from: json)
+        XCTAssertEqual(old, t); XCTAssertEqual(old.segments.count, 1); XCTAssertEqual(old.activeDuration, 60)
+    }
+    func testOutingMeasures() {
+        XCTAssertEqual(Measure.odometer(999.9), "999 m"); XCTAssertEqual(Measure.odometer(3421), "3,42 km"); XCTAssertEqual(Measure.odometer(123_456), "123,5 km")
+        XCTAssertEqual(Measure.clock(-1), "00:00"); XCTAssertEqual(Measure.clock(725), "12:05"); XCTAssertEqual(Measure.clock(3725), "1:02:05")
+        XCTAssertEqual(Measure.speed(5.11), "18,4 km/h"); XCTAssertEqual(Measure.pace(1000.0 / 330), "5:30 /km"); XCTAssertEqual(Measure.pace(0.1), "—")
+    }
     func testAtlasRoundTripAndUnreadableFile() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("atlas.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -116,18 +202,6 @@ final class AtlasTests: XCTestCase {
         XCTAssertTrue(x.contains("<name>&lt;b&gt;&quot;x&quot;</name><desc>n</desc>"), x)
         XCTAssertTrue(x.contains("<trk><name>A &amp; B</name>"), x)
         XCTAssertTrue(x.contains("<trkpt lat=\"1.0\" lon=\"2.0\"><ele>3.0</ele><time>1970-01-01T00:00:00Z</time>"), x)
-    }
-    func testWatchReceivesPlacesAndStillReadsOlderSnapshots() throws {
-        var s = DashboardSnapshot()
-        s.places = (0..<100).map { .init(id: UUID(), name: String(repeating: "x", count: 200) + "\($0)", latitude: 1, longitude: 2, icon: "pin", tint: "green") }
-        XCTAssertEqual(s.trimmed().places?.count, DashboardSnapshot.placeLimit)
-        XCTAssertEqual(s.trimmed().places?.first?.name.count, 120)
-        XCTAssertNil(s.trimmed().destination)
-        XCTAssertLessThan(try WatchMessage(module: .securityCenter, payload: .snapshot(s.trimmed())).encoded().count, 40_000)
-        // Instantané d'une version sans carte.
-        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(DashboardSnapshot())) as? [String: Any])
-        old["places"] = nil; old["destination"] = nil
-        XCTAssertNil(try JSONDecoder().decode(DashboardSnapshot.self, from: JSONSerialization.data(withJSONObject: old)).places)
     }
 
     /// Extrait d'une vraie réponse de fr.wikipedia.org (Toulouse, décembre 2026).

@@ -14,6 +14,16 @@ final class BluetoothTests: XCTestCase {
         XCTAssertEqual(p.history.count, 3)
         XCTAssertTrue((-90 ... -80).contains(p.smoothedRSSI))
     }
+    /// Mesures d'un DISTO telles que des particuliers les ont relevées : quatre octets, le plus petit d'abord.
+    func testLaserReading() {
+        func bytes(_ v: Float) -> Data { withUnsafeBytes(of: v.bitPattern.littleEndian) { Data($0) } }
+        XCTAssertEqual(LaserReading.metres(bytes(2.345)), 2.345); XCTAssertEqual(LaserReading.metres(bytes(12.0387) + Data([1, 2])), 12.0387)
+        // Une tranche de données ne commence pas toujours à zéro.
+        XCTAssertEqual(LaserReading.metres((Data([9, 9]) + bytes(3.5)).dropFirst(2)), 3.5)
+        for bad in [bytes(0), bytes(-1), bytes(.nan), bytes(.infinity), bytes(1e9), Data([1, 2, 3]), Data()] { XCTAssertNil(LaserReading.metres(bad)) }
+        XCTAssertTrue(LaserReading.isMeter(name: "DISTO 123456", services: [])); XCTAssertTrue(LaserReading.isMeter(name: nil, services: [LaserReading.service.lowercased()]))
+        XCTAssertFalse(LaserReading.isMeter(name: "Mon DISTO", services: [])); XCTAssertFalse(LaserReading.isMeter(name: nil, services: ["180D"]))
+    }
     func testInvalidRSSIIgnored() {
         var t = BLETracker()
         let id = UUID()

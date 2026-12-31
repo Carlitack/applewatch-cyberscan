@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, labo, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, essais-app, un-ecran, memoire, jumeles, montre, mise-a-jour, altstore, installateur]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -20,10 +20,19 @@ on:
         type: choice
         options: ["1", "3", "5"]
         default: "1"
+      montre:
+        description: Écrans de la montre à essayer
+        type: choice
+        options: [tout, cyma, plan3d, sorties]
+        default: tout
+      ecran:
+        description: Pour « un-ecran », un ou plusieurs tests séparés par des espaces, par exemple testDarkScreens
+        type: string
+        default: testDarkScreens
 permissions:
   contents: read
 concurrency:
-  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}-${{ inputs.machine || 'macos-26' }}
+  group: macos-${{ github.ref }}-${{ inputs.quoi || 'tout' }}-${{ inputs.machine || 'macos-26' }}-${{ inputs.montre || 'tout' }}
   cancel-in-progress: true
 
 jobs:
@@ -34,29 +43,20 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Tests, dont SwiftData, Network.framework et sources réelles
+      - name: Tests, dont SwiftData et Wikipédia en direct
         run: |
           set -o pipefail
-          CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' | grep -v checkouts || { tail -40 test.log; exit 1; }
-      - name: SSH contre un sshd local
-        run: |
-          set -o pipefail
-          Scripts/ssh-integration.sh --skip-build 2>&1 | grep -E 'error:|Test Case|Executed'
-
-      - name: Audit contre de vrais services locaux (Network.framework)
-        run: |
-          set -o pipefail
-          Scripts/audit-integration.sh --skip-build 2>&1 | grep -E 'error:|ignoré|Test Case|Executed'
+          CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' || { tail -40 test.log; exit 1; }
 
   apps:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' }}
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","un-ecran","jumeles"]'), inputs.quoi) }}
     name: Apps (${{ matrix.suite }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        suite: [CyberWatchAppTests, CyberWatchUITests, simulateurs-jumeles]
+        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || inputs.quoi == 'essais-app' && '["CyberWatchAppTests"]' || inputs.quoi == 'un-ecran' && '["CyberWatchUITests"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
     env:
       DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
     steps:
@@ -64,43 +64,94 @@ jobs:
       - name: Compiler les apps iPhone et Watch
         run: |
           set -o pipefail
-          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
+          # Le moteur 3D est optimisé comme sur un vrai iPhone : sans cela, une machine lente met une minute à calculer quelques images.
+          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O \
             -destination "$DEST" -derivedDataPath dd 2>&1 | grep -E '(error|warning): |BUILD' | grep -v SourcePackages | sort -u
+      # Même en cas de faute les tests passent ensuite : ils disent ce qu'elle abîme.
+      - name: Mémoire réservée aux fonctions asynchrones
+        if: ${{ !cancelled() && runner.arch == 'ARM64' }}
+        run: |
+          apps=()
+          for a in dd/Build/Products/Debug-iphonesimulator/CyberWatch.app dd/Build/Products/Debug-watchsimulator/*.app; do
+            b="$a/$(plutil -extract CFBundleExecutable raw "$a/Info.plist")"
+            [ ! -f "$b.debug.dylib" ] || b="$b.debug.dylib"
+            apps+=("$b")
+          done
+          python3 -I Scripts/async-frames.py "${apps[@]}"
       - name: Tests sur simulateur iPhone
-        if: matrix.suite != 'simulateurs-jumeles'
+        if: ${{ !cancelled() && matrix.suite != 'simulateurs-jumeles' }}
         timeout-minutes: 40
+        env:
+          SUITE: ${{ matrix.suite }}
+          ECRAN: ${{ inputs.quoi == 'un-ecran' && inputs.ecran || '' }}
         run: |
           set -o pipefail
           mkdir -p shots
+          only=(); for t in $ECRAN; do only+=("-only-testing:$SUITE/SmokeTests/$t"); done
+          [ -n "$ECRAN" ] || only=("-only-testing:$SUITE")
+          # Au tout premier lancement, un simulateur neuf peut dépasser le délai de Xcode : on l'ouvre une fois avant de compter.
+          sim=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,v in json.load(sys.stdin)['devices'].items() if r.endswith('iOS-26-5') for d in v if d['name']=='iPhone 17 Pro Max'))")
+          xcrun simctl bootstatus "$sim" -b > /dev/null
+          xcrun simctl install "$sim" dd/Build/Products/Debug-iphonesimulator/CyberWatch.app
+          xcrun simctl launch "$sim" com.carlitack.cyberwatch -uiTesting && sleep 20
+          xcrun simctl terminate "$sim" com.carlitack.cyberwatch || true
           Scripts/sample-when-busy.sh CyberWatch shots &
           trap "kill $!" EXIT
           xcodebuild test-without-building -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
-            -destination "$DEST" -derivedDataPath dd -only-testing:${{ matrix.suite }} \
+            -destination "$DEST" -derivedDataPath dd "${only[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 480 \
             -parallel-testing-enabled NO ${{ (inputs.essais || '1') != '1' && format('-test-iterations {0} ', inputs.essais) || '' }}-resultBundlePath result.xcresult 2>&1 \
             | tee shots/test.log | grep --line-buffered -E "error:|Test Case|Executed|\*\* TEST" || { tail -60 shots/test.log; exit 1; }
       - name: Apps iPhone et Watch sur simulateurs jumelés
-        if: matrix.suite == 'simulateurs-jumeles'
-        timeout-minutes: 24
+        if: ${{ !cancelled() && matrix.suite == 'simulateurs-jumeles' }}
+        timeout-minutes: 35
         run: Scripts/paired-simulators.sh dd/Build/Products
       - name: Captures
         if: ${{ !cancelled() }}
         run: |
           mkdir -p shots
           [ ! -d result.xcresult ] || xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          # Un plantage laisse un rapport : la pile dit quelle ligne.
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/CyberWatch*.ips shots/ 2>/dev/null || true
           ls shots
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
 
-  labo:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'labo' }}
-    name: Connexion au serveur du labo
+  # Une case écrite hors de sa place ferme l'app bien plus tard, ailleurs. Ces outils l'arrêtent sur le fait.
+  memoire:
+    if: ${{ inputs.quoi == 'memoire' }}
+    name: Mémoire (${{ matrix.outil }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
-    timeout-minutes: 20
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        outil: [asan, gardes]
+    env:
+      DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/lab-tls-test.sh
+      - name: Essais sous surveillance
+        run: |
+          set -o pipefail
+          mkdir -p shots
+          only=(-only-testing:CyberWatchAppTests/AppTests/testImageSettingsLookTheSameOnScreenAndInFiles)
+          if [ "${{ matrix.outil }}" = asan ]; then only+=(-enableAddressSanitizer YES -only-testing:CyberWatchAppTests/AppTests/testPhotosDressTheScan)
+          else Scripts/guard-malloc.py Apps/CyberWatch.xcodeproj/xcshareddata/xcschemes/CyberWatch.xcscheme; fi
+          xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O "${only[@]}" \
+            -destination "$DEST" -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath result.xcresult > shots/test.log 2>&1 || code=$?
+          grep -E "error:|Test Case|Executed|\*\* TEST|AddressSanitizer|GuardMalloc" shots/test.log | sort -u | head -60
+          exit ${code:-0}
+      - name: Rapports
+        if: ${{ !cancelled() }}
+        run: |
+          [ ! -d result.xcresult ] || xcrun xcresulttool export diagnostics --path result.xcresult --output-path shots/diagnostics || true
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/CyberWatch*.ips shots/ 2>/dev/null || true
+          ls shots
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "memoire-${{ matrix.outil }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
 
   montre:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'montre' }}
@@ -109,10 +160,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/watch-smoke.sh radar internet sites cve level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map lab labStop
+      - run: Scripts/watch-smoke.sh ${{ inputs.montre == 'cyma' && 'cyma' || inputs.montre == 'plan3d' && 'survey' || inputs.montre == 'sorties' && 'outing:carte outing:mesures outing map' || 'radar level magnet compass baro sound steps shake chrono sweep waypoint diagnostic heart map outing:carte outing:mesures outing cyma survey plans settings' }}
+      - run: Scripts/watch-taps.sh
+        if: ${{ !cancelled() }}
+        env:
+          PASSAGES: ${{ inputs.essais || '1' }}
+          ESSAIS: ${{ inputs.montre == 'cyma' && 'TapTests/testCymaticsAnswersToCrownAndSound TapTests/testCymaticsListChangesRoseAndDisplay TapTests/testCymaticsBenches' || inputs.montre == 'plan3d' && 'TapTests/testSurveyRemoteShowsScanAndMeasure TapTests/testSurveyWithoutPhoneSaysSo TapTests/testNoteIsChosenOnTheWrist TapTests/testVibrationsAreExplained' || inputs.montre == 'sorties' && 'TapTests/testOutingButtonsAnswer TapTests/testOutingStartsFromTheHomeScreen TapTests/testSatelliteShowsARealPhoto TapTests/testPlacesOpenOverThePlan' || '' }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips", if-no-files-found: ignore, retention-days: 7 }
+        with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips\nbuild/watch/taps.log\nbuild/watch/simulateur.log.gz", if-no-files-found: ignore, retention-days: 7 }
 
   mise-a-jour:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'mise-a-jour' }}
@@ -122,8 +178,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # 256cc88 modifiait la base sans migration : VIA rejoue aussi ce passage intermédiaire.
-      - run: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 086c5e7
+      # 5290dec : dernière version avec réseau, serveurs, pentest, labo et Flipper Zero.
+      - run: Scripts/upgrade-test.sh 5290dec 086c5e7
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: mise-a-jour, path: build/upgrade, retention-days: 7 }
@@ -151,3 +207,41 @@ jobs:
       - run: OUT=$PWD/AltStore-Watch.ipa WORK=$RUNNER_TEMP/altstore Scripts/altstore-watch/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: AltStore-Watch-ipa, path: AltStore-Watch.ipa, retention-days: 30 }
+
+  installateur:
+    if: ${{ inputs.quoi == 'installateur' }}
+    name: CYBER WATCH Installateur (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions: { contents: read, actions: read }
+    env: { GH_TOKEN: "${{ github.token }}", PYTHONUTF8: "1", PYTHONIOENCODING: utf-8 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: cw }
+      - name: Dernière app fabriquée
+        shell: pwsh
+        run: |
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=CyberWatch-ipa&per_page=50" --jq '[.artifacts[]|select(.expired|not)|select(.size_in_bytes>1000000)][0].id'
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip" > app.zip
+          Expand-Archive app.zip app
+          Get-FileHash app\CyberWatch.ipa | Format-List
+      - run: git -c core.autocrlf=false clone -q https://github.com/AdminZachary/WatchBridge wb
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: wb/src-tauri, cache-on-failure: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: choco install strawberryperl make --no-progress
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Fabriquer et tester
+        shell: pwsh
+        run: cw\Scripts\installateur\build.ps1 -Ipa app\CyberWatch.ipa -Out "$pwd\sortie" -Work "$pwd\wb"
+      - uses: actions/upload-artifact@v4
+        with: { name: installateur-windows, path: sortie, if-no-files-found: error, retention-days: 30 }
+      - name: Ouvrir le programme et le photographier
+        shell: pwsh
+        run: cw\Scripts\installateur\capture.ps1 -Exe "$pwd\sortie\CYBER WATCH Installateur.exe" -Image "$pwd\ecran.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: installateur-ecran, path: ecran.png, retention-days: 7 }

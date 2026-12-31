@@ -88,4 +88,20 @@ public enum Measure {
         let m = max(1, Int((s / 60).rounded()))
         return m < 60 ? "\(m) min" : "\(m / 60) h \(String(format: "%02d", m % 60))"
     }
+    /// Compteur d'une sortie : « 3,42 km », là où `distance` arrondit pour un panneau.
+    public static func odometer(_ m: Double) -> String {
+        m < 1000 ? "\(Int(m)) m" : String(format: m < 100_000 ? "%.2f km" : "%.1f km", m / 1000).replacingOccurrences(of: ".", with: ",")
+    }
+    public static func clock(_ t: TimeInterval) -> String {
+        let s = max(0, Int(t))
+        return s < 3600 ? String(format: "%02d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+    /// Mètres par seconde en « 18,4 km/h ».
+    public static func speed(_ v: Double) -> String { String(format: "%.1f km/h", max(0, v) * 3.6).replacingOccurrences(of: ".", with: ",") }
+    /// Mètres par seconde en « 5:30 /km ». À l'arrêt, une allure n'a pas de sens.
+    public static func pace(_ v: Double) -> String {
+        guard v >= 0.3 else { return "—" }
+        let s = Int((1000 / v).rounded())
+        return String(format: "%d:%02d /km", s / 60, s % 60)
+    }
 }

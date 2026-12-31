@@ -70,8 +70,7 @@ workflows:
       xcode: 26.6
     scripts:
       - name: Mise à jour
-        # Le second commit modifiait la base sans migration : VIA rejoue ce passage.
-        script: VIA=256cc88 Scripts/upgrade-test.sh 256cc88 086c5e7
+        script: Scripts/upgrade-test.sh 5290dec 086c5e7
     artifacts:
       - build/upgrade/*.png
       - build/upgrade/*.log

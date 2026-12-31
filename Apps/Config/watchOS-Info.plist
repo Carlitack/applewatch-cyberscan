@@ -8,6 +8,10 @@
 	<array>
 		<string>workout-processing</string>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Pour afficher votre fréquence cardiaque en direct. Elle reste sur la montre et n'est jamais enregistrée par l'app.</string>
 	<key>NSHealthUpdateUsageDescription</key>
@@ -17,6 +21,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pour le sonomètre : mesurer le niveau sonore ambiant.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pour la boussole et le retour au point enregistré. La position reste sur la montre.</string>
+	<string>Pour la carte, la boussole, le retour au point et vos sorties. Le tracé reste sur la montre et votre iPhone. En vue satellite, la zone à l'écran est demandée au service de photos ; un itinéraire envoie la position et l'arrivée à Apple.</string>
 </dict>
 </plist>
