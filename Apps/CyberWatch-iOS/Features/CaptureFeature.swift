@@ -73,7 +73,7 @@ private struct FreeScanScreen: View {
         .onChange(of: scenePhase) { if scenePhase != .active { shelter() } }
         .task { await model.appear() }
         .onDisappear { model.disappear(); voice.stop() }
-        .onChange(of: model.advice?.text) { _, t in voice.say(t) }
+        .onChange(of: model.advice) { _, a in voice.say(a) }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
     }
     private func shelter() {

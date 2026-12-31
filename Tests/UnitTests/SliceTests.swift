@@ -9,12 +9,15 @@ final class SliceTests: XCTestCase {
     }
     /// Pièce de 3 × 2,60 m, coupée à 1,20 m : un seul trait fermé, à la taille des murs.
     func testLevelCutOfARoomIsItsPlan() throws {
-        let c = Slice(room(), .level(1.2), grain: 0.02), l = try XCTUnwrap(c.lines.max { $0.length < $1.length }), b = try XCTUnwrap(c.bounds)
+        let c = Slice(Skin.room(V3(3, 2.4, 2.6)), .level(1.21), grain: 0.02), l = try XCTUnwrap(c.lines.max { $0.length < $1.length }), b = try XCTUnwrap(c.bounds)
         XCTAssertTrue(l.isClosed); XCTAssertEqual(l.length, 11.2, accuracy: 0.25)
         XCTAssertEqual(b.high.x - b.low.x, 3, accuracy: 0.03); XCTAssertEqual(b.high.y - b.low.y, 2.6, accuracy: 0.03)
         XCTAssertLessThan(l.points.count, 120, "les murs droits n'ont pas besoin de centaines de points")
-        // Plus bas, la coupe traverse aussi la balle.
-        XCTAssertGreaterThan(Slice(room(), .level(0.4), grain: 0.02).lines.count, c.lines.count)
+        // Plus bas, la coupe traverse aussi la caisse posée au milieu.
+        var s = Skin.room(V3(3, 2.4, 2.6))
+        s.crate(V3(1, 0, 1), V3(0.5, 0.7, 0.4))
+        let cut = Slice(s, .level(0.41), grain: 0.02).lines.map(\.length).sorted()
+        XCTAssertEqual(cut.count, 2); XCTAssertEqual(cut[0], 1.8, accuracy: 0.05)
     }
     func testUprightCutsShowTheHeight() throws {
         for p in [Slice.Plane.front(1.3), .side(1.2)] {

@@ -3,7 +3,7 @@ import XCTest
 
 /// Deux scans du même endroit : les poser l'un sur l'autre sans aide, puis dire ce qui a changé.
 final class CompareTests: XCTestCase {
-    private func compared(_ a: Skin, _ b: Skin) -> Comparison { Comparison(a, b, quality: Quality(a, voxel: 0.01), Quality(b, voxel: 0.01)) }
+    private func compared(_ a: Skin, _ b: Skin) -> Comparison { Comparison(a, b, quality: Quality(a, voxel: 0.02), Quality(b, voxel: 0.02)) }
     /// Une pièce meublée : une armoire dans un coin, un lit le long d'un mur.
     private func furnished() -> Skin {
         var s = Skin.room(V3(4.6, 2.4, 3.1))

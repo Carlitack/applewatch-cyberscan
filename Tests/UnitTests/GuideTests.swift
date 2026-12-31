@@ -63,7 +63,7 @@ final class GuideTests: XCTestCase {
         d.pins = [Pin(title: "Fissure", place: V3(1, 1.2, -2))]
         XCTAssertEqual(try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(d)).pins, d.pins)
         // Le scan est tourné à la fin pour suivre ses murs : la note suit.
-        let p = Pin(place: V3(1, 1.2, -2)).turned(0.8).place, q = V3({ var s = Skin(); s.positions = [F3(1, 1.2, -2)]; s.normals = [F3(0, 1, 0)]; s.colours = [[0, 0, 0, 0]]; return s }().turned(0.8).positions[0])
+        let p = Pin(place: V3(1, 1.2, -2)).turned(0.8).place, q = V3({ var s = Skin(); s.positions = [F3(1, 1.2, -2)]; s.normals = [F3(0, 1, 0)]; s.colours = [[0, 0, 0, 0]]; return s }().turned(Float(0.8)).positions[0])
         XCTAssertLessThan(norm(p - q), 1e-5)
     }
 }

@@ -359,8 +359,32 @@ final class AppTests: XCTestCase {
         // Une note sans scan en cours est refusée, et la montre le dit.
         guard case .failure? = a.watch.handle(WatchMessage(.action(.note(try XCTUnwrap(SurveyNote("Fuite"))))))?.payload else { return XCTFail("refus attendu") }
     }
+    /// Une vue à l'échelle remplit exactement l'image : sinon, le PDF mentirait sur les longueurs.
+    func testStraightViewIsToScale() throws {
+        var s = Skin()
+        // Deux panneaux de 50 cm sur 1 m, à un mètre l'un de l'autre, face à +z.
+        for x in [Float(0), 1.5] {
+            let first = UInt32(s.positions.count)
+            s.positions += [SIMD3(x, 0, 0), SIMD3(x + 0.5, 0, 0), SIMD3(x + 0.5, 1, 0), SIMD3(x, 1, 0)]
+            s.normals += [SIMD3<Float>](repeating: SIMD3(0, 0, 1), count: 4); s.colours += [SIMD4<UInt8>](repeating: SIMD4(200, 20, 20, 255), count: 4)
+            s.triangles += [first, first + 1, first + 2, first, first + 2, first + 3]
+        }
+        let scene = SkinScene()
+        scene.show(s, voxel: 0.01)
+        let image = try XCTUnwrap(scene.picture(.front, cutAt: nil, size: V2(2, 1))?.cgImage)
+        XCTAssertEqual(Double(image.width) / Double(image.height), 2, accuracy: 0.01)
+        var raw = [UInt8](repeating: 0, count: 200 * 100 * 4)
+        let c = try XCTUnwrap(CGContext(data: &raw, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 800, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(image, in: CGRect(x: 0, y: 0, width: 200, height: 100))
+        // Un pixel vaut un centimètre.
+        func isRed(_ x: Int, _ y: Int) -> Bool { raw[(y * 200 + x) * 4 + 1] < 120 }
+        for y in [3, 50, 96] { XCTAssertTrue(isRed(3, y) && isRed(46, y) && isRed(154, y) && isRed(196, y), "ligne \(y)"); XCTAssertFalse(isRed(54, y) || isRed(100, y) || isRed(146, y), "ligne \(y)") }
+        XCTAssertEqual(scene.low, [0, 0, 0]); XCTAssertEqual(scene.high, [1, 1, 1])
+        let data = PlanDrawing.sheet(try XCTUnwrap(Paper(V2(2, 1), scale: 10)), scene.picture(.front, cutAt: nil, size: V2(2, 1)), [], size: V2(2, 1), title: "Façade", detail: "Face"), page = try XCTUnwrap(PDFDocument(data: data)?.page(at: 0))
+        XCTAssertEqual(page.bounds(for: .mediaBox).width, 297 * 72 / 25.4, accuracy: 1); XCTAssertTrue(page.string?.contains("Échelle 1/10") == true)
+    }
     func testLaserTextStaysPlain() {
-        XCTAssertTrue(LaserModel.text(2.3456).contains("2,34") || LaserModel.text(2.3456).contains("2,35"))
+        XCTAssertEqual(LaserModel.text(2.3456), "2,346")
     }
     func testShakyPointIsRefused() throws {
         let m = MeterModel(try app().survey)

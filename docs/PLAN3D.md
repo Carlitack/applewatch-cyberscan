@@ -186,7 +186,7 @@ Ouvrez **Plan 3D** au poignet. Quand CYBER WATCH est à l'écran de l'iPhone, la
 - **Flèche** : elle montre vers où se tourner pour le mur qui manque, au poignet et sur l'iPhone. Elle n'apparaît que si plus rien de nouveau ne s'ajoute depuis 8 secondes.
 - **Noter ici** : l'iPhone retient l'endroit visé, puis vous dictez la note ou touchez une phrase prête (« Fissure », « À mesurer »…). Elle est épinglée au bon endroit du scan ou du plan.
 - **Double toucher des doigts** : prend un point, lance ou met en pause. Il ne termine jamais un scan.
-- **Siri** : « Commence le scan », « Mets le scan en pause », « Termine le scan ».
+- **Siri** : « Commence le scan avec CYBER WATCH », « Pause du scan avec CYBER WATCH », « Termine le scan avec CYBER WATCH ».
 
 Un geste arrivé avec plus de 8 secondes de retard est refusé. iOS n'autorise pas une app en arrière-plan à allumer la caméra : l'iPhone doit rester ouvert sur CYBER WATCH.
 

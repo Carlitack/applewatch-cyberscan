@@ -22,7 +22,7 @@ extension Joiner {
         let found = tries.prefix(3).compactMap { t in try? refined(t.motion) }.sorted { $0.common / ($0.gap + 0.005) > $1.common / ($1.gap + 0.005) }
         guard let best = found.first, !best.isLoose, best.common > 0.25 * min(base.area, other.area) else { return nil }
         // Une pièce vide et rectangulaire se superpose aussi à elle-même après un demi-tour.
-        if found.count > 1, found[1].common > 0.93 * best.common, found[1].gap < 1.25 * best.gap { return nil }
+        if found.count > 1, found[1].common > 0.93 * best.common, found[1].gap < 1.25 * best.gap + 0.003 { return nil }
         return best
     }
     /// Part de l'autre scan posée sur le premier.

@@ -469,7 +469,7 @@ struct ScanView: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { model.appear() }
         .onDisappear { model.disappear(); voice.stop() }
-        .onChange(of: model.advice?.text) { _, t in voice.say(t) }
+        .onChange(of: model.advice) { _, a in voice.say(a) }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
         .sensoryFeedback(.success, trigger: model.rooms.count)
     }

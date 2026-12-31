@@ -31,16 +31,34 @@ public struct Slice: Sendable {
             let p = s.positions[Int(e >> 32)], q = s.positions[Int(e & 0xffff_ffff)], k = (at - p[axis]) / (q[axis] - p[axis]), m = p + (q - p) * k
             switch axis { case 1: return V2(Double(m.x), Double(m.z)); case 2: return V2(Double(m.x), Double(-m.y)); default: return V2(Double(-m.z), Double(-m.y)) }
         }
-        var used: Set<UInt64> = []
+        var used: Set<UInt64> = [], pieces: [Line] = []
         // Les traits ouverts d'abord, par un bout ; ensuite ceux qui se referment. Dans l'ordre des sommets : deux calculs donnent le même dessin.
         let keys = links.keys.sorted()
         for start in keys.filter({ links[$0]?.count == 1 }) + keys where !used.contains(start) {
             var chain = [start], here = start
             used.insert(start)
             while let next = links[here]?.first(where: { !used.contains($0) }) { chain.append(next); used.insert(next); here = next }
-            let isClosed = chain.count > 2 && links[here]?.contains(start) == true, line = Line(points: Self.straight(chain.map(spot), grain * 0.6), isClosed: isClosed)
-            if line.points.count > 1, line.length > grain * 10 { lines.append(line) }
+            let isClosed = chain.count > 2 && links[here]?.contains(start) == true, p = Self.straight(chain.map(spot), grain * 0.6)
+            if p.count > 1 { pieces.append(Line(points: p, isClosed: isClosed)) }
         }
+        lines = Self.joined(pieces, grain * 3).map { Line(points: Self.straight($0.points, grain * 0.6), isClosed: $0.isClosed) }.filter { $0.length > grain * 10 }
+    }
+    /// Recoud les bouts qui se touchent presque : une fente d'un ou deux grains n'est pas un vrai passage.
+    private static func joined(_ all: [Line], _ gap: Double) -> [Line] {
+        var out = all.filter(\.isClosed), open = all.filter { !$0.isClosed }.map(\.points)
+        while var line = open.popLast() {
+            while true {
+                var best: (at: Int, isFront: Bool, isTurned: Bool)?, least = gap
+                for (i, o) in open.enumerated() {
+                    for (d, isFront, isTurned) in [(norm(o[0] - line[line.count - 1]), false, false), (norm(o[o.count - 1] - line[line.count - 1]), false, true), (norm(o[o.count - 1] - line[0]), true, false), (norm(o[0] - line[0]), true, true)] where d < least { least = d; best = (i, isFront, isTurned) }
+                }
+                guard let b = best else { break }
+                let o = open.remove(at: b.at), piece = b.isTurned ? o.reversed() : o
+                line = b.isFront ? piece + line : line + piece
+            }
+            out.append(Line(points: line, isClosed: line.count > 2 && norm(line[0] - line[line.count - 1]) < gap))
+        }
+        return out
     }
     /// Garde les points qui s'écartent de la corde de plus de `gap` (Ramer, Douglas et Peucker).
     static func straight(_ p: [V2], _ gap: Double) -> [V2] {

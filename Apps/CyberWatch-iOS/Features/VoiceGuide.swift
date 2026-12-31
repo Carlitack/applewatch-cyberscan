@@ -9,10 +9,12 @@ final class VoiceGuide {
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private var last: (text: String, date: Date)?
 
-    func say(_ t: String?) {
-        guard let t, UserDefaults.standard.bool(forKey: Self.key) else { return }
-        // La même consigne ne se répète pas avant dix secondes ; une nouvelle coupe l'ancienne.
+    func say(_ a: ScanAdvice?) {
+        guard let a, UserDefaults.standard.bool(forKey: Self.key) else { return }
+        let t = a.text
+        // La même consigne ne se répète pas avant dix secondes. Seule une urgence coupe la phrase en cours.
         if let last, last.text == t, last.date.timeIntervalSinceNow > -10 { return }
+        guard a.isUrgent || !voice.isSpeaking else { return }
         last = (t, Date())
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         voice.stopSpeaking(at: .immediate)

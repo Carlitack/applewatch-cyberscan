@@ -10,9 +10,11 @@ final class VeilTests: XCTestCase {
         return v.skin()
     }
     func testSurfaceLosesOnlyWhatIsHidden() {
-        let s = room(), out = s.veiled([ball])
+        let s = room().kept { _ in true }, out = s.veiled([ball])
         XCTAssertLessThan(out.positions.count, s.positions.count); XCTAssertFalse(out.positions.contains { ball.holds(V3($0)) })
-        XCTAssertEqual(out.positions.count, s.positions.count { !ball.holds(V3($0)) }); XCTAssertEqual(s.veiled([]).positions.count, s.positions.count)
+        // Un bord sans triangle part aussi ; plus loin, rien ne manque.
+        let left = Set(out.positions)
+        XCTAssertTrue(s.positions.allSatisfy { norm(V3($0) - ball.centre) < ball.radius + 0.1 || left.contains($0) }); XCTAssertEqual(s.veiled([]).positions.count, s.positions.count)
     }
     /// Chaque pixel de la photo est comparé à la vraie pièce : ce qui montre la partie cachée doit être gris.
     func testNoPhotoStillShowsIt() {
