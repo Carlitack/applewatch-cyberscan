@@ -69,6 +69,7 @@ L'app iPhone fonctionne sans montre. L'interface est en français. L'iPad n'est 
 - Aucun compte, aucun serveur : plans, mesures, points et trajets restent sur l'iPhone et la montre, sauf si vous les partagez.
 - Un plan ne garde aucune photo. Un scan 3D libre garde les siennes sur l'iPhone, sauf si vous désactivez « Garder les photos ».
 - Seule la carte utilise Internet : Plans d'Apple ; Wikipédia et les photos aériennes (IGN, EOX) après votre accord.
+- Envoi automatique des scans 3D vers votre propre dépôt GitHub privé : éteint tant que vous ne le réglez pas.
 - Face ID peut verrouiller l'app.
 
 Détails : [SECURITY.md](SECURITY.md).

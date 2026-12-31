@@ -50,6 +50,8 @@ final class SurveyModel {
     @ObservationIgnored var isVisible = false { didSet { if isVisible != oldValue { statusChanged() } } }
     /// Ouvre un écran de scan. Faux si une fenêtre ouverte le cacherait.
     @ObservationIgnored var onOpen: ((Door) -> Bool)?
+    /// Un scan 3D vient d'être terminé et gardé : le scan, sa fiche et l'image de sa maquette.
+    @ObservationIgnored var onScan: ((Capture, ScanNote, Data?) -> Void)?
     @ObservationIgnored private var sent: SurveyStatus?
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var straightening: (id: UUID, task: Task<Void, Never>)?

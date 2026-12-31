@@ -323,6 +323,8 @@ final class FreeScanModel: SurveyStation {
     #endif
     func finish() async {
         guard phase == .scanning || phase == .paused, let builder else { return }
+        // La maquette disparaît avec la caméra : son image se prend maintenant.
+        let last = room, picture = survey.onScan != nil && last != nil && scenery.view.bounds.width > 10 ? scenery.view.snapshot().pngData() : nil
         pause()
         phase = .working("Assemblage de la surface")
         spotter.stop()
@@ -361,6 +363,8 @@ final class FreeScanModel: SurveyStation {
                 await survey.dress(c, skin)
             }
             finished = c.id
+            survey.onScan?(survey.capture(c.id) ?? c, ScanNote(app: Diagnostic.version, system: UIDevice.current.systemVersion, seconds: elapsed, finish: fineness.rawValue, items: last?.items.map(\.rawValue) ?? [],
+                                                               seen: last?.share, holes: last?.holes.count, isHot: [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)), picture)
         }
         phase = .paused
     }

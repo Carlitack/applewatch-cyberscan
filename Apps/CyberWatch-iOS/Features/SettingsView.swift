@@ -42,6 +42,9 @@ private struct SettingsForm: View {
             Section {
                 NavigationLink("Nom et logo") { LetterheadView() }.cyberRow()
             } header: { Text("Documents") } footer: { Text("En haut des dossiers et des estimations que vous partagez.") }
+            Section {
+                NavigationLink { OutboxView(outbox: app.outbox) } label: { LabeledContent("Envoi automatique", value: app.outbox.isOn ? "Activé" : "Non") }.cyberRow()
+            } header: { Text("Scans 3D") } footer: { Text("Vers votre dépôt GitHub privé, si vous le réglez.") }
             BackupSection()
             Section("Apple Watch") {
                 LabeledContent("App installée", value: app.watch.link.isCounterpartInstalled ? "Oui" : "Non").cyberRow()

@@ -7,6 +7,10 @@ public struct HTTPRequest: Sendable {
     public var url: URL
     public var headers: [String: String]
     public var maxBytes: Int
+    public var method = "GET"
+    public var body: Data?
+    /// Jamais par le réseau mobile ni un partage de connexion.
+    public var isFrugal = false
     public init(_ url: URL, headers: [String: String] = [:], maxBytes: Int = 8_000_000) {
         self.url = url; self.headers = headers; self.maxBytes = maxBytes
     }
@@ -23,11 +27,13 @@ public final class SecureHTTPClient: HTTPClient {
     private let loader = BoundedLoader()
 
     public convenience init() { self.init(protocols: nil) }
+    /// Pour de gros envois : le serveur peut mettre une minute à répondre, et tout l'envoi une demi-heure.
+    public static func patient() -> SecureHTTPClient { SecureHTTPClient(protocols: nil, wait: 120, total: 1800) }
     /// `protocols` : serveur simulé, pour les tests.
-    init(protocols: [AnyClass]?) {
+    init(protocols: [AnyClass]?, wait: TimeInterval = 25, total: TimeInterval = 90) {
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 25
-        c.timeoutIntervalForResource = 90
+        c.timeoutIntervalForRequest = wait
+        c.timeoutIntervalForResource = total
         c.httpCookieStorage = nil
         c.urlCredentialStorage = nil
         #if !canImport(FoundationNetworking)
@@ -41,6 +47,10 @@ public final class SecureHTTPClient: HTTPClient {
         let host = request.url.host ?? "?"
         guard request.url.scheme == "https" else { throw CyberError.invalidInput("HTTPS obligatoire (\(host)).") }
         var r = URLRequest(url: request.url)
+        r.httpMethod = request.method; r.httpBody = request.body
+        #if !canImport(FoundationNetworking)
+        r.allowsExpensiveNetworkAccess = !request.isFrugal
+        #endif
         r.setValue("CyberWatch/1.0", forHTTPHeaderField: "User-Agent")
         request.headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, response): (Data, URLResponse)
@@ -102,7 +112,9 @@ private final class BoundedLoader: NSObject, URLSessionDataDelegate, @unchecked 
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(request.url?.scheme == "https" ? request : nil)
+        // Une clé ne suit jamais une redirection : un autre serveur la recevrait.
+        let isKeyed = task.originalRequest?.value(forHTTPHeaderField: "Authorization") != nil
+        completionHandler(request.url?.scheme == "https" && !isKeyed ? request : nil)
     }
 }
 

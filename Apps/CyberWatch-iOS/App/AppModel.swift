@@ -15,6 +15,7 @@ final class AppModel {
     let survey: SurveyModel
     let bluetooth: BluetoothModel
     let laser = LaserModel()
+    let outbox: Outbox
     let watch: WatchCoordinator
     var page = Page.projects
     /// Écrans ouverts dans l'onglet Scanner.
@@ -30,6 +31,7 @@ final class AppModel {
         map = MapModel(services, testing: testing)
         survey = SurveyModel(services, testing: testing)
         bluetooth = BluetoothModel(services)
+        outbox = Outbox(survey, http: SecureHTTPClient.patient(), testing: testing)
         watch = WatchCoordinator(map: map, survey: survey)
         isLocked = try services.repository.settings().appLock
     }
@@ -38,12 +40,15 @@ final class AppModel {
         watch.start()
         map.onPlacesChange = { [weak self] in self?.watch.republish() }
         survey.onBuildingsChange = { [weak self] in self?.watch.republish() }
+        survey.onScan = { [weak self] in self?.outbox.add($0, $1, picture: $2) }
+        outbox.flush()
         survey.onOpen = { [weak self] in self?.open($0) ?? false }
         services.attempt { try services.repository.purge() }
     }
 
     func scenePhaseChanged(to phase: ScenePhase) {
         isActive = phase == .active
+        if isActive { outbox.flush() }
         guard phase == .background else { return }
         if (try? services.repository.settings().appLock) == true { isLocked = true }
         bluetooth.stop()

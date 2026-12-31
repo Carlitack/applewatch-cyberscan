@@ -108,6 +108,42 @@ final class AppTests: XCTestCase {
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
     }
 
+    /// GitHub simulé : retient ce qu'on lui envoie.
+    private actor FakeGitHub: HTTPClient {
+        let isPrivate: Bool
+        private(set) var puts: [String] = []
+        init(isPrivate: Bool) { self.isPrivate = isPrivate }
+        func get(_ r: HTTPRequest) async throws -> Data {
+            if r.method == "PUT" { puts.append(r.url.lastPathComponent) }
+            return Data(#"{"private":\#(isPrivate)}"#.utf8)
+        }
+    }
+    /// Le scan part tout seul, une seule fois, et jamais vers un dépôt public.
+    func testScansAreSentToAPrivateRepositoryOnly() async throws {
+        let a = try app(), v = Volume(voxel: 0.08)
+        for i in 0..<12 { v.add(ExampleRoom().frame(i)) }
+        let s = v.skin(), c = Capture(name: "Chez moi", skin: s, voxel: 0.08)
+        let isKept = await a.survey.store(c, s, thumbnail: nil)
+        XCTAssertTrue(isKept)
+        let open = Outbox(a.survey, http: FakeGitHub(isPrivate: false), testing: true), refused = await open.turnOn("moi/scans", key: "essai_1")
+        XCTAssertFalse(refused); XCTAssertFalse(open.isOn); XCTAssertNotNil(open.problem)
+
+        let hub = FakeGitHub(isPrivate: true), box = Outbox(a.survey, http: hub, testing: true)
+        let note = ScanNote(app: "essai", system: "26", seconds: 3, finish: "room", isHot: false)
+        box.add(c, note, picture: nil)
+        XCTAssertEqual(box.count, 0, "éteint, rien ne part")
+        let isOn = await box.turnOn(" https://github.com/moi/scans ", key: "essai_1\n")
+        XCTAssertTrue(isOn, box.problem ?? ""); XCTAssertEqual(box.repository, "moi/scans"); XCTAssertEqual(box.others, 1)
+        box.add(c, note, picture: Data([1, 2, 3]))
+        for _ in 0..<100 where box.isSending { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNil(box.problem); XCTAssertEqual(box.count, 0); XCTAssertEqual(box.others, 0); XCTAssertNotNil(box.lastSent)
+        let names = await hub.puts
+        XCTAssertEqual(names.count, 3, "\(names)"); XCTAssertTrue(names[0].hasSuffix(".ply")); XCTAssertTrue(names[1].hasSuffix("-maquette.png")); XCTAssertTrue(names[2].hasSuffix(".json"))
+        XCTAssertFalse(names.contains { $0.contains("Chez") }, "le nom du scan ne sort pas")
+        box.turnOff()
+        XCTAssertFalse(box.isOn)
+    }
+
     /// Un scan coupé au milieu reprend dans un nouvel écran, alors que le téléphone se repère cinq centimètres à côté.
     func testInterruptedScanResumesInPlace() async throws {
         executionTimeAllowance = 480

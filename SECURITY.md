@@ -7,6 +7,7 @@
 | Carte, recherche, itinéraire | Apple | Zone affichée, recherche, départ et arrivée |
 | « À découvrir », après accord | Wikipédia | Centre de la carte, arrondi à une centaine de mètres |
 | Photo aérienne sur la montre, après accord | IGN (France) ou EOX (ailleurs) | Zone affichée |
+| Envoi automatique des scans, éteint au départ | GitHub, votre dépôt privé | Surface 3D, image de la maquette, fiche. Ni photo, ni endroit, ni nom. Un dépôt public est refusé, et la clé reste dans le trousseau |
 | Partage, à votre demande | Ce que vous choisissez | Le fichier partagé |
 
 Rien d'autre. Plans, mesures, points et trajets restent entre l'iPhone et la montre jumelée, dont le lien est chiffré par le système.

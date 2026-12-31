@@ -37,6 +37,12 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bâtiment d'essai"].waitForExistence(timeout: 30)); shot("01-projets")
         app.navigationBars.buttons["Réglages"].tap()
         XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 20)); shot("20-reglages")
+        let send = button("Envoi automatique")
+        for _ in 0..<4 where !(send.exists && send.isHittable) { app.swipeUp() }
+        send.tap()
+        XCTAssertTrue(app.navigationBars["Envoi des scans"].waitForExistence(timeout: 20)); shot("21-envoi")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 20))
         app.navigationBars.buttons.firstMatch.tap()
         open("Scanner"); shot("02-scanner")
         open("Outils"); shot("04-outils")
