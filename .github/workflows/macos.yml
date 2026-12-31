@@ -91,6 +91,8 @@ jobs:
         run: |
           mkdir -p shots
           [ ! -d result.xcresult ] || xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          # Un plantage laisse un rapport : la pile dit quelle ligne.
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/CyberWatch*.ips shots/ 2>/dev/null || true
           ls shots
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
