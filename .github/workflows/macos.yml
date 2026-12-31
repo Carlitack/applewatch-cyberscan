@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, essais-app, un-ecran, memoire, jumeles, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, essais-app, un-ecran, memoire, jumeles, montre, mise-a-jour, altstore, installateur]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -207,3 +207,41 @@ jobs:
       - run: OUT=$PWD/AltStore-Watch.ipa WORK=$RUNNER_TEMP/altstore Scripts/altstore-watch/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: AltStore-Watch-ipa, path: AltStore-Watch.ipa, retention-days: 30 }
+
+  installateur:
+    if: ${{ inputs.quoi == 'installateur' }}
+    name: CYBER WATCH Installateur (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions: { contents: read, actions: read }
+    env: { GH_TOKEN: "${{ github.token }}", PYTHONUTF8: "1", PYTHONIOENCODING: utf-8 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: cw }
+      - name: Dernière app fabriquée
+        shell: pwsh
+        run: |
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=CyberWatch-ipa&per_page=50" --jq '[.artifacts[]|select(.expired|not)|select(.size_in_bytes>1000000)][0].id'
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip" > app.zip
+          Expand-Archive app.zip app
+          Get-FileHash app\CyberWatch.ipa | Format-List
+      - run: git -c core.autocrlf=false clone -q https://github.com/AdminZachary/WatchBridge wb
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: wb/src-tauri, cache-on-failure: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: choco install strawberryperl make --no-progress
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Fabriquer et tester
+        shell: pwsh
+        run: cw\Scripts\installateur\build.ps1 -Ipa app\CyberWatch.ipa -Out "$pwd\sortie" -Work "$pwd\wb"
+      - uses: actions/upload-artifact@v4
+        with: { name: installateur-windows, path: sortie, if-no-files-found: error, retention-days: 30 }
+      - name: Ouvrir le programme et le photographier
+        shell: pwsh
+        run: cw\Scripts\installateur\capture.ps1 -Exe "$pwd\sortie\CYBER WATCH Installateur.exe" -Image "$pwd\ecran.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: installateur-ecran, path: ecran.png, retention-days: 7 }
