@@ -409,7 +409,10 @@ final class SkinScene {
         let (o, d) = ray(p)
         guard let h = skin.hit(from: o, towards: d, low: box.low, high: box.high) else { return }
         if points.count == kind.limit { points = [] }
-        points.append(V3(Double(h.x), Double(h.y), Double(h.z)))
+        let p = V3(Double(h.x), Double(h.y), Double(h.z))
+        // Le même endroit touché deux fois ne ferait qu'une longueur nulle.
+        if let last = points.last, ((last - p) * (last - p)).sum() < 0.000_025 { return }
+        points.append(p)
         mark()
     }
     func clear() { points = []; mark() }

@@ -4,6 +4,8 @@ La [licence de CYBER WATCH](LICENSE) ne couvre pas ces éléments, qui gardent l
 
 L'app n'a aucune dépendance logicielle externe.
 
+`Packages/Survey/Laz.swift` suit la méthode de compression LASzip (© 2007-2014 Martin Isenburg, rapidlasso ; © 2014 Uday Verma, Hobu ; © 2019-2023 Thomas Montaigu, [laz-rs](https://github.com/laz-rs/laz-rs)), sous [licence Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Le code est réécrit en Swift pour un seul format de point, sans reprise de fichier.
+
 `Packages/BluetoothAnalyzer/Registry.swift` reprend les « Assigned Numbers » publiés par le Bluetooth SIG. Les marques citées appartiennent à leurs propriétaires.
 
 ## Photos des roses (écran Cymatique de la montre)

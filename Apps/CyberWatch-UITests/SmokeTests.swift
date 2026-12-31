@@ -255,8 +255,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(end.waitForExistence(timeout: 20))
         end.adjust(toNormalizedSliderPosition: 0.6)
         app.buttons["Gomme"].tap()
-        app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Annuler le dernier coup de gomme"].isEnabled); sleep(1); shot("86-scan3d-retouche")
+        touch(app.descendants(matching: .any)["Vue 3D du scan"].firstMatch, until: app.buttons.matching(NSPredicate(format: "label == 'Annuler le dernier coup de gomme' AND isEnabled == true")).firstMatch, "la gomme n'efface rien")
+        sleep(1); shot("86-scan3d-retouche")
         app.buttons["Garder une copie"].tap()
         XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 240))
         app.navigationBars.buttons.firstMatch.tap()
@@ -268,7 +268,7 @@ final class SmokeTests: XCTestCase {
 
     /// Le scan d'essai a des trous : on touche le modèle ici et là jusqu'à ce que l'écran réponde.
     private func touch(_ view: XCUIElement, until answer: XCUIElement, _ problem: String) {
-        for (x, y) in [(0.42, 0.5), (0.6, 0.45), (0.5, 0.56), (0.36, 0.58), (0.66, 0.54), (0.3, 0.44), (0.56, 0.62), (0.44, 0.66)] where !answer.exists {
+        for (x, y) in [(0.42, 0.5), (0.6, 0.45), (0.5, 0.56), (0.36, 0.58), (0.66, 0.54), (0.3, 0.44), (0.56, 0.62), (0.44, 0.66), (0.2, 0.4), (0.7, 0.38)] where !answer.exists {
             view.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
             _ = answer.waitForExistence(timeout: 2)
         }

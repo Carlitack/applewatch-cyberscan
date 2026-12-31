@@ -3,7 +3,7 @@ import Foundation
 /// Fichiers d'un scan 3D. Longueurs en mètres, sauf STL.
 extension Skin {
     public enum Format: String, CaseIterable, Sendable, Identifiable {
-        case ply, glb, obj, stl, xyz, las, e57
+        case ply, glb, obj, stl, xyz, las, laz, e57
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -13,6 +13,7 @@ extension Skin {
             case .stl: "Impression 3D (STL)"
             case .xyz: "Nuage de points (XYZ)"
             case .las: "Nuage de points (LAS)"
+            case .laz: "Nuage de points compressé (LAZ)"
             case .e57: "Nuage de points (E57)"
             }
         }
@@ -24,12 +25,13 @@ extension Skin {
             case .stl: "En millimètres, sans couleur"
             case .xyz: "Texte simple, une ligne par point"
             case .las: "Géomètres : AutoCAD, QGIS, CloudCompare"
+            case .laz: "Comme LAS, en bien plus léger"
             case .e57: "Scanners laser : ReCap, Faro, Leica"
             }
         }
     }
     public func data(_ f: Format) -> Data {
-        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las; case .e57: E57.data(positions.map(Self.upright), colours) }
+        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las(packed: false); case .laz: las(packed: true); case .e57: E57.data(positions.map(Self.upright), colours) }
     }
 
     // MARK: PLY, aussi le format gardé par l'app
@@ -153,7 +155,7 @@ extension Skin {
     }
 
     /// LAS 1.2, points avec couleur, au millimètre.
-    private var las: Data {
+    private func las(packed: Bool) -> Data {
         let p = positions.map(Self.upright), low = p.reduce(p.first ?? .zero, pointwiseMin), high = p.reduce(p.first ?? .zero, pointwiseMax)
         var d = Data("LASF".utf8)
         func text(_ s: String) { d.append(Data(s.utf8)); d.append(Data(repeating: 0, count: 32 - s.utf8.count)) }
@@ -163,13 +165,10 @@ extension Skin {
         for k in 0..<5 { d.append(UInt32(k == 0 ? p.count : 0)) }
         for v in [0.001, 0.001, 0.001, 0, 0, 0] { d.append(v.bitPattern) }
         for k in 0..<3 { d.append(Double(high[k]).bitPattern); d.append(Double(low[k]).bitPattern) }
+        let whole = p.map { SIMD3<Int32>(($0 * 1000).rounded(.toNearestOrAwayFromZero)) }
+        if packed { return Laz.data(whole, colours, head: d) }
         d.reserveCapacity(227 + p.count * 26)
-        for i in p.indices {
-            for k in 0..<3 { d.append(UInt32(bitPattern: Int32((p[i][k] * 1000).rounded()))) }
-            // Intensité ; un seul retour ; non classé ; angle, note, source.
-            d.append(UInt16(0)); d.append(contentsOf: [0b1001, 1, 0, 0]); d.append(UInt16(0))
-            for k in 0..<3 { d.append(UInt16(colours[i][k]) * 257) }
-        }
+        for i in whole.indices { Laz.plain(whole[i], colours[i], into: &d) }
         return d
     }
 }

@@ -69,6 +69,26 @@ final class TakeoffTests: XCTestCase {
         keep(d, "nuage.e57")
         XCTAssertEqual(Skin().data(.e57).count % 1024, 0)
     }
+    /// Trois paquets : marche régulière, sauts jusqu'aux bornes, gris puis couleurs. Le fichier a été relu à l'identique par lazrs ; son empreinte garantit qu'il n'a pas changé.
+    func testCompressedCloudIsTheOneReadElsewhere() {
+        var points: [SIMD3<Int32>] = [], colours: [SIMD4<UInt8>] = [], n: UInt32 = 7
+        func dice() -> UInt32 { n = n &* 1_664_525 &+ 1_013_904_223; return n >> 8 }
+        for i in 0..<120_001 {
+            let far = i % 997 == 0, last = points.last ?? .zero
+            points.append(far ? SIMD3(Int32(bitPattern: dice() << 8), Int32(bitPattern: dice() << 7), Int32(dice() % 9000)) : last &+ SIMD3(Int32(dice() % 21) - 10, Int32(dice() % 300) - 150, Int32(dice() % 5)))
+            let g = UInt8(dice() % 256)
+            colours.append(i % 3000 < 700 ? SIMD4(g, g, g, 255) : i % 5 == 0 ? colours.last! : SIMD4(g, UInt8(dice() % 256), UInt8(clamping: Int(g) + Int(dice() % 9)), 255))
+        }
+        var plain = Skin().data(.las)
+        XCTAssertEqual(plain.count, 227)
+        plain.replaceSubrange(107..<115, with: [UInt32(points.count), UInt32(points.count)].flatMap { v in (0..<4).map { UInt8(v >> ($0 * 8) & 255) } })
+        let packed = Laz.data(points, colours, head: plain)
+        for i in points.indices { Laz.plain(points[i], colours[i], into: &plain) }
+        XCTAssertLessThan(packed.count, plain.count * 3 / 5)
+        keep(plain, "nuage.las"); keep(packed, "nuage.laz"); keep(Skin().data(.laz), "vide.laz")
+        let seen = Array(packed).withUnsafeBytes { E57.checksum($0) }
+        XCTAssertEqual(seen, 0xED49_B6A1, String(seen, radix: 16))
+    }
     func testBuildingModelReferencesExist() throws {
         var p = FloorPlan.example
         let w = p.walls[0]

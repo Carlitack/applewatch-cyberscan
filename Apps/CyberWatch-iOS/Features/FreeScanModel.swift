@@ -329,10 +329,10 @@ final class FreeScanModel: SurveyStation {
         sightings.removeFirst(4)
         isBusy = true
         building = Task { [weak self] in
-            let n = await builder.settle(few)
+            let answer = await builder.settle(few)
             guard let self else { return }
             isBusy = false
-            guard let found = n, isPlacing else { return }
+            guard let found = answer, isPlacing else { return }
             let n = found.after(nudge)
             nudge = n; isPlacing = false; sightings = []; problem = nil; last = nil
             let o = n.undone(.zero), x = n.undone(V3(1, 0, 0)) - o, y = n.undone(V3(0, 1, 0)) - o, z = n.undone(V3(0, 0, 1)) - o

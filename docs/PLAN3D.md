@@ -121,7 +121,7 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 | IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
 | OBJ | logiciels 3D |
 | CSV | tableur : mesures, métré, portes et fenêtres |
-| PLY, GLB, OBJ, STL, XYZ, LAS, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
+| PLY, GLB, OBJ, STL, XYZ, LAS, LAZ, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
 | USDZ, GLB, OBJ avec photos | scan 3D libre habillé de ses photos |
 | Photos et positions | les photos du scan, leur position et un nuage de points, pour COLMAP, Nerfstudio ou RealityScan |
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |
