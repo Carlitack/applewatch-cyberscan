@@ -27,7 +27,7 @@ public struct Place: Codable, Sendable, Hashable, Identifiable {
         }
     }
     public var id: UUID, name: String, note: String, latitude: Double, longitude: Double, icon: Icon, tint: Tint, createdAt: Date
-    public init(id: UUID = UUID(), name: String, note: String = "", point: GeoPoint, icon: Icon = .pin, tint: Tint = .green, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), name: String, note: String = "", point: GeoPoint, icon: Icon = .pin, tint: Tint = .blue, createdAt: Date = Date()) {
         self.id = id; self.name = name; self.note = note; latitude = point.latitude; longitude = point.longitude
         self.icon = icon; self.tint = tint; self.createdAt = createdAt
     }

@@ -161,9 +161,9 @@ struct ViewsView: View {
             HStack { Text(model.cutText).font(.callout); Spacer(); if model.isWorking { ProgressView() } }
             HStack {
                 Picker("Échelle", selection: $model.scale) {
-                    Text("Échelle automatique").tag(Double?.none)
+                    Text("Échelle auto").tag(Double?.none)
                     ForEach(model.scales, id: \.self) { Text("1/\(Units.number($0, 0))").tag(Double?.some($0)) }
-                }
+                }.fixedSize()
                 Spacer()
                 if let p = model.paper { Text("1/\(Units.number(p.scale, 0)) sur une feuille \(p.name)").font(.callout).foregroundStyle(CW.ink) } else { Text("Trop grand pour un A0").font(.callout).foregroundStyle(CW.orange) }
             }

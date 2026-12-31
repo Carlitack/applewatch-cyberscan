@@ -24,6 +24,17 @@ Ouvrez un plan, touchez **Modifier le plan**.
 
 Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un mur déplacé porte la mention « modifié », car la marge du scan n'y vaut plus.
 
+## Maquette 3D
+
+**Ouvrir la maquette**, sous un plan, montre le bâtiment meublé : sols, murs, portes, fenêtres et une trentaine de meubles et d'appareils dessinés à leurs vraies dimensions. Les murs qui cachent l'intérieur s'effacent tout seuls.
+
+- Touchez un meuble pour ses dimensions, déplacez-le, tournez-le, remplacez-le ou ajoutez-en un. Tout s'annule.
+- **Mesurer** : touchez deux points ou plus, puis **Garder**. Les mesures gardées restent avec le bâtiment et partent dans le dossier.
+- Les couches (cotes, meubles, noms, mesures) s'affichent ou se cachent.
+- **Partager** : image, vidéo, USDZ ou OBJ avec les matières.
+
+Les dimensions viennent du scan. Le dessin est choisi d'après le type de meuble, et la matière du sol est supposée : parquet dans les pièces de vie, carrelage dans les pièces d'eau.
+
 ## Visiter à pied
 
 **Visiter**, sous un plan ou en haut d'un scan 3D, vous place à l'intérieur, les yeux à 1,60 m du sol.
@@ -33,6 +44,10 @@ Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un
 - Dans un plan, **Aller dans** change de pièce ou d'étage.
 
 Dans un scan, on ne marche que là où le sol a été relevé : un trou de plus de 1,50 m arrête la visite. Les parties noires sont celles que le scan n'a pas vues. Essayé sur trois vraies pièces scannées : dans les huit directions, la visite reste sur le sol relevé, à 3 cm près en hauteur.
+
+## Vidéo
+
+**Vidéo**, dans une maquette ou un scan 3D, crée un fichier MP4 sans marque ni son, vertical, large ou carré : un tour complet, une visite pièce par pièce, ou, pour un scan, le chemin suivi pendant le relevé. La vidéo se crée sur l'iPhone.
 
 ## Notes, photos et mémos vocaux
 
@@ -87,17 +102,19 @@ Touchez **Scan 3D libre**, choisissez la finesse, puis tournez lentement autour 
 | Pièce | 1 cm | une pièce |
 | Logement | 2 cm | plusieurs pièces à la suite |
 
-La surface apparaît en orange, puis en vert une fois vue d'assez près et assez souvent. L'app prévient si vous allez trop vite, si l'iPhone perd ses repères, s'il chauffe, ou si la place manque.
+L'image est assombrie là où rien n'est encore vu. La surface relevée redevient claire, puis se couvre d'un fin quadrillage blanc une fois vue d'assez près et assez souvent. L'app prévient si vous allez trop vite, si l'iPhone perd ses repères, s'il chauffe, ou si la place manque.
 
 Pendant le scan, l'app prend aussi des photos nettes, bien réparties. À la fin, elle les recale entre elles, égalise leur lumière et les pose sur la surface. Pour scanner sans photos, désactivez **Garder les photos** : le scan garde ses couleurs relevées, moins nettes.
+
+L'image est travaillée toute seule : lumière égalisée, ombres débouchées, couleurs justes. **Régler l'image** change la lumière, le contraste, la chaleur et les couleurs ; les fichiers partagés suivent, et la baguette, en haut, revient au réglage automatique ou aux photos d'origine.
 
 Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
 
 ### Le petit plan
 
-Pendant le scan, un plan vu du dessus se dessine en haut à droite : le sol en gris, les murs vus en vert, ceux vus en partie en orange, et en rouge les bords du sol où aucun mur n'a encore été relevé. La flèche blanche montre où vous êtes et ce que vous visez. En pause, l'app dit combien de mètres restent en rouge : c'est un mur oublié, une vitre que le LiDAR ne voit pas, ou un simple passage.
+Pendant le scan, un plan vu du dessus se dessine en haut à droite : le sol en gris, les murs vus en blanc, ceux vus en partie en plus pâle, et en orange les bords du sol où aucun mur n'a encore été relevé. La flèche montre où vous êtes et ce que vous visez. En pause, l'app dit combien de mètres restent en orange : c'est un mur oublié, une vitre que le LiDAR ne voit pas, ou un simple passage.
 
-Essayé sur 8 vraies pièces scannées à l'iPhone : le rouge disparaît au fil du scan, et ne reste à la fin qu'aux passages et aux murs jamais vus. Le calcul prend moins de 30 ms par image sur un PC.
+Essayé sur 8 vraies pièces scannées à l'iPhone : l'orange disparaît au fil du scan, et ne reste à la fin qu'aux passages et aux murs jamais vus. Le calcul prend moins de 30 ms par image sur un PC.
 
 ### Interrompre, reprendre, compléter
 
@@ -105,7 +122,7 @@ Le scan en cours s'enregistre tout seul toutes les 30 secondes, à chaque pause 
 
 1. Touchez **Reprendre ce scan**, puis **Reprendre**.
 2. Revenez là où vous aviez déjà scanné et visez un coin, avec le sol.
-3. Quand la légende verte et orange revient, continuez : la suite est posée sur la surface déjà faite.
+3. Quand le quadrillage blanc revient, continuez : la suite est posée sur la surface déjà faite.
 
 Rien ne s'ajoute tant que l'app n'est pas sûre de l'endroit. Vous pouvez aussi **Terminer** tel quel.
 
@@ -126,7 +143,7 @@ Dans les 15 pièces, l'écart médian est plus petit que celui d'Apple. La surfa
 
 ### Contrôler la fiabilité
 
-Dans un scan ouvert, l'aspect **Fiabilité** montre où le relevé est sûr (vert), moyen (orange) ou à revoir (rouge), avec la part de chacun. L'app regarde trois choses : la distance au bord ou au trou le plus proche, l'épaisseur de la surface, et le nombre de fois où l'endroit a été vu. Une mesure prise à un endroit moins sûr reçoit une marge plus large.
+Dans un scan ouvert, l'aspect **Fiabilité** montre où le relevé est sûr (bleu), moyen (orange) ou à revoir (rouge), avec la part de chacun. L'app regarde trois choses : la distance au bord ou au trou le plus proche, l'épaisseur de la surface, et le nombre de fois où l'endroit a été vu. Une mesure prise à un endroit moins sûr reçoit une marge plus large.
 
 Écarts au laser sur 30 pièces d'ARKitScenes :
 
@@ -163,7 +180,7 @@ Pour redresser le trajet, l'app garde les images de profondeur pendant le scan (
 
 ## Mesurer
 
-Touchez **Mesurer**, visez au centre de l'écran, touchez **+**. Le résultat reste blanc tant que le dernier point n'est pas pris, puis devient vert.
+Touchez **Mesurer**, visez au centre de l'écran, touchez **+**. Le résultat s'affiche en grand et se met à jour jusqu'au dernier point.
 
 | Mesure | Points à viser |
 |---|---|
@@ -226,6 +243,14 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 - Les pentes du plafond sont comptées là où il a été assez vu ; ailleurs, il est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
 - Dans la maquette IFC, un mur dont l'épaisseur est inconnue en reçoit une de 10 cm, et le fichier le dit.
 
+## Estimer des travaux
+
+Dans un projet, **Estimer des travaux** part de vos lignes (peinture, sol, plinthes, forfait, etc.) et de **vos** prix : l'app calcule les quantités sur le plan, pour tout le bâtiment ou une pièce, puis le total avec la TVA choisie. La liste et ses prix servent de départ au bâtiment suivant. L'app ne propose aucun prix, et l'estimation n'est pas un devis.
+
+## Dossier complet
+
+**Dossier complet (PDF)** réunit une couverture avec l'image de la maquette, les plans, le métré, les meubles, les mesures gardées, les murs vus de face, les notes et l'estimation. Chaque partie se décoche. **Nom et logo**, dans les réglages, met votre en-tête sur la couverture.
+
 ## Ce meuble passe-t-il ?
 
 Dans un plan, touchez **Ce meuble passe-t-il ?**, donnez ses dimensions, d'où il part et où il va. L'app cherche une place contre un mur, puis un chemin par les portes et les virages, meuble debout, couché ou dressé.
@@ -272,13 +297,14 @@ La conversion est comparée à PROJ sur sept lieux du monde (écart sous 1 mm). 
 | Format | Pour |
 |---|---|
 | PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % ; puis les pièces, le métré, les portes et fenêtres, et chaque mur vu de face |
+| SVG | plan en dessin vectoriel, à retoucher dans Illustrator, Inkscape ou Figma |
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
 | IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
 | SH3D | Sweet Home 3D, logiciel gratuit d'aménagement : étages, murs, pièces, portes, fenêtres, meubles, équipements et trajets, à modifier sur ordinateur. Ouvert dans la version 7.2 : tout s'y retrouve, aux bonnes dimensions |
 | GeoJSON, KML | plan posé sur la Terre, pour QGIS et Google Earth, si l'endroit est connu |
 | OBJ | logiciels 3D |
 | CSV | tableur : mesures, métré, portes et fenêtres |
-| PLY, GLB, OBJ, STL, XYZ, LAS, LAZ, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |
+| PLY, GLB, OBJ, DAE, STL, XYZ, PTS, LAS, LAZ, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points. **Copie légère** réduit le nombre de triangles |
 | USDZ, GLB, OBJ avec photos | scan 3D libre habillé de ses photos |
 | Photos et positions | les photos du scan, leur position et un nuage de points, pour COLMAP, Nerfstudio ou RealityScan |
 | CWSCAN | relevé brut du LiDAR, points et murs sans photo, pour refaire le calcul plus tard |

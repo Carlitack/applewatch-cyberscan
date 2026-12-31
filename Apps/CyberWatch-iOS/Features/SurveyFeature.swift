@@ -194,7 +194,7 @@ struct BuildingView: View {
             Group { if is3D { HouseCard(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
             Button { isExploring = true } label: { HStack { Image(systemName: "cube").accessibilityHidden(true); Text("Ouvrir la maquette") }.frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).listRowSeparator(.hidden)
             HStack {
-                Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }
+                Button { isEditing = true } label: { Label("Modifier", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }.accessibilityLabel("Modifier le plan")
                 Button { isVisiting = true } label: { Label("Visiter", systemImage: "figure.walk").frame(maxWidth: .infinity) }
             }.buttonStyle(.bordered).controlSize(.large)
         }

@@ -64,7 +64,7 @@ struct ReliefCard: View {
         } }
         for h in holes {
             let b = box(h.low, h.high)
-            g.fill(Path(b), with: .color(CW.background)); g.stroke(Path(b), with: .color(h.kind == .window ? .cyan : CW.tint), lineWidth: 1.5)
+            g.fill(Path(b), with: .color(CW.background)); g.stroke(Path(b), with: .color(CW.tint), lineWidth: 1.5)
         }
         for d in relief.defects().prefix(3) {
             let t = g.resolve(Text((d.depth > 0 ? "+" : "−") + Units.millimetres(abs(d.depth))).font(.caption2.monospacedDigit().bold()).foregroundStyle(.white)), z = t.measure(in: size)

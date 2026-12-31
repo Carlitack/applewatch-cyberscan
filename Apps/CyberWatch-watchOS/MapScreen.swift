@@ -14,7 +14,7 @@ private extension PhoneSnapshot.PlaceItem {
     // Une valeur inconnue vient d'une app iPhone plus récente : repère vert.
     var symbol: String { (Place.Icon(rawValue: icon) ?? .pin).symbol }
     var color: Color {
-        switch Place.Tint(rawValue: tint) ?? .green { case .green: .green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
+        switch Place.Tint(rawValue: tint) ?? .blue { case .green: .green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
     }
 }
 

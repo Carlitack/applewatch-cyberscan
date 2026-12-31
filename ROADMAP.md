@@ -12,6 +12,7 @@
 | Scan 3D libre | Unitaires ; pièces d'ARKitScenes comparées au laser ; écrans sur simulateur avec une pièce inventée | LiDAR, couleurs, chaleur, mémoire |
 | Plans, exports | PDF, DXF, OBJ, CSV relus par les tests ; vue 3D contrôlée au pixel | Ouverture dans d'autres logiciels |
 | Comparaison, relief, impression 3D, vues à l'échelle | Unitaires, sur des surfaces calculées ; écrans sur simulateur | Vrais scans ; impression d'une pièce |
+| Maquette, vidéo, dossier, estimation | Unitaires ; image de la maquette, durée et contenu de la vidéo, texte du dossier contrôlés sur simulateur | Fluidité et durée de création sur iPhone |
 | Télémètre laser | Lecture des octets | Un vrai télémètre |
 | Carte et trajets | Unitaires, parcours sur simulateur | GPS, écran éteint |
 | Montre | Chaque écran ouvert sur simulateur ; boutons touchés ; état du scan reçu d'un iPhone simulé | Capteurs, vibrations, liaison réelle |

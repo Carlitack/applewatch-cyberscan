@@ -59,7 +59,7 @@ private struct FreeScanScreen: View {
         }
         .navigationTitle("Scan 3D").navigationBarTitleDisplayMode(.inline).cameraScreen()
         .navigationBarBackButtonHidden(model.hasStarted)
-        .toolbar { if model.hasStarted, model.phase == .scanning || model.phase == .paused { ToolbarItem(placement: .topBarLeading) { Button("Quitter") { model.pause(); isLeaving = true } } } }
+        .toolbar { if model.hasStarted, model.phase == .scanning || model.phase == .paused { ToolbarItem(placement: .topBarLeading) { Button("Quitter") { model.pause(); isLeaving = true }.tint(.white) } } }
         .confirmationDialog(model.isCompletion ? "Le scan d'origine est gardé dans tous les cas." : "Quitter ce scan ?", isPresented: $isLeaving, titleVisibility: .visible) {
             Button("Continuer plus tard") { dismiss() }
             Button(model.isCompletion ? "Effacer les ajouts" : "Effacer ce scan", role: .destructive) { model.abandon(); dismiss() }
@@ -796,7 +796,7 @@ final class SkinScene {
     static func source(_ d: Data, _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
         SCNGeometrySource(data: d, semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: s == .color ? 4 : 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
     }
-    static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.tint); case .fair: UIColor(CW.orange); case .weak: UIColor(CW.red) } }
+    static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.tint); case .fair: .systemOrange; case .weak: UIColor(CW.red) } }
     static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil, isShaded: Bool = false) -> SCNGeometry {
         let n = s.positions.count
         var sources = [source(s.positions.withUnsafeBytes { Data($0) }, .vertex, n)]
