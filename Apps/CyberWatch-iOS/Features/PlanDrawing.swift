@@ -120,10 +120,10 @@ enum PlanDrawing {
         if across.count > 2, low.y - area.minY > 34 { chain([across[0], across[across.count - 1]], true, low.y - 30) }
         if low.x - area.minX > 16 { chain(along, false, low.x - 14) }
         if along.count > 2, low.x - area.minX > 34 { chain([along[0], along[along.count - 1]], false, low.x - 30) }
-        // Barre d'échelle : un mètre, puis deux.
-        let foot = CGPoint(x: area.minX, y: max(high.y + 16, area.maxY - 8))
-        for i in 0..<4 { (i % 2 == 0 ? s.wall : s.halo).setFill(); let r = UIBezierPath(rect: CGRect(x: foot.x + CGFloat(i) * k / 2, y: foot.y, width: k / 2, height: 4)); r.fill(); s.wall.setStroke(); r.lineWidth = 0.5; r.stroke() }
-        for i in 0...2 { write([(i == 2 ? "2 m" : "\(i)", font, s.ink)], at: CGPoint(x: foot.x + CGFloat(i) * k, y: foot.y - s.text * 0.8)) }
+        // Barre d'échelle, à vérifier à la règle après impression : la plus longue qui reste discrète.
+        let foot = CGPoint(x: area.minX, y: max(high.y + 16, area.maxY - 8)), unit = [1.0, 2, 5, 10, 25].last { CGFloat($0) * 2 * k < area.width * 0.32 } ?? 1, half = CGFloat(unit) * k / 2
+        for i in 0..<4 { (i % 2 == 0 ? s.wall : s.halo).setFill(); let r = UIBezierPath(rect: CGRect(x: foot.x + CGFloat(i) * half, y: foot.y, width: half, height: 4)); r.fill(); s.wall.setStroke(); r.lineWidth = 0.5; r.stroke() }
+        for i in 0...2 { write([("\(i * Int(unit))" + (i == 2 ? " m" : ""), font, s.ink)], at: CGPoint(x: foot.x + CGFloat(i) * half * 2, y: foot.y - s.text * 0.8)) }
         // Le nord n'est montré que si la boussole l'a donné.
         guard let h = plan.place?.heading else { return }
         let c = CGPoint(x: area.maxX - 14, y: area.minY + 16), a = -h * .pi / 180
@@ -232,11 +232,6 @@ enum PlanDrawing {
             put(b.name, title, CGPoint(x: 36, y: 30))
             put("Niveau \(storey + 1) · Échelle 1:\(Int(scale)) sur A4, imprimé à 100 %", body, CGPoint(x: 36, y: 52), .darkGray)
             draw(plan, storey: storey, in: area, perMetre: k, style: .print, pins: pins)
-            // Barre d'échelle : permet de vérifier l'impression à la règle.
-            let metres = [1.0, 2, 5, 10, 20, 50].last { $0 * k < 160 } ?? 1, y = page.height - 50, bar = UIBezierPath()
-            bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
-            UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
-            put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
             put("Trait bleu : porte. Double trait : fenêtre. Mur en tirets : relevé incertain. Gris : épaisseur d'un mur.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
             put(plan.tallArea(storey: storey).low > 0.05 ? "Trait orange : plafond à 1,80 m. " + note : note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
         }

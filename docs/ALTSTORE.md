@@ -17,7 +17,7 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 1. Téléchargez `watchbridge-windows.zip` depuis ses *Releases*, faites **Extraire tout**, puis ouvrez `WatchBridge.exe`. Le fichier n'est pas signé : Windows peut demander *Informations complémentaires* › *Exécuter quand même*.
 2. Branchez l'iPhone en USB, montre au poignet et déverrouillée. Touchez **Jumeler la montre**, puis acceptez sur la montre.
 3. Connectez votre compte Apple dans WatchBridge, puis **Choisir l'IPA** › `CyberWatch.ipa` › **Signer et installer**.
-4. Mode développeur actif sur l'iPhone et la montre.
+4. Si le mode développeur de la montre est coupé : **Afficher l'interrupteur du mode développeur** dans WatchBridge, puis, sur la montre, *Réglages* › *Confidentialité et sécurité* › *Mode développeur*. Elle redémarre ; confirmez, puis **Vérifier à nouveau**. L'iPhone a le même réglage.
 5. Si WatchBridge dit que le nombre maximal de certificats est atteint, continuer en révoque un : les autres apps installées avec lui ne s'ouvriront plus.
 
 Gardez la même app installée : une mise à jour garde vos plans et vos scans. Recommencez avant 7 jours.

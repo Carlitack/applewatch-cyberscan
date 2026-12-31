@@ -123,4 +123,11 @@ final class PremiumTests: XCTestCase {
         XCTAssertLessThan(f.shots.map { abs($0.eye.y - 1.5) }.max() ?? 1, 0.02)
         XCTAssertTrue(Film.path(Array(views.prefix(2))).shots.isEmpty)
     }
+
+    /// Un évier près d'une baignoire est un lavabo ; dans une cuisine, il reste un évier.
+    func testASinkInABathroomIsAWashbasin() {
+        let plan = FloorPlan.home, sinks = plan.items.filter { $0.kind == .sink }
+        XCTAssertEqual(Set(sinks.map { plan.title(of: $0) }), ["Évier", "Lavabo"])
+        for i in sinks { XCTAssertEqual(plan.title(of: i) == "Lavabo", plan.rooms.first { $0.id == i.room }?.name == "Salle de bains") }
+    }
 }

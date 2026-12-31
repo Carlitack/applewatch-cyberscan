@@ -393,7 +393,7 @@ struct RoomView: View {
                     }
                 } header: { Text("Ouvertures") } footer: { Text("Largeur × hauteur, relevées par le scan d'Apple. Touchez une ouverture pour saisir sa vraie largeur.") }.cyberRow()
             }
-            let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: \.kind.title), names = items.keys.sorted()
+            let items = Dictionary(grouping: p.items.filter { $0.room == room }, by: { p.title(of: $0) }), names = items.keys.sorted()
             if !items.isEmpty { Section("Reconnu par l'iPhone") { ForEach(names, id: \.self) { LabeledContent($0, value: "\(items[$0]?.count ?? 0)") } }.cyberRow() }
         }
         .navigationTitle(r.name).navigationBarTitleDisplayMode(.inline).cyberScreen()

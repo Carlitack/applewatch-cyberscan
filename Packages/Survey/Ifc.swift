@@ -130,7 +130,7 @@ struct Ifc {
                 let (type, kind) = switch i.kind {
                 case .toilet: ("IFCSANITARYTERMINAL", ".TOILETPAN.")
                 case .bathtub: ("IFCSANITARYTERMINAL", ".BATH.")
-                case .sink: ("IFCSANITARYTERMINAL", ".SINK.")
+                case .sink: ("IFCSANITARYTERMINAL", plan.isBasin(i) ? ".WASHHANDBASIN." : ".SINK.")
                 case .stairs: ("IFCSTAIR", ".NOTDEFINED.")
                 case .bed: ("IFCFURNITURE", ".BED.")
                 case .table: ("IFCFURNITURE", ".TABLE.")
@@ -138,7 +138,7 @@ struct Ifc {
                 case .sofa: ("IFCFURNITURE", ".SOFA.")
                 default: ("IFCBUILDINGELEMENTPROXY", ".NOTDEFINED.")
                 }
-                parts.append(root(type, i.id, i.kind.title, rest + kind))
+                parts.append(root(type, i.id, plan.title(of: i), rest + kind))
             }
             for x in plan.fixtures where x.storey == s {
                 let floor = rooms.first { $0.id == x.room }?.base ?? base, d = 0.04, p = x.position, own = place(0, in: at)

@@ -131,7 +131,7 @@ struct SweetHome {
         out += "<\(tag) level=\"\(level)\" name=\"\(Self.text(name))\" \(Self.at(p)) angle=\"\(String(format: "%.5f", angle))\" elevation=\"\(Self.cm(max(0, elevation)))\" width=\"\(Self.cm(size.x))\" depth=\"\(Self.cm(size.y))\" height=\"\(Self.cm(size.z))\" model=\"\(model)\" icon=\"0\"\(more)/>\n"
     }
     private mutating func pieces(_ plan: FloorPlan, _ storey: Int, _ level: String, _ base: Double) {
-        for i in plan.items where i.storey == storey { piece("pieceOfFurniture", level, i.kind.title, 1, i.center, angle: i.angle, elevation: i.base - base, size: V3(i.size.x, i.size.y, i.height)) }
+        for i in plan.items where i.storey == storey { piece("pieceOfFurniture", level, plan.title(of: i), 1, i.center, angle: i.angle, elevation: i.base - base, size: V3(i.size.x, i.size.y, i.height)) }
         var seen: Set<UUID> = []
         for o in plan.openings where o.storey == storey && o.width > 0 && !seen.contains(o.id) {
             seen.insert(o.id)

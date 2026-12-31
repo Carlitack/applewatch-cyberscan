@@ -40,8 +40,15 @@ extension FloorPlan {
     public func title(of i: Item) -> String {
         switch i.style {
         case .armchair: "Fauteuil"; case .stool: "Tabouret"; case .swivel: "Chaise de bureau"; case .cornerSofa: "Canapé d'angle"; case .shelf: "Étagère"
-        case .roundTable: "Table ronde"; case .coffee: "Table basse"; case .cabinet, .singleSofa, .cornerTable, nil: i.kind.title
+        case .roundTable: "Table ronde"; case .coffee: "Table basse"; case .cabinet, .singleSofa, .cornerTable, nil: isBasin(i) ? "Lavabo" : i.kind.title
         }
+    }
+    /// L'iPhone reconnaît un évier sans dire de quelle sorte : avec une baignoire ou des toilettes, et rien pour cuisiner, c'est un lavabo.
+    func isBasin(_ i: Item) -> Bool {
+        guard i.kind == .sink, let r = rooms.first(where: { $0.id == i.room }) else { return false }
+        let n = r.name.lowercased(), near = items.filter { $0.room == r.id }.map(\.kind)
+        if n.contains("cuisine") || near.contains(where: { [.stove, .oven, .dishwasher, .refrigerator].contains($0) }) { return false }
+        return ["bain", "wc", "toilette", "douche"].contains(where: n.contains) || near.contains(.bathtub) || near.contains(.toilet)
     }
     public func isPlaced(_ item: UUID) -> Bool { edits.placed[item] != nil }
 

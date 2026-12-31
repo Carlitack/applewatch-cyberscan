@@ -300,7 +300,7 @@ struct PlanEditView: View {
                 ForEach(p.walls(of: r.id)) { w in if !w.isCurved { Button("\(p.title(of: w.id)), \(Units.metres(w.length))") { model.choice = .wall(w.id) } } }
                 ForEach(p.openings.filter { $0.room == r.id }) { o in Button("\(p.title(of: o.id)), \(Units.metres(o.width))") { model.choice = .opening(o.id) } }
                 ForEach(p.fixtures.filter { $0.room == r.id }) { f in Button("\(f.kind.title), \(r.name)") { model.choice = .fixture(f.id) } }
-                ForEach(p.items.filter { $0.room == r.id }) { i in Button("\(i.kind.title), \(r.name)") { model.choice = .item(i.id) } }
+                ForEach(p.items.filter { $0.room == r.id }) { i in Button("\(p.title(of: i)), \(r.name)") { model.choice = .item(i.id) } }
             }
         }
         let own = p.routes.filter { $0.storey == storey }, opened = p.works.filter { $0.partition == nil }
