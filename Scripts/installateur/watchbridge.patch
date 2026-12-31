@@ -5930,10 +5930,19 @@ z=hJ>ik_ntW>j}w`WkHY-X#jxTKm4ye<L#x-f3*Go)(QA4MgMy8FZcV`CjW&)8vH3N
 ahyn3=&E0#&V7CDPuIt^rQlw-5<Uar_o&m1_
 
 diff --git a/src-tauri/src/account.rs b/src-tauri/src/account.rs
-index f4461bc..2abf750 100644
+index f4461bc..128114b 100644
 --- a/src-tauri/src/account.rs
 +++ b/src-tauri/src/account.rs
-@@ -248,6 +248,26 @@ async fn login(
+@@ -40,6 +40,8 @@ pub async fn login_new(
+     anisette_server: String,
+     save_credentials: bool,
+ ) -> Result<(), AppError> {
++    // A space added by a paste or a phone keyboard is not part of the address.
++    let email = email.trim().to_string();
+     let account = login(&handle, &window, &email, &password, anisette_server).await?;
+     let mut sideloader_guard = sideloader_state.lock().unwrap();
+     *sideloader_guard = Some(account);
+@@ -248,6 +250,26 @@ async fn login(
      let _login_guard = LOGIN_LOCK.try_lock().map_err(|_| {
          AppError::Misc("Another sign-in is in progress. Finish or cancel it first.".into())
      })?;
@@ -5960,7 +5969,7 @@ index f4461bc..2abf750 100644
      let tfa_closure = {
          let window = window.clone();
          move |params: TwoFactorCallbackParams| {
-@@ -312,9 +332,13 @@ async fn login(
+@@ -312,9 +334,13 @@ async fn login(
  
      // TODO: Team Selection
  
@@ -6309,6 +6318,54 @@ index 0000000..c077c7d
 +        assert!(build_number(std::io::Cursor::new(PROVIDED)).unwrap() >= 2222);
 +    }
 +}
+diff --git a/src-tauri/src/error.rs b/src-tauri/src/error.rs
+index bf8c6e0..a598f1c 100644
+--- a/src-tauri/src/error.rs
++++ b/src-tauri/src/error.rs
+@@ -88,6 +88,11 @@ impl From<Report> for AppError {
+                         // agreement has not been accepted, or the account is being
+                         // throttled after repeated attempts.
+                         -22411 => return AppError::Auth("err.apple_token_unavailable".into()),
++                        // The address or the password really is wrong.
++                        -20101 | -22406 => return AppError::Auth("err.wrong_password".into()),
++                        // Apple says "entered incorrectly", but it refused before looking at the
++                        // password: it no longer accepts the way this program introduces itself.
++                        -20970 | -29004 => return AppError::Auth("err.program_refused".into()),
+                         _ => {
+                             return AppError::Auth(report_str);
+                         }
+@@ -136,3 +141,31 @@ impl From<Report> for AppError {
+         AppError::Misc(report_str)
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn message(code: i64) -> String {
++        let report: Report = rootcause::report!(SideloadError::AuthWithMessage(
++            code,
++            "Your account information was entered incorrectly.".into()
++        ))
++        .context("Failed to log in to Apple ID")
++        .into();
++        match AppError::from(report) {
++            AppError::Auth(message) => message,
++            other => panic!("{other:?}"),
++        }
++    }
++
++    #[test]
++    fn a_refused_program_is_not_called_a_wrong_password() {
++        assert_eq!(message(-20970), "err.program_refused");
++        assert_eq!(message(-29004), "err.program_refused");
++        assert_eq!(message(-20101), "err.wrong_password");
++        assert_eq!(message(-22406), "err.wrong_password");
++        // Anything else keeps Apple's own words and code.
++        assert!(message(-1).contains("-1"));
++    }
++}
 diff --git a/src-tauri/src/install_lock.rs b/src-tauri/src/install_lock.rs
 index ca6f208..8be2aff 100644
 --- a/src-tauri/src/install_lock.rs
@@ -6580,7 +6637,7 @@ index d8e03ae..d6ee764 100644
                  )
                  .await;
 diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
-index cca47b1..dfc81af 100644
+index cca47b1..828a69a 100644
 --- a/src-tauri/tauri.conf.json
 +++ b/src-tauri/tauri.conf.json
 @@ -1,8 +1,8 @@
@@ -6590,7 +6647,7 @@ index cca47b1..dfc81af 100644
 -  "version": "0.1.9",
 -  "identifier": "io.github.adminzachary.watchbridge",
 +  "productName": "CYBER WATCH Installateur",
-+  "version": "1.0.0",
++  "version": "1.0.1",
 +  "identifier": "com.carlitack.cyberwatch.installateur",
    "build": {
      "beforeDevCommand": "bun run dev",
@@ -6696,11 +6753,67 @@ index 4c21ada..6ce193f 100644
          </div>
        </div>
        <Modal isOpen={certificates} close={() => setCertificates(false)}><Certificates /></Modal>
+diff --git a/src/AppleID.tsx b/src/AppleID.tsx
+index 4969374..21ede1c 100644
+--- a/src/AppleID.tsx
++++ b/src/AppleID.tsx
+@@ -27,6 +27,7 @@ export const AppleID = ({
+   const [forceUpdateIds, setForceUpdateIds] = useState<number>(0);
+   const [emailInput, setEmailInput] = useState<string>("");
+   const [passwordInput, setPasswordInput] = useState<string>("");
++  const [showPassword, setShowPassword] = useState<boolean>(false);
+   const [saveCredentials, setSaveCredentials] = useState<boolean>(false);
+   const [tfaRequest, setTfaRequest] = useState<TwoFactorRequest | null>(null);
+   const activeTfa = useRef<TwoFactorRequest | null>(null);
+@@ -262,7 +263,7 @@ export const AppleID = ({
+                 // }
+                 runLogin(async () => {
+                   await invoke("login_new", {
+-                    email: emailInput,
++                    email: emailInput.trim(),
+                     password: passwordInput,
+                     saveCredentials,
+                     anisetteServer,
+@@ -273,16 +274,33 @@ export const AppleID = ({
+             >
+               <input
+                 type="text"
++                inputMode="email"
++                autoCapitalize="none"
++                spellCheck={false}
+                 placeholder={t("apple_id.email_placeholder")}
+                 value={emailInput}
+                 onChange={(e) => setEmailInput(e.target.value)}
+               />
+               <input
+-                type="password"
++                type={showPassword ? "text" : "password"}
++                autoComplete="off"
++                autoCapitalize="none"
++                spellCheck={false}
+                 placeholder={t("apple_id.password_placeholder")}
+                 value={passwordInput}
+                 onChange={(e) => setPasswordInput(e.target.value)}
+               />
++              <div className="save-credentials">
++                <input
++                  type="checkbox"
++                  id="show-password"
++                  checked={showPassword}
++                  onChange={(e) => setShowPassword(e.target.checked)}
++                />
++                <label htmlFor="show-password">
++                  {t("apple_id.show_password")}
++                </label>
++              </div>
+               {noKeyringAvailable ? (
+                 <p className="settings-hint credentials-warning">
+                   {t("apple_id.no_keyring_available")}
 diff --git a/src/WatchBridge.css b/src/WatchBridge.css
-index 9faaf46..ffb3717 100644
+index 9faaf46..d2bd677 100644
 --- a/src/WatchBridge.css
 +++ b/src/WatchBridge.css
-@@ -1,112 +1,112 @@
+@@ -1,112 +1,114 @@
 -:root { color: #153d36; background: #f2f5f1; --glass-surface: #fff; --glass-surface-alt: #edf2ed; --glass-border: #dce5dc; --glass-highlight: #246756; --text-muted: #64766d; --accent-primary: #246756; --accent-secondary: #1d5849; --success: #246756; --danger: #ab3535; }
 -body { background: #f2f5f1; }
 -.wb-app { min-height: 100vh; background: #f2f5f1; font-size: 14px; }
@@ -6814,6 +6927,8 @@ index 9faaf46..ffb3717 100644
 -.wb-app .error-inner, .wb-app .log-inner { background-color: #eef2ec; color: #1d3d34; border: 1px solid #dbe6d7; }
 -.wb-app .link-button:hover { color: #153d36; }
 +.wb-app .error-inner, .wb-app .log-inner { background-color: #f5f5f7; color: #1d1d1f; border: 1px solid #d2d2d7; }
++/* Advice is a sentence, not a trace: let it wrap. */
++.error-outer .error-inner { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 0.95rem; line-height: 1.45; }
 +.wb-app .link-button:hover { color: #1d1d1f; }
  /* Settings controls and dropdowns live outside .wb-card, so they kept the dark
     defaults and rendered unreadable on the light theme. */
@@ -6876,7 +6991,7 @@ index 9faaf46..ffb3717 100644
  }
  /* The base hover rule paints every button dark, which would undo the light
     theme on hover and hide the label again. */
-@@ -114,12 +114,25 @@ fieldset.wb-card { padding: 20px; }
+@@ -114,12 +116,25 @@ fieldset.wb-card { padding: 20px; }
  .wb-app .error-outer button:hover,
  .wb-app .dropdown-toggle:hover,
  .wb-app .settings-buttons button:not(.link-button):not(.action-button):hover {
@@ -7115,7 +7230,7 @@ index 4170611..61cc15e 100644
          "Βεβαιωθείτε ότι ο υπολογιστής σας είναι συνδεδεμένος στο διαδίκτυο.",
          "Αλλάξτε τον διακομιστή Anisette. Δοκιμάστε αρκετούς διαφορετικούς διακομιστές.",
 diff --git a/src/locales/en.json b/src/locales/en.json
-index 85153e7..68df311 100644
+index 85153e7..5a44d54 100644
 --- a/src/locales/en.json
 +++ b/src/locales/en.json
 @@ -11,14 +11,14 @@
@@ -7184,7 +7299,15 @@ index 85153e7..68df311 100644
    },
    "apple_id": {
      "title": "Apple ID",
-@@ -398,7 +398,7 @@
+@@ -386,6 +386,7 @@
+     "new_login": "New Login",
+     "email_placeholder": "Apple ID Email...",
+     "password_placeholder": "Apple ID Password...",
++    "show_password": "Show password",
+     "save_credentials": "Save Credentials",
+     "enter_email_password": "Please enter both email and password.",
+     "valid_email": "Please enter a valid email address.",
+@@ -398,7 +399,7 @@
      "max_certs_title": "Maximum certificates reached",
      "revoke_count": "{{count}} certificate(s) will be revoked",
      "revoke_warning": "Revoking a certificate invalidates apps already signed with it; they must be signed again.",
@@ -7193,7 +7316,7 @@ index 85153e7..68df311 100644
      "hide_certificate_list": "Hide certificate list",
      "choose_what_to_revoke": "Choose what to revoke",
      "continue": "Continue",
-@@ -412,7 +412,7 @@
+@@ -412,7 +413,7 @@
      "two_factor_send_sms": "Send SMS",
      "two_factor_no_numbers": "No trusted phone numbers are available for this sign-in. You can resend the device prompt or cancel and try again.",
      "two_factor_action_failed": "Could not send the verification response. Please try again.",
@@ -7202,7 +7325,7 @@ index 85153e7..68df311 100644
      "two_factor_choose_phone": "Choose a number, then select Send SMS.",
      "two_factor_current_phone": "Receiving codes",
      "two_factor_sent_to": "SMS verification number: {{number}}"
-@@ -536,7 +536,7 @@
+@@ -536,7 +537,7 @@
      "stored_rppairing_deleted_success": "Stored pairing deleted successfully!",
      "failed_delete_stored_rppairing": "Failed to delete stored pairing",
      "dont_use_keyring": "Don't use keyring",
@@ -7211,6 +7334,18 @@ index 85153e7..68df311 100644
    },
    "dialog": {
      "confirm": "Confirm",
+@@ -555,9 +556,8 @@
+         "Visit ((link:https://iforgot.apple.com/)) to unlock your account."
+       ],
+       "auth": [
+-        "Make sure your credentials are correct and try again, even if they were correct.",
+-        "If the issue persists, try using another Apple ID.",
+-        "Security Key 2FA is not supported. If possible, use an Apple ID with no 2FA or with trusted device 2FA."
++        "Do not try over and over: after several refusals Apple may lock the account.",
++        "Physical security keys are not supported: use a trusted device or a text message instead."
+       ],
+       "download": [
+         "Download SideStore manually from ((link:https://github.com/SideStore/SideStore/releases)) and use the \"Import IPA\" button to install it."
 @@ -605,7 +605,7 @@
          "Try running the app with elevated permissions (as administrator/root)."
        ],
@@ -7220,6 +7355,15 @@ index 85153e7..68df311 100644
        ],
        "not_enough_app_ids": [
          "You do not have enough App IDs available to install this app.",
+@@ -618,7 +618,7 @@
+         "Expired apps still count towards the 3 app limit."
+       ]
+     },
+-    "support_message": "If the issue persists, press \"Copy to clipboard\" and open a <github>GitHub issue</github> with the copied error."
++    "support_message": "If the issue persists, press “Copy to clipboard” and paste the text into your conversation with Claude."
+   },
+   "update": {
+     "new_version_available": "A new version is available: {{version}}. Do you want to update?",
 @@ -693,7 +693,10 @@
        "adaptive": "Adaptive transfer rate (experimental)",
        "speed": "{{speed}} KiB/s"
@@ -7232,6 +7376,15 @@ index 85153e7..68df311 100644
    },
    "err": {
      "watch_denied_retry": "The Watch rejected the trust request. Confirm it on the Watch and try again.",
+@@ -728,6 +731,8 @@
+     "cert_limit_or_pending": "Apple refused to issue a new certificate: this Apple ID is at its certificate limit, or still has a pending request. Revoke an existing certificate and try again.",
+     "cert_pending_request": "This Apple ID has a certificate request that was never completed. It usually expires within 24 hours; until then Apple will not issue a new certificate. Another sideloading tool can clear it sooner.",
+     "cert_not_on_team": "The certificate to revoke does not belong to this team as an iOS certificate, so Apple refused. Revoke it in a different tool, or wait for it to expire.",
++    "wrong_password": "Apple refused this address or password (code -20101 or -22406). Tick “Show password” to read it again. It is the one of your Apple Account, not the iPhone passcode or the Windows password. After a few refusals Apple may lock the account: if in doubt, check it at account.apple.com first.",
++    "program_refused": "Apple refused the sign-in before even looking at your password (code -20970 or -29004), so it is probably not at fault. Apple no longer accepts the way this program introduces itself. Do not try again: a newer version of CYBER WATCH Installateur is needed.",
+     "apple_token_unavailable": "Apple is temporarily refusing to issue the developer token. Sign in at developer.apple.com with this Apple ID and accept any agreement, or wait a few hours and try again."
+   }
+ }
 diff --git a/src/locales/es.json b/src/locales/es.json
 index 14a76cf..65de324 100644
 --- a/src/locales/es.json
@@ -7293,10 +7446,18 @@ index 14a76cf..65de324 100644
      "retryLimit": "El reintento no completó el emparejamiento. Cierra este diálogo y revisa el teléfono antes de iniciar otra reparación.",
      "target": "Dispositivo USB a reparar",
 diff --git a/src/locales/fr.json b/src/locales/fr.json
-index 4308d27..4716501 100644
+index 4308d27..3a6bfbb 100644
 --- a/src/locales/fr.json
 +++ b/src/locales/fr.json
-@@ -75,7 +75,7 @@
+@@ -65,6 +65,7 @@
+     "new_login": "Nouvelle connexion",
+     "email_placeholder": "Email de l'ID Apple...",
+     "password_placeholder": "Mot de passe de l'ID Apple...",
++    "show_password": "Afficher le mot de passe",
+     "save_credentials": "Enregistrer les identifiants",
+     "enter_email_password": "Veuillez saisir l'email et le mot de passe.",
+     "valid_email": "Veuillez saisir une adresse email valide.",
+@@ -75,7 +76,7 @@
      "valid_6digit": "Veuillez saisir un code valide à 6 chiffres.",
      "submit": "Soumettre",
      "max_certs_title": "Nombre maximum de certificats atteint",
@@ -7305,7 +7466,7 @@ index 4308d27..4716501 100644
      "hide_certificate_list": "Masquer la liste des certificats",
      "choose_what_to_revoke": "Choisir quoi révoquer",
      "continue": "Continuer",
-@@ -90,14 +90,14 @@
+@@ -90,14 +91,14 @@
      "two_factor_send_sms": "Envoyer un SMS",
      "two_factor_no_numbers": "Aucun numéro de confiance n’est disponible pour cette connexion. Renvoyez la demande aux appareils ou annulez et réessayez.",
      "two_factor_action_failed": "Impossible d’envoyer la réponse de vérification. Réessayez.",
@@ -7322,7 +7483,7 @@ index 4308d27..4716501 100644
      "loading_devices": "Chargement des appareils...",
      "no_devices_found": "Aucun appareil trouvé",
      "found_device": "Appareil trouvé",
-@@ -212,7 +212,7 @@
+@@ -212,7 +213,7 @@
      "stored_rppairing_deleted_success": "Jumelage enregistré supprimé avec succès !",
      "failed_delete_stored_rppairing": "Échec de la suppression du jumelage enregistré",
      "dont_use_keyring": "Ne pas utiliser le trousseau",
@@ -7331,6 +7492,27 @@ index 4308d27..4716501 100644
      "export_logs": "Exporter les journaux",
      "export_logs_failed": "Impossible d'exporter les journaux",
      "export_logs_success": "{{files}} fichier(s) exporté(s) ({{size}} Ko) vers {{path}}"
+@@ -234,9 +235,8 @@
+         "Rendez-vous sur ((link:https://iforgot.apple.com/)) pour déverrouiller votre compte."
+       ],
+       "auth": [
+-        "Vérifiez que vos identifiants sont corrects et réessayez, même s'ils semblaient corrects.",
+-        "Si le problème persiste, essayez d'utiliser un autre identifiant Apple.",
+-        "La 2FA par clé de sécurité n'est pas prise en charge. Si possible, utilisez un identifiant Apple sans 2FA ou avec la 2FA par appareil de confiance."
++        "N'enchaînez pas les essais : après plusieurs refus, Apple peut bloquer le compte.",
++        "Les clés de sécurité physiques ne sont pas prises en charge : utilisez la validation par un appareil de confiance ou par SMS."
+       ],
+       "download": [
+         "Téléchargez SideStore manuellement depuis ((link:https://github.com/SideStore/SideStore/releases)) et utilisez le bouton \"Importer IPA\" pour l'installer."
+@@ -297,7 +297,7 @@
+         "Les applications expirées comptent toujours dans la limite de 3 applications."
+       ]
+     },
+-    "support_message": "Si le problème persiste, appuyez sur « Copier dans le presse-papiers » et ouvrez un <github>ticket GitHub</github> avec l’erreur copiée."
++    "support_message": "Si le problème persiste, appuyez sur « Copier dans le presse-papiers » et collez le texte dans votre conversation avec Claude."
+   },
+   "update": {
+     "new_version_available": "Une nouvelle version est disponible : {{version}}. Voulez-vous mettre à jour ?",
 @@ -315,7 +315,7 @@
      "catalog_busy": "Installation en cours. La liste sera mise à jour une fois terminée.",
      "close_details": "Fermer les détails",
@@ -7454,6 +7636,15 @@ index 4308d27..4716501 100644
    },
    "err": {
      "watch_denied_retry": "La montre a refusé la demande de confiance. Confirmez-la sur la montre et réessayez.",
+@@ -728,6 +731,8 @@
+     "cert_limit_or_pending": "Apple a refusé de délivrer un nouveau certificat : cet identifiant Apple a atteint sa limite de certificats, ou a encore une demande en attente. Révoquez un certificat existant et réessayez.",
+     "cert_pending_request": "Cet identifiant Apple a une demande de certificat jamais terminée. Elle expire en général sous 24 heures ; d'ici là, Apple ne délivrera pas de nouveau certificat. Un autre outil de sideload peut la supprimer plus tôt.",
+     "cert_not_on_team": "Le certificat à révoquer n'appartient pas à cette équipe en tant que certificat iOS, donc Apple a refusé. Révoquez-le avec un autre outil, ou attendez qu'il expire.",
++    "wrong_password": "Apple refuse cette adresse ou ce mot de passe (code -20101 ou -22406). Cochez « Afficher le mot de passe » pour le relire. C'est celui de votre compte Apple, pas le code de l'iPhone ni celui de Windows. Après quelques refus, Apple peut bloquer le compte : en cas de doute, vérifiez-le d'abord sur account.apple.com.",
++    "program_refused": "Apple a refusé la connexion avant même de regarder votre mot de passe (code -20970 ou -29004) : il n'est sans doute pas en cause. Apple n'accepte plus la façon dont ce programme se présente. Ne réessayez pas : il faut une version plus récente de CYBER WATCH Installateur.",
+     "apple_token_unavailable": "Apple refuse pour l'instant de délivrer le jeton développeur. Connectez-vous sur developer.apple.com avec cet identifiant Apple et acceptez les éventuelles conditions, ou attendez quelques heures et réessayez."
+   }
+ }
 diff --git a/src/locales/hu.json b/src/locales/hu.json
 index 47989ad..fc37f3e 100644
 --- a/src/locales/hu.json
@@ -7994,11 +8185,75 @@ index 18043f1..e7920b3 100644
          filters: [{ name: "Log", extensions: ["log", "txt"] }],
        });
        if (!destination) return;
+diff --git a/vendor/isideload/isideload/src/anisette/mod.rs b/vendor/isideload/isideload/src/anisette/mod.rs
+index 8034a0d..e76f8ed 100644
+--- a/vendor/isideload/isideload/src/anisette/mod.rs
++++ b/vendor/isideload/isideload/src/anisette/mod.rs
+@@ -92,7 +92,8 @@ impl AnisetteData {
+             "loc": "en_US",
+             "pbe": "false",
+             "prkgen": "true",
+-            "svct": "iCloud"
++            "svct": "iCloud",
++            "capp": "Xcode"
+         });
+ 
+         for (key, value) in headers {
+@@ -119,6 +120,11 @@ impl AnisetteData {
+ pub trait AnisetteProvider {
+     async fn get_anisette_data(&self) -> Result<AnisetteData, Report>;
+ 
++    /// Corrected data after Apple asked for a resync (`hsc` 434).
++    async fn resync(&self, _sim: &str) -> Result<AnisetteData, Report> {
++        Err(report!("anisette resync not supported by this provider"))
++    }
++
+     async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report>;
+ 
+     async fn provision(&mut self, gs: Arc<GrandSlam>) -> Result<(), Report>;
+@@ -182,8 +188,27 @@ impl AnisetteDataGenerator {
+         Ok(data)
+     }
+ 
++    /// Perform a login anisette resync with the server, returning corrected data.
++    pub async fn resync(&mut self, sim: &str) -> Result<Arc<AnisetteData>, Report> {
++        let data = Arc::new(self.provider.read().await.resync(sim).await?);
++        self.data = Some(data.clone());
++        Ok(data)
++    }
++
+     pub async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
+         let provider = self.provider.read().await;
+         provider.get_client_info().await
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn sign_in_data_names_xcode() {
++        let cpd = AnisetteData::for_certificate_policy_tests().get_client_provided_data();
++        assert_eq!(cpd.get("capp").and_then(|v| v.as_string()), Some("Xcode"));
++        assert!(cpd.contains_key("X-Apple-I-MD"));
++    }
++}
 diff --git a/vendor/isideload/isideload/src/anisette/remote_v3/mod.rs b/vendor/isideload/isideload/src/anisette/remote_v3/mod.rs
-index 825ea03..09f1459 100644
+index 825ea03..1676300 100644
 --- a/vendor/isideload/isideload/src/anisette/remote_v3/mod.rs
 +++ b/vendor/isideload/isideload/src/anisette/remote_v3/mod.rs
-@@ -119,7 +119,10 @@ impl RemoteV3AnisetteProvider {
+@@ -23,7 +23,8 @@ use crate::util::plist::PlistDataExtract;
+ use crate::util::storage::{SideloadingStorage, new_storage};
+ use crate::{SideloadError, anisette::remote_v3::websocket::AppWebSocket};
+ 
+-pub const ANISETTE_STATE_KEY: &str = "anisette_state";
++// Nouvelle clé : une identité créée avant ces en-têtes serait encore refusée.
++pub const ANISETTE_STATE_KEY: &str = "ani_state_3";
+ pub const DEFAULT_ANISETTE_V3_URL: &str = "https://new.ani.sidestore.io";
+ 
+ /// Fixed service endpoints; URL construction performs no network access.
+@@ -119,7 +120,10 @@ impl RemoteV3AnisetteProvider {
                  .with(WasmProxyMiddleware::new(websocket_proxy))
                  .build())
          } else {
@@ -8010,6 +8265,332 @@ index 825ea03..09f1459 100644
  
              Ok(MwClientBuilder::new(client).build())
          }
+@@ -158,53 +162,11 @@ impl RemoteV3AnisetteProvider {
+ #[cfg_attr(not(feature = "wasm"), async_trait::async_trait)]
+ impl AnisetteProvider for RemoteV3AnisetteProvider {
+     async fn get_anisette_data(&self) -> Result<AnisetteData, Report> {
+-        let state = self
+-            .state
+-            .as_ref()
+-            .ok_or(SideloadError::AnisetteNotProvisioned)?;
+-        let adi_pb = state
+-            .adi_pb
+-            .as_ref()
+-            .ok_or(SideloadError::AnisetteNotProvisioned)?;
+-        let client_info = self.get_client_info().await?;
+-
+-        let headers = self
+-            .client
+-            .post(endpoint_url(&self.url, Endpoint::Headers)?)
+-            .header(CONTENT_TYPE, "application/json")
+-            .body(
+-                serde_json::json!({
+-                "identifier": BASE64_STANDARD.encode(state.keychain_identifier),
+-                "adi_pb": BASE64_STANDARD.encode(adi_pb)
+-                })
+-                .to_string(),
+-            )
+-            .send()
+-            .await?
+-            .error_for_status()?
+-            .json::<AnisetteHeaders>()
+-            .await?;
+-
+-        match headers {
+-            AnisetteHeaders::Headers {
+-                machine_id,
+-                one_time_password,
+-                routing_info,
+-            } => {
+-                let data = AnisetteData {
+-                    machine_id,
+-                    one_time_password,
+-                    routing_info,
+-                    _device_description: client_info.client_info.clone(),
+-                    device_unique_identifier: state.get_device_id(),
+-                    _local_user_id: hex::encode(state.get_md_lu()),
+-                    generated_at: SystemTime::now(),
+-                };
++        self.fetch_headers(None).await
++    }
+ 
+-                Ok(data)
+-            }
+-            AnisetteHeaders::GetHeadersError { message } => Err(header_error(message)),
+-        }
++    async fn resync(&self, sim: &str) -> Result<AnisetteData, Report> {
++        self.fetch_headers(Some(sim)).await
+     }
+ 
+     async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
+@@ -256,6 +218,60 @@ impl AnisetteProvider for RemoteV3AnisetteProvider {
+ }
+ 
+ impl RemoteV3AnisetteProvider {
++    async fn fetch_headers(&self, sim: Option<&str>) -> Result<AnisetteData, Report> {
++        let state = self
++            .state
++            .as_ref()
++            .ok_or(SideloadError::AnisetteNotProvisioned)?;
++        let adi_pb = state
++            .adi_pb
++            .as_ref()
++            .ok_or(SideloadError::AnisetteNotProvisioned)?;
++        let client_info = self.get_client_info().await?;
++
++        let mut body = serde_json::json!({
++            "identifier": BASE64_STANDARD.encode(state.keychain_identifier),
++            "adi_pb": BASE64_STANDARD.encode(adi_pb),
++        });
++        if let Some(sim) = sim {
++            body["sim"] = sim.into();
++            body["device_id"] = state.get_device_id().into();
++            body["md_lu"] = hex::encode(state.get_md_lu()).into();
++        }
++
++        let headers = self
++            .client
++            .post(endpoint_url(&self.url, Endpoint::Headers)?)
++            .header(CONTENT_TYPE, "application/json")
++            .body(body.to_string())
++            .send()
++            .await?
++            .error_for_status()?
++            .json::<AnisetteHeaders>()
++            .await?;
++
++        match headers {
++            AnisetteHeaders::Headers {
++                machine_id,
++                one_time_password,
++                routing_info,
++            } => {
++                let data = AnisetteData {
++                    machine_id,
++                    one_time_password,
++                    routing_info,
++                    _device_description: client_info.client_info.clone(),
++                    device_unique_identifier: state.get_device_id(),
++                    _local_user_id: hex::encode(state.get_md_lu()),
++                    generated_at: SystemTime::now(),
++                };
++
++                Ok(data)
++            }
++            AnisetteHeaders::GetHeadersError { message } => Err(header_error(message)),
++        }
++    }
++
+     async fn get_state(&mut self, gs: Arc<GrandSlam>) -> Result<&mut AnisetteState, Report> {
+         if self.state.is_none() {
+             if let Ok(Some(state)) = &self.storage.retrieve_data(ANISETTE_STATE_KEY) {
+diff --git a/vendor/isideload/isideload/src/auth/apple_account.rs b/vendor/isideload/isideload/src/auth/apple_account.rs
+index 1874137..5c1fad5 100644
+--- a/vendor/isideload/isideload/src/auth/apple_account.rs
++++ b/vendor/isideload/isideload/src/auth/apple_account.rs
+@@ -126,6 +126,20 @@ struct SmsSecurityCode {
+     security_code_cooldown: bool,
+ }
+ 
++/// Extracts the resync SIM (base64 `X-Apple-I-MD-DATA`) from a GSA response that
++/// demands an anisette resync (`Status.hsc == 434`); `None` otherwise.
++fn resync_sim(resp: &plist::Dictionary) -> Option<String> {
++    let status = resp.get("Status")?.as_dictionary()?;
++    if status.get("hsc").and_then(plist::Value::as_signed_integer) != Some(434) {
++        return None;
++    }
++    match status.get("X-Apple-I-MD-DATA")? {
++        plist::Value::Data(d) => Some(BASE64_STANDARD.encode(d)),
++        plist::Value::String(s) => Some(s.clone()),
++        _ => None,
++    }
++}
++
+ impl AppleAccount {
+     /// Create a new AppleAccountBuilder with the given email
+     ///
+@@ -867,35 +881,28 @@ impl AppleAccount {
+         let gs_service_url = self.grandslam_client.get_url("gsService")?;
+         debug!("GrandSlam service URL: {}", gs_service_url);
+ 
+-        let cpd = anisette_data.get_client_provided_data();
++        let mut cpd = anisette_data.get_client_provided_data();
+ 
+         let srp_client = srp::Client::<G2048, Sha256>::new_with_options(false);
+         let a: Vec<u8> = (0..32).map(|_| rand::random::<u8>()).collect();
+         let a_pub = srp_client.compute_public_ephemeral(&a);
+ 
+-        let req1 = plist!(dict {
+-            "Header": {
+-                "Version": "1.0.1"
+-            },
+-            "Request": {
+-                "A2k": a_pub, // A2k = client public ephemeral
+-                "cpd": cpd.clone(), // cpd = client provided data
+-                "o": "init", // o = operation
+-                "ps": [ // ps = protocols supported
+-                    "s2k",
+-                    "s2k_fo"
+-                ],
+-                "u": self.email.clone(), // u = username
+-            }
+-        });
+-
+-        debug!("Sending initial login request");
+-
+-        let response = self
+-            .grandslam_client
+-            .plist_request(&gs_service_url, &req1, None, self.err_429_retries)
+-            .await
+-            .context("Failed to send initial login request")?
++        let mut raw_response = self
++            .send_init_request(&gs_service_url, &cpd, &a_pub)
++            .await?;
++        if let Some(sim) = resync_sim(&raw_response) {
++            debug!("Anisette resync required (hsc 434); syncing then retrying init");
++            cpd = self
++                .anisette_generator
++                .resync(&sim)
++                .await
++                .context("Anisette resync failed")?
++                .get_client_provided_data();
++            raw_response = self
++                .send_init_request(&gs_service_url, &cpd, &a_pub)
++                .await?;
++        }
++        let response = raw_response
+             .check_grandslam_error()
+             .context("GrandSlam error during initial login request")?;
+ 
+@@ -1007,9 +1014,56 @@ impl AppleAccount {
+             });
+         }
+ 
++        if let Some(plist::Value::Integer(hsc)) = status.get("hsc") {
++            match hsc.as_signed() {
++                Some(200) => {}
++                Some(409) => {
++                    info!("2FA code already sent");
++                    self.update_trusted_numbers().await;
++                    return Ok(LoginState::NeedsDevice2FAVerification);
++                }
++                Some(code) => {
++                    warn!("Unknown status code {}", code);
++                }
++                None => {
++                    warn!("Unknown status code (invalid integer)");
++                }
++            }
++        }
++
+         Ok(LoginState::LoggedIn)
+     }
+ 
++    async fn send_init_request(
++        &mut self,
++        gs_service_url: &str,
++        cpd: &Dictionary,
++        a_pub: &[u8],
++    ) -> Result<Dictionary, Report> {
++        debug!("Sending initial login request");
++        let req1 = plist!(dict {
++            "Header": {
++                "Version": "1.0.1"
++            },
++            "Request": {
++                "A2k": a_pub, // A2k = client public ephemeral
++                "cpd": cpd.clone(), // cpd = client provided data
++                "o": "init", // o = operation
++                "ps": [ // ps = protocols supported
++                    "s2k", // password sent as sha256
++                    "s2k_fo" // password sent as utf8 hex string of sha256
++                ],
++                "u": self.email.clone(), // u = username
++            }
++        });
++
++        Ok(self
++            .grandslam_client
++            .plist_request(gs_service_url, &req1, None, self.err_429_retries)
++            .await
++            .context("Failed to send initial login request")?)
++    }
++
+     pub async fn get_app_token(&mut self, app: &str) -> Result<AppToken, Report> {
+         let app = if app.contains("com.apple.gs.") {
+             app.to_string()
+@@ -1218,3 +1272,32 @@ fn censor_email(email: &str) -> String {
+         "***".to_string()
+     }
+ }
++
++#[cfg(test)]
++mod resync_tests {
++    use super::*;
++
++    fn reply(hsc: i64, data: Option<plist::Value>) -> Dictionary {
++        let mut status = Dictionary::new();
++        status.insert("hsc".into(), plist::Value::Integer(hsc.into()));
++        if let Some(data) = data {
++            status.insert("X-Apple-I-MD-DATA".into(), data);
++        }
++        let mut reply = Dictionary::new();
++        reply.insert("Status".into(), plist::Value::Dictionary(status));
++        reply
++    }
++
++    #[test]
++    fn only_code_434_with_data_asks_for_a_resync() {
++        let bytes = || Some(plist::Value::Data(b"sim".to_vec()));
++        assert_eq!(resync_sim(&reply(434, bytes())).as_deref(), Some("c2lt"));
++        assert_eq!(
++            resync_sim(&reply(434, Some("c2lt".into()))).as_deref(),
++            Some("c2lt")
++        );
++        assert_eq!(resync_sim(&reply(200, bytes())), None);
++        assert_eq!(resync_sim(&reply(434, None)), None);
++        assert_eq!(resync_sim(&Dictionary::new()), None);
++    }
++}
+diff --git a/vendor/isideload/isideload/src/auth/grandslam.rs b/vendor/isideload/isideload/src/auth/grandslam.rs
+index 48f402c..30b6337 100644
+--- a/vendor/isideload/isideload/src/auth/grandslam.rs
++++ b/vendor/isideload/isideload/src/auth/grandslam.rs
+@@ -266,6 +266,13 @@ impl GrandSlam {
+             "User-Agent",
+             HeaderValue::from_str(&client_info.user_agent)?,
+         );
++        // Sans ces trois-là, Apple refuse la connexion avant même le mot de passe (-20970, -29004).
++        headers.insert("X-Apple-Client-App-Name", HeaderValue::from_static("Xcode"));
++        headers.insert(
++            "X-Apple-I-Client-Bundle-Id",
++            HeaderValue::from_static("com.apple.dt.Xcode"),
++        );
++        headers.insert("X-Apple-I-SRL-NO", HeaderValue::from_static("C02000000000"));
+         headers.insert(
+             "X-Xcode-Version",
+             HeaderValue::from_static("27.0 (27A5218g)"),
+@@ -352,6 +359,20 @@ fn is_stale_identity_rejection(response: &Dictionary) -> bool {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn every_request_introduces_itself_as_xcode() {
++        let info = AnisetteClientInfo {
++            client_info: "<MacBookPro17,1>".into(),
++            user_agent: "akd/1.0".into(),
++        };
++        for sms in [false, true] {
++            let headers = GrandSlam::base_headers(&info, sms).unwrap();
++            assert_eq!(headers["X-Apple-Client-App-Name"], "Xcode");
++            assert_eq!(headers["X-Apple-I-Client-Bundle-Id"], "com.apple.dt.Xcode");
++            assert_eq!(headers["X-Apple-I-SRL-NO"], "C02000000000");
++        }
++    }
++
+     fn response_with_ec(ec: i64) -> Dictionary {
+         let mut status = Dictionary::new();
+         status.insert("ec".into(), plist::Value::Integer(ec.into()));
 diff --git a/vendor/isideload/isideload/src/sideload/cert_identity.rs b/vendor/isideload/isideload/src/sideload/cert_identity.rs
 index a833437..be5b088 100644
 --- a/vendor/isideload/isideload/src/sideload/cert_identity.rs
