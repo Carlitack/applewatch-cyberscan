@@ -60,7 +60,8 @@ jobs:
       - name: Compiler les apps iPhone et Watch
         run: |
           set -o pipefail
-          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
+          # Le moteur 3D est optimisé comme sur un vrai iPhone : sans cela, une machine lente met une minute à calculer quelques images.
+          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O \
             -destination "$DEST" -derivedDataPath dd 2>&1 | grep -E '(error|warning): |BUILD' | grep -v SourcePackages | sort -u
       - name: Tests sur simulateur iPhone
         if: matrix.suite != 'simulateurs-jumeles'

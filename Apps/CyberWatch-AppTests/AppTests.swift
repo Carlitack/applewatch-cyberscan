@@ -109,8 +109,9 @@ final class AppTests: XCTestCase {
 
     /// Un scan coupé au milieu reprend dans un nouvel écran, alors que le téléphone se repère cinq centimètres à côté.
     func testInterruptedScanResumesInPlace() async throws {
+        executionTimeAllowance = 480
         let a = try app(), first = FreeScanModel(a.survey)
-        func wait(_ what: String, _ done: () -> Bool) async throws { for _ in 0..<600 where !done() { try await Task.sleep(for: .milliseconds(100)) }; XCTAssertTrue(done(), what) }
+        func wait(_ what: String, _ done: () -> Bool) async throws { for _ in 0..<1500 where !done() { try await Task.sleep(for: .milliseconds(100)) }; XCTAssertTrue(done(), what) }
         first.keepsPhotos = true
         await first.appear(); await first.start()
         try await wait("le scan n'avance pas") { first.photos >= 20 }

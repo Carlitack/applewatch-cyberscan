@@ -7,7 +7,7 @@ final class SmokeTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         // Un simulateur fraîchement démarré peut mettre plus d'une minute à ouvrir l'app.
-        executionTimeAllowance = 300
+        executionTimeAllowance = 480
         app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launch()
@@ -28,21 +28,21 @@ final class SmokeTests: XCTestCase {
     }
     private func open(_ title: String) {
         app.tabBars.buttons[title].tap()
-        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5), title)
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 20), title)
     }
 
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
     func testEveryScreenOpens() {
-        XCTAssertTrue(app.staticTexts["Bâtiment d'essai"].waitForExistence(timeout: 10)); shot("01-projets")
+        XCTAssertTrue(app.staticTexts["Bâtiment d'essai"].waitForExistence(timeout: 30)); shot("01-projets")
         app.navigationBars.buttons["Réglages"].tap()
-        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5)); shot("20-reglages")
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 20)); shot("20-reglages")
         app.navigationBars.buttons.firstMatch.tap()
         open("Scanner"); shot("02-scanner")
         open("Outils"); shot("04-outils")
         for (i, (tool, title)) in [("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
             app.staticTexts[tool].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), tool)
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), tool)
             shot("1\(i)-\(title)")
             app.navigationBars.buttons.firstMatch.tap()
             let isBack = app.navigationBars["Outils"].waitForExistence(timeout: 15)
@@ -53,18 +53,18 @@ final class SmokeTests: XCTestCase {
 
     func testPlanOpensInEveryView() {
         let plan = app.staticTexts["Bâtiment d'essai"]
-        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        XCTAssertTrue(plan.waitForExistence(timeout: 30))
         plan.tap()
         let drawing = app.descendants(matching: .any)["Plan du niveau 1"]
-        XCTAssertTrue(drawing.waitForExistence(timeout: 10))
+        XCTAssertTrue(drawing.waitForExistence(timeout: 30))
         XCTAssertEqual(drawing.value as? String, "Salon, 20,0 m². Chambre, 12,0 m²")
         shot("61-plan")
         app.buttons["Niveau 2"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 20))
         app.buttons["Niveau 1"].tap()
         app.buttons["3D"].tap()
         let volume = app.descendants(matching: .any)["Vue 3D du bâtiment"]
-        XCTAssertTrue(volume.waitForExistence(timeout: 10))
+        XCTAssertTrue(volume.waitForExistence(timeout: 30))
         // Une vue présente peut être vide : ce sont les pixels qui comptent.
         var isDrawn = false
         for _ in 0..<15 where !isDrawn { sleep(2); isDrawn = isPainted(volume) }
@@ -83,15 +83,15 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<5 where !(fix.exists && fix.isHittable) { app.swipeUp(velocity: .slow) }
         fix.tap()
         let field = app.textFields["En mètres, par exemple 4,25"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.typeText("5,1")
         app.buttons["Corriger"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 1' AND label CONTAINS '5,10 m'")).firstMatch.waitForExistence(timeout: 5)); shot("64-echelle")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 1' AND label CONTAINS '5,10 m'")).firstMatch.waitForExistence(timeout: 20)); shot("64-echelle")
         app.navigationBars.buttons.firstMatch.tap()
         // La vraie mesure reste visible, et peut être annulée.
         let kept = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mur 1, Salon' AND label CONTAINS '5,10 m'")).firstMatch
         for _ in 0..<6 where !kept.exists { app.swipeDown(velocity: .slow) }
-        XCTAssertTrue(kept.waitForExistence(timeout: 5)); shot("64b-verifie")
+        XCTAssertTrue(kept.waitForExistence(timeout: 20)); shot("64b-verifie")
 
         let pdf = app.buttons["Plan coté (PDF)"]
         for _ in 0..<8 where !(pdf.exists && pdf.isHittable) { app.swipeUp(velocity: .slow) }
@@ -102,17 +102,17 @@ final class SmokeTests: XCTestCase {
     /// Creux et bosses : dits en mots et dessinés, dans la pièce comme dans la fiche de précision.
     func testFlawsAndPrecisionSheet() {
         let plan = app.staticTexts["Bâtiment d'essai"]
-        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        XCTAssertTrue(plan.waitForExistence(timeout: 30))
         plan.tap()
         let sheet = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fiche de précision'")).firstMatch
         for _ in 0..<5 where !(sheet.exists && sheet.isHittable) { app.swipeUp(velocity: .slow) }
         sheet.tap()
-        XCTAssertTrue(app.navigationBars["Fiche de précision"].waitForExistence(timeout: 5)); shot("67-fiche")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Fiche de précision"].waitForExistence(timeout: 20)); shot("67-fiche")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Bosse de 17 mm'")).firstMatch.waitForExistence(timeout: 20))
         app.navigationBars.buttons.firstMatch.tap()
         // Métré : 45 m² de murs, moins une porte et une fenêtre.
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Métré'")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Métré"].waitForExistence(timeout: 5)); shot("70-metre")
+        XCTAssertTrue(app.navigationBars["Métré"].waitForExistence(timeout: 20)); shot("70-metre")
         let door = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'P1 · Porte'")).firstMatch
         for _ in 0..<5 where !door.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(door.exists, "la porte manque au tableau"); shot("71-ouvertures")
@@ -137,63 +137,63 @@ final class SmokeTests: XCTestCase {
     /// Une cloison poussée, une porte et une prise ajoutées : le plan gardé les contient, et tout s'annule.
     func testPlanCanBeEdited() {
         let plan = app.staticTexts["Bâtiment d'essai"]
-        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        XCTAssertTrue(plan.waitForExistence(timeout: 30))
         plan.tap()
         let edit = app.buttons["Modifier le plan"]
         for _ in 0..<4 where !(edit.exists && edit.isHittable) { app.swipeUp(velocity: .slow) }
         edit.tap()
-        XCTAssertTrue(app.navigationBars["Modifier le plan"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Modifier le plan"].waitForExistence(timeout: 30))
         let drawing = app.descendants(matching: .any)["Plan du niveau 1"].firstMatch
-        XCTAssertTrue(drawing.waitForExistence(timeout: 5)); shot("90-modifier")
+        XCTAssertTrue(drawing.waitForExistence(timeout: 20)); shot("90-modifier")
         app.buttons["Choisir"].tap()
         app.buttons["Salon"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mur 2, Salon'")).firstMatch.tap()
         let more = app.buttons["Agrandir la pièce de 10 centimètres"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
         for _ in 0..<5 { more.tap() }
         XCTAssertEqual(drawing.value as? String, "Salon, 22,0 m². Chambre, 10,0 m²"); shot("91-mur-deplace")
         app.buttons["Annuler la retouche"].tap()
         XCTAssertEqual(drawing.value as? String, "Salon, 21,6 m². Chambre, 10,4 m²")
         app.buttons["Rétablir"].tap()
         app.buttons["Ajouter : porte"].tap()
-        XCTAssertTrue(app.textFields["Depuis le coin gauche"].waitForExistence(timeout: 5)); shot("92-porte")
+        XCTAssertTrue(app.textFields["Depuis le coin gauche"].waitForExistence(timeout: 20)); shot("92-porte")
         app.buttons["Équipement"].tap()
         app.buttons["Prise"].tap()
         drawing.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
-        XCTAssertTrue(app.textFields["Hauteur du sol"].waitForExistence(timeout: 5)); shot("93-prise")
+        XCTAssertTrue(app.textFields["Hauteur du sol"].waitForExistence(timeout: 20)); shot("93-prise")
         app.buttons["Enregistrer"].tap()
-        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        XCTAssertTrue(edit.waitForExistence(timeout: 30))
         XCTAssertEqual(app.descendants(matching: .any)["Plan du niveau 1"].firstMatch.value as? String, "Salon, 22,0 m². Chambre, 10,0 m²"); shot("94-plan-modifie")
     }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
         open("Scanner")
         button("Mesurer").tap()
-        XCTAssertTrue(app.staticTexts["2,43 m"].waitForExistence(timeout: 10)); shot("70-mesure")
+        XCTAssertTrue(app.staticTexts["2,43 m"].waitForExistence(timeout: 30)); shot("70-mesure")
         app.buttons["Garder la mesure"].tap()
         let name = app.textFields["Nom, par exemple Porte d'entrée"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.typeText("Couloir")
         app.buttons["Garder"].tap()
         app.navigationBars.buttons.firstMatch.tap()
         open("Projets")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Couloir'")).firstMatch.waitForExistence(timeout: 5)); shot("72-projets-mesure")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Couloir'")).firstMatch.waitForExistence(timeout: 20)); shot("72-projets-mesure")
         open("Scanner")
         button("Bâtiment").tap()
-        XCTAssertTrue(app.buttons["Pièce finie"].waitForExistence(timeout: 10)); shot("71-scan")
+        XCTAssertTrue(app.buttons["Pièce finie"].waitForExistence(timeout: 30)); shot("71-scan")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 20))
     }
 
     /// Un scan quitté en route attend dans l'onglet Scanner, puis se termine.
     func testInterruptedScanWaitsAndResumes() {
         open("Scanner")
         button("Scan 3D libre").tap()
-        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 10)); app.buttons["Commencer"].tap()
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30)); app.buttons["Commencer"].tap()
         let photos = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[1-9][0-9] photos'")).firstMatch
         XCTAssertTrue(photos.waitForExistence(timeout: 90), "aucune photo n'est gardée")
         app.buttons["Quitter"].tap()
-        XCTAssertTrue(app.buttons["Continuer plus tard"].waitForExistence(timeout: 5)); sleep(1); shot("89-scan3d-quitter")
+        XCTAssertTrue(app.buttons["Continuer plus tard"].waitForExistence(timeout: 20)); sleep(1); shot("89-scan3d-quitter")
         app.buttons["Continuer plus tard"].tap()
         XCTAssertTrue(app.staticTexts["Scan interrompu"].waitForExistence(timeout: 20), "le scan quitté n'attend pas"); sleep(1); shot("89b-scan3d-interrompu")
         app.buttons["Reprendre ce scan"].tap()
@@ -203,7 +203,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Terminer"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["Scan interrompu"].exists)
     }
 
@@ -211,15 +211,15 @@ final class SmokeTests: XCTestCase {
     func testFreeScanIsBuiltKeptAndMeasured() {
         open("Scanner")
         button("Scan 3D libre").tap()
-        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 10)); shot("80-scan3d-pret")
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30)); shot("80-scan3d-pret")
         app.buttons["Commencer"].tap()
-        XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 30))
         let seen = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch
         XCTAssertTrue(seen.waitForExistence(timeout: 60), "la surface ne grandit pas")
         let photos = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[1-9][0-9] photos'")).firstMatch
         XCTAssertTrue(photos.waitForExistence(timeout: 60), "aucune photo n'est gardée"); shot("81-scan3d-en-cours")
         app.buttons["Pause"].tap()
-        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 20))
         app.buttons["Terminer"].tap()
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
         XCTAssertTrue(volume.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
@@ -234,14 +234,14 @@ final class SmokeTests: XCTestCase {
         touch(volume, until: app.buttons["Garder"], "aucune longueur"); shot("83-scan3d-mesure")
         // Une surface : trois coins suffisent.
         app.buttons["Surface"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Touchez chaque coin, dans l'ordre"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Touchez chaque coin, dans l'ordre"].waitForExistence(timeout: 20))
         touch(volume, until: app.buttons["Garder"], "aucune surface"); shot("83b-scan3d-surface")
         app.buttons["Effacer"].tap()
         app.sliders["Hauteur de coupe"].adjust(toNormalizedSliderPosition: 0.4)
         sleep(1); shot("84-scan3d-coupe")
         app.buttons["Partager"].tap()
         let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STL'")).firstMatch
-        XCTAssertTrue(file.waitForExistence(timeout: 5)); shot("85-scan3d-formats")
+        XCTAssertTrue(file.waitForExistence(timeout: 20)); shot("85-scan3d-formats")
         file.tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
@@ -261,7 +261,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 240))
         app.navigationBars.buttons.firstMatch.tap()
         open("Projets")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 5)); shot("87-projets-scans")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 20)); shot("87-projets-scans")
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 30), "la copie a perdu ses photos"); sleep(2); shot("88-scan3d-copie-photos")
     }
@@ -278,19 +278,19 @@ final class SmokeTests: XCTestCase {
     func testMapPointIsPlacedAndEdited() {
         open("Carte")
         let add = app.buttons["Ajouter un point"]
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        XCTAssertTrue(add.waitForExistence(timeout: 30))
         shot("50-carte")
         add.tap()
-        XCTAssertTrue(app.staticTexts["Touchez la carte pour poser le point"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Touchez la carte pour poser le point"].waitForExistence(timeout: 20))
         app.maps.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.45)).tap()
         let name = app.textFields["Nom du point"]
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "toucher la carte doit poser le point")
+        XCTAssertTrue(name.waitForExistence(timeout: 30), "toucher la carte doit poser le point")
         name.tap(); name.typeText("Cabane")
         app.buttons["Point de vue"].firstMatch.tap()
         shot("51-point")
         app.buttons["Enregistrer"].firstMatch.tap()
         app.buttons["Mes points et trajets"].tap()
-        XCTAssertTrue(app.staticTexts["Cabane"].waitForExistence(timeout: 5)); shot("52-mes-points")
+        XCTAssertTrue(app.staticTexts["Cabane"].waitForExistence(timeout: 20)); shot("52-mes-points")
         app.buttons["Fermer"].firstMatch.tap()
         // Vue satellite, puis une vraie recherche : dépend du service d'Apple, donc capturée sans être exigée.
         app.buttons["Vue de la carte"].tap()
