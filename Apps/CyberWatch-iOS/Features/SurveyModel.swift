@@ -162,6 +162,13 @@ final class SurveyModel {
         c.place = g
         services.attempt { try archive.save(c); captures[i] = c }
     }
+    /// Réglage de l'image ; vide pour laisser faire l'app.
+    func setFinish(_ id: UUID, _ f: Finish?) {
+        guard let i = captures.firstIndex(where: { $0.id == id }), captures[i].finish != f else { return }
+        var c = captures[i]
+        c.finish = f
+        services.attempt { try archive.save(c); captures[i] = c }
+    }
     /// Règle un scan sur une longueur prise au mètre ruban entre deux points, et passe au trajet redressé s'il existe. Le relevé d'origine reste intact.
     func rule(_ id: UUID, measured: Double, _ points: [V3], _ kind: MeasureKind) async -> Bool {
         if let c = capture(id) { await straighten(c) }

@@ -210,6 +210,8 @@ struct CaptureView: View {
     @State private var isViewing = false
     @State private var isHiding = false
     @State private var hidden: Int?
+    @State private var isDeveloping = false
+    @AppStorage(Backdrop.key) private var backdrop = Backdrop.system.rawValue
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
@@ -232,6 +234,7 @@ struct CaptureView: View {
     private func noted(_ v: some View, _ c: Capture) -> some View {
         v
         .fullScreenCover(isPresented: $isJoining) { NavigationStack { JoinView(c) } }
+        .sheet(isPresented: $isDeveloping, onDismiss: { app.survey.setFinish(id, scene.finish == scene.automatic ? nil : scene.finish) }) { FinishSheet(scene: scene) }
         .sheet(isPresented: $isListing) { if let board { NavigationStack { ScanNotesView(board: board, add: { scene.clear(); isPinning = true }, open: { n in Task { try? await Task.sleep(for: .milliseconds(400)); note = n } }) } } }
         .sheet(item: $note, onDismiss: showNotes) { n in if let board { NavigationStack { PinEditor(board: board, pin: n) } } }
         .confirmationDialog("Flouter les visages des photos de ce scan ? C'est définitif.", isPresented: $isHiding, titleVisibility: .visible) { Button("Flouter", role: .destructive) { settle { hidden = await app.survey.hideFaces(c); return hidden != nil } } }
@@ -239,7 +242,7 @@ struct CaptureView: View {
     }
     private func screen(_ c: Capture) -> some View {
         ZStack {
-            CW.background.ignoresSafeArea()
+            Rectangle().fill((Backdrop(rawValue: backdrop) ?? .system).fill).ignoresSafeArea()
             if scene.isReady {
                 Hosted(view: scene.view).gesture(SpatialTapGesture().onEnded { tap($0.location, c) })
                     .overlay { if walk.isWalking { WalkPad(model: walk) } }
@@ -373,6 +376,7 @@ struct CaptureView: View {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
             }
             Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+            if scene.look == .photos { Button("Régler l'image", systemImage: "slider.horizontal.3") { isDeveloping = true }.buttonStyle(.bordered) }
             if scene.look == .trust { TrustLegend(quality: scene.quality, shape: c.shape) }
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
@@ -493,7 +497,11 @@ struct CaptureEditView: View {
             let s = await scene.edited(), veils = scene.veils
             if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
             else {
-                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale, place: capture.place)
+                let c = {
+                    var c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale, place: capture.place)
+                    c.finish = capture.finish
+                    return c
+                }()
                 if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
                     if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole, hiding: veils) }
                     // Une note posée sur ce qui a été retiré ne suit pas.
@@ -525,6 +533,9 @@ final class SkinScene {
     private(set) var isReady = false
     private(set) var problem: String?
     private(set) var hasPhotos = false
+    /// Réglage de l'image, et celui que l'app a trouvé seule.
+    var finish = Finish.original { didSet { for m in forms[.photos]?.materials ?? [] { Self.set(finish, on: m) } } }
+    private(set) var automatic = Finish.original
     /// La pose des photos a été interrompue.
     private(set) var awaitsPhotos = false
     private(set) var isPosing = false
@@ -633,8 +644,9 @@ final class SkinScene {
     }
     /// Un habillage absent ou abîmé n'empêche pas de voir le scan.
     private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
-        if archive.hasPainting(c.id, c.shape), let (p, images) = try? await SurveyModel.painting(archive, c) {
-            forms[.photos] = Self.form(p.scaled(c.factor), images)
+        if archive.hasPainting(c.id, c.shape), let (p, images, auto) = try? await SurveyModel.painting(archive, c) {
+            automatic = auto; finish = c.finish ?? auto
+            forms[.photos] = Self.form(p.scaled(c.factor), images, finish)
             if !hasPhotos { look = .photos }
             hasPhotos = true
         }
@@ -794,7 +806,7 @@ final class SkinScene {
         return g
     }
     /// Une image par page, plaquée sur ses triangles.
-    static func form(_ p: Painting, _ images: [UIImage]) -> SCNGeometry {
+    static func form(_ p: Painting, _ images: [UIImage], _ finish: Finish = .original) -> SCNGeometry {
         let n = p.positions.count, used = p.pages.indices.filter { !p.pages[$0].isEmpty }
         let spots = SCNGeometrySource(data: p.spots.withUnsafeBytes { Data($0) }, semantic: .texcoord, vectorCount: n, usesFloatComponents: true, componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8)
         let g = SCNGeometry(sources: [source(p.positions.withUnsafeBytes { Data($0) }, .vertex, n), spots], elements: used.map { k in
@@ -806,10 +818,33 @@ final class SkinScene {
             m.diffuse.contents = images[k]
             m.diffuse.wrapS = .clamp; m.diffuse.wrapT = .clamp
             m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8
-            clip(m)
+            clip(m); develop(m); set(finish, on: m)
             return m
         }
         return g
+    }
+    /// Même calcul que `Finish.develop`, fait par l'écran : le réglage se voit sous le doigt.
+    private static func develop(_ m: SCNMaterial) {
+        m.shaderModifiers?[.fragment] = """
+        #pragma arguments
+        float3 cwGain;
+        float cwSlope;
+        float cwVivid;
+        #pragma body
+        float3 cw = 0.18 * pow(max(_output.color.rgb * cwGain, float3(0.0)) / 0.18, float3(cwSlope));
+        float3 cwTop = 0.18 * pow(max(cwGain, float3(0.0)) / 0.18, float3(cwSlope));
+        float3 cwMost = max((cwTop - 0.72) / 0.28, float3(1.0));
+        float3 cwOver = max((cw - 0.72) / 0.28, float3(0.0));
+        cw = min(min(cw, float3(0.72)) + 0.28 * cwOver * (1.0 + cwOver / (cwMost * cwMost)) / (1.0 + cwOver), float3(1.0));
+        float cwGrey = dot(cw, float3(0.2126, 0.7152, 0.0722));
+        _output.color.rgb = clamp(cwGrey + (cw - cwGrey) * cwVivid, 0.0, 1.0);
+        """
+    }
+    static func set(_ f: Finish, on m: SCNMaterial) {
+        let g = f.gain
+        m.setValue(NSValue(scnVector3: SCNVector3(g.x, g.y, g.z)), forKey: "cwGain")
+        m.setValue(NSNumber(value: f.slope), forKey: "cwSlope")
+        m.setValue(NSNumber(value: f.vividness), forKey: "cwVivid")
     }
     /// Ne dessine que l'intérieur de la boîte.
     private static func clip(_ m: SCNMaterial) {
@@ -836,10 +871,10 @@ final class SkinScene {
         return (scene, camera, c)
     }
     static func image(_ s: Skin, side: CGFloat) -> UIImage { image(form(s, .colours), s.bounds, side) }
-    static func image(_ p: Painting, _ images: [UIImage], side: CGFloat) -> UIImage {
+    static func image(_ p: Painting, _ images: [UIImage], _ finish: Finish = .original, side: CGFloat) -> UIImage {
         var s = Skin()
         s.positions = p.positions
-        return image(form(p, images), s.bounds, side)
+        return image(form(p, images, finish), s.bounds, side)
     }
     private static func image(_ g: SCNGeometry, _ b: (min: F3, max: F3), _ side: CGFloat) -> UIImage {
         let (scene, camera, _) = stage(b, SCNNode(geometry: g)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
@@ -848,6 +883,59 @@ final class SkinScene {
         r.pointOfView = camera
         return r.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
     }
-    static func thumbnail(_ p: Painting, _ images: [UIImage]) -> Data? { image(p, images, side: 320).jpegData(compressionQuality: 0.8) }
+    static func thumbnail(_ p: Painting, _ images: [UIImage], _ finish: Finish = .original) -> Data? { image(p, images, finish, side: 320).jpegData(compressionQuality: 0.8) }
     static func thumbnail(_ s: Skin) -> Data? { image(s, side: 320).jpegData(compressionQuality: 0.8) }
+}
+
+/// Fond derrière un scan.
+enum Backdrop: String, CaseIterable {
+    static let key = "scanBackdrop"
+    case system, white, black, studio
+    var title: String { switch self { case .system: "Auto"; case .white: "Blanc"; case .black: "Noir"; case .studio: "Studio" } }
+    var fill: AnyShapeStyle {
+        switch self {
+        case .system: AnyShapeStyle(CW.background)
+        case .white: AnyShapeStyle(Color.white)
+        case .black: AnyShapeStyle(Color.black)
+        case .studio: AnyShapeStyle(LinearGradient(colors: [Color(white: 0.92), Color(white: 0.62)], startPoint: .top, endPoint: .bottom))
+        }
+    }
+}
+
+/// Développement des photos d'un scan. L'image d'origine n'est jamais perdue.
+struct FinishSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var scene: SkinScene
+    @AppStorage(Backdrop.key) private var backdrop = Backdrop.system.rawValue
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    slider("Lumière", "sun.max", $scene.finish.light, 1)
+                    slider("Contraste", "circle.lefthalf.filled", $scene.finish.contrast, 1)
+                    slider("Chaleur", "thermometer.medium", $scene.finish.warmth, 1)
+                    slider("Couleurs", "drop", $scene.finish.colour, 0.6)
+                }
+                Section { Picker("Fond", selection: $backdrop) { ForEach(Backdrop.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.segmented) }
+            }
+            .navigationTitle("Image").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Menu("Réglage de départ", systemImage: "wand.and.stars") {
+                        Button("Automatique", systemImage: scene.finish == scene.automatic ? "checkmark" : "wand.and.stars") { scene.finish = scene.automatic }
+                        Button("Photos d'origine", systemImage: scene.finish.isOriginal ? "checkmark" : "photo") { scene.finish = .original }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+        }
+        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400)))
+    }
+    private func slider(_ title: String, _ symbol: String, _ value: Binding<Double>, _ most: Double) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(CW.secondary).frame(width: 24).accessibilityHidden(true)
+            Text(title).font(.callout).frame(width: 88, alignment: .leading)
+            Slider(value: value, in: -most...most).accessibilityLabel(title)
+        }
+    }
 }

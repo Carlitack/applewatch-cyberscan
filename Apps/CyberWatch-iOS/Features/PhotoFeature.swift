@@ -117,6 +117,15 @@ nonisolated enum Faces {
 nonisolated enum Dresser {
     struct Unreadable: LocalizedError { var errorDescription: String? { "une photo est illisible" } }
 
+    /// Réglage automatique, d'après des copies réduites des pages.
+    static func light(_ p: Painting, _ pages: [Data]) -> Finish {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary
+        let small = pages.map { d -> (rgb: [UInt8], side: Int) in
+            guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, options), let x = Pixels.read(i) else { return ([], 0) }
+            return (x.rgb, x.width)
+        }
+        return Finish.automatic(p, pages: small)
+    }
     /// `isAligned` : les positions ont déjà été recalées, c'est une copie retouchée.
     static func dress(_ archive: SurveyArchive, _ c: Capture, _ skin: Skin, isAligned: Bool) throws {
         let id = c.id, shape = c.shape, views = archive.viewpoints(id, shape)
@@ -186,23 +195,34 @@ extension SurveyModel {
         do {
             try await Task.detached(priority: .userInitiated) { try prepare(archive); try Dresser.dress(archive, c, skin, isAligned: isAligned) }.value
             guard archive.hasPainting(c.id, c.shape) else { return }
-            let (p, images) = try await Self.painting(archive, c)
-            if let t = SkinScene.thumbnail(p, images) { try archive.save(thumbnail: t, for: c.id) }
+            let (p, images, auto) = try await Self.painting(archive, c)
+            if let t = SkinScene.thumbnail(p, images, c.finish ?? auto) { try archive.save(thumbnail: t, for: c.id) }
         } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }
     }
     /// L'habillage et ses images, décodées hors de l'écran.
-    static func painting(_ archive: SurveyArchive, _ c: Capture) async throws -> (Painting, [UIImage]) {
+    /// Le réglage automatique de la lumière vient avec.
+    static func painting(_ archive: SurveyArchive, _ c: Capture) async throws -> (Painting, [UIImage], Finish) {
         try await Task.detached(priority: .userInitiated) {
             let (p, pages) = try archive.painting(c.id, c.shape), images = pages.compactMap { UIImage(data: $0)?.preparingForDisplay() }
             guard images.count == p.pages.count else { throw Dresser.Unreadable() }
-            return (p, images)
+            return (p, images, Dresser.light(p, pages))
         }.value
     }
     /// Fichier avec photos, écrit hors de l'écran : il peut peser quelques centaines de mégaoctets.
     func export(_ c: Capture, _ f: PhotoFormat) async -> ExportFile? {
         let archive = archive, safe = String(c.name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + f.ending)
         do {
-            try await Task.detached(priority: .userInitiated) { try archive.export(c, f, to: url) }.value
+            try await Task.detached(priority: .userInitiated) { 
+                try archive.export(c, f, to: url) { p, pages in
+                    let finish = c.finish ?? Dresser.light(p, pages)
+                    return finish.isOriginal ? pages : try pages.map { d in
+                        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil), var x = Pixels.read(i) else { throw Dresser.Unreadable() }
+                        finish.develop(&x.rgb)
+                        guard let out = Pixels.jpeg(x.rgb, x.width, x.height) else { throw Dresser.Unreadable() }
+                        return out
+                    }
+                }
+            }.value
             return ExportFile(url: url)
         } catch { report(error.localizedDescription); return nil }
     }

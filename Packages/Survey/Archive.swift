@@ -23,6 +23,8 @@ public struct Capture: Codable, Sendable, Equatable, Identifiable {
     public var isStraight: Bool?
     /// Endroit de la Terre, si la personne a demandé de le noter. Dans le repère de la surface gardée.
     public var place: Georeference?
+    /// Développement choisi pour ses photos. Absent : l'app règle la lumière seule.
+    public var finish: Finish?
     public enum Shape: Sendable { case scanned, straight }
     public var shape: Shape { isStraight == true ? .straight : .scanned }
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double, turn: Float? = nil, scale: Double? = nil, place: Georeference? = nil) {
@@ -169,10 +171,11 @@ public struct SurveyArchive: Sendable {
     }
 
     /// Fichier à partager, à la taille réglée. `to` : son emplacement.
-    public func export(_ c: Capture, _ f: PhotoFormat, to url: URL) throws {
+    /// `develop` : applique le réglage de l'image à chaque page.
+    public func export(_ c: Capture, _ f: PhotoFormat, to url: URL, develop: ((Painting, [Data]) throws -> [Data])? = nil) throws {
         let id = c.id, s = c.shape, scale = c.factor
         if f == .photos { return try Zip.write(Viewpoint.bundle(viewpoints(id, s).map { $0.scaled(scale) }, cloud: loadSkin(id, s).scaled(scale)) { [self] in try Data(contentsOf: photo(id, $0)) }, to: url) }
-        let (raw, pages) = try painting(id, s), p = raw.scaled(scale)
+        let (raw, kept) = try painting(id, s), p = raw.scaled(scale), pages = try develop?(raw, kept) ?? kept
         switch f {
         case .glb: try write(p.glb(pages), to: url)
         case .obj: try Zip.write(p.obj(pages), to: url)

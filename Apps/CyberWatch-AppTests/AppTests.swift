@@ -170,9 +170,9 @@ final class AppTests: XCTestCase {
         await a.survey.close(into: c, views: views)
         await a.survey.dress(c, s)
         XCTAssertNil(a.services.message); XCTAssertTrue(archive.hasPainting(c.id)); XCTAssertNotNil(UIImage(contentsOfFile: archive.thumbnail(c.id).path))
-        let (p, images) = try await SurveyModel.painting(archive, c)
+        let (p, images, auto) = try await SurveyModel.painting(archive, c)
         XCTAssertGreaterThan(p.covered, 0.6); XCTAssertEqual(images.count, p.pages.count)
-        let shown = XCTAttachment(image: SkinScene.image(p, images, side: 640))
+        let shown = XCTAttachment(image: SkinScene.image(p, images, auto, side: 640))
         shown.name = "scan3d-photos.png"; shown.lifetime = .keepAlways
         add(shown)
         // Une page relue vaut la page écrite : le sol peint reste rouge.

@@ -303,8 +303,9 @@ public final class Painter: @unchecked Sendable {
         out.side = side
         var lists = [[UInt32]](repeating: [], count: pages)
         var local = [Int32](repeating: -1, count: n)
-        for p in patches {
-            var verts: [Int32] = [], fix: [F3] = [], corner: [UInt32] = []
+        let lights = levels(body, patches, mean)
+        for (z, p) in patches.enumerated() {
+            var verts: [Int32] = [], corner: [UInt32] = []
             let e = eyes[p.photo], first = UInt32(out.positions.count)
             for f in p.faces { for c in 0..<3 {
                 let i = Int(body.triangles[Int(f) * 3 + c])
@@ -313,12 +314,11 @@ public final class Painter: @unchecked Sendable {
                     let s = e.see(body.positions[i])
                     out.positions.append(body.positions[i]); out.normals.append(body.normals[i])
                     out.spots.append(SIMD2(((s.x - Float(p.x) + 0.5) * scale + 2 + Float(p.u)) / Float(side), ((s.y - Float(p.y) + 0.5) * scale + 2 + Float(p.v)) / Float(side)))
-                    fix.append(mean[i].x.isFinite ? mean[i] - tone(p.photo, s) : F3(repeating: .nan))
                 }
                 corner.append(first + UInt32(local[i]))
             } }
             for i in verts { local[Int(i)] = -1 }
-            fixes.append(even(fix, corner.map { Int($0 - first) })); places.append(verts)
+            fixes.append(lights[z]); places.append(verts)
             lists[p.page] += corner
         }
         for (k, f) in bare.enumerated() { for c in 0..<3 {
@@ -337,6 +337,12 @@ public final class Painter: @unchecked Sendable {
             guard rgb.count == w * h * 3 else { continue }
             for q in list { fill(&sheets[patches[q].page], &marks[patches[q].page], side, patches[q], scale, eyes[k], rgb, w, h, body, places[q], fixes[q]) }
         }
+        // Aux frontières, l'autre photo revient en transparence : de moitié au bord, puis plus rien à trois centimètres.
+        for (k, list) in Dictionary(grouping: seams(body, patches, choice, places, fixes), by: \.photo).sorted(by: { $0.key < $1.key }) {
+            let rgb = try picture(k), w = photos[k].width, h = photos[k].height
+            guard rgb.count == w * h * 3 else { continue }
+            for q in list { let p = patches[q.patch]; blend(&sheets[p.page], side, p, scale, eyes[p.photo], eyes[k], rgb, w, h, body, q) }
+        }
         for (k, f) in bare.enumerated() {
             let c = (0..<3).map { i -> F3 in let v = Int(body.triangles[f * 3 + i]), t = mean[v], o = body.colours[v]; return t.x.isFinite ? t : F3(Float(o.x), Float(o.y), Float(o.z)) }
             let x = (k % row) * tile, y = bareAt + (k / row) * tile
@@ -346,7 +352,7 @@ public final class Painter: @unchecked Sendable {
                 marks[pages - 1][o / 3] = true
             } }
         }
-        for i in 0..<pages { Self.spread(&sheets[i], marks[i], side); marks[i] = []; try page(i, sheets[i]); sheets[i] = [] }
+        for i in 0..<pages { Self.spread(&sheets[i], marks[i], side); marks[i] = []; Self.sharpen(&sheets[i], side); try page(i, sheets[i]); sheets[i] = [] }
         return out
     }
 
@@ -397,7 +403,7 @@ public final class Painter: @unchecked Sendable {
             let again: [Float] = Self.gathered(left.count) { i in fit[left[i]].reduce(Float(0)) { known[Int($1.0)] < 0 ? $0 + size[Int($1.0)] * $1.1 / top[Int($1.0)] : $0 } }
             for (i, j) in left.enumerated() { gains[j] = again[i] }
         }
-        return calmed(choice, body, fit)
+        return settled(calmed(choice, body, fit), body, marks, top, size)
     }
     /// Triangles voisins de chaque triangle, ou -1.
     private static func neighbours(_ t: [UInt32]) -> [Int32] {
@@ -423,6 +429,87 @@ public final class Painter: @unchecked Sendable {
                 if let (k, v) = votes.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }), v >= 2, k >= 0, k != choice[f], allowed[f].contains(k) { choice[f] = k; changed += 1 }
             }
             if changed == 0 { break }
+        }
+        return choice
+    }
+    /// Un éclat minuscule d'une autre photo se voit plus qu'un peu de netteté perdue : chaque petit morceau rejoint le voisin qui le montre aussi.
+    /// Puis chaque frontière glisse là où les deux photos se ressemblent le plus.
+    private func settled(_ c: [Int32], _ body: Skin, _ marks: [[(Int32, Float)]], _ top: [Float], _ size: [Float]) -> [Int32] {
+        var choice = c
+        let near = Self.neighbours(body.triangles), t = body.triangles
+        // Pour chaque triangle, les photos qui le montrent, et leur valeur face à la meilleure.
+        var start = [Int32](repeating: 0, count: c.count + 1)
+        for l in marks { for (f, s) in l where s >= 0.18 * top[Int(f)] { start[Int(f) + 1] += 1 } }
+        for i in 0..<c.count { start[i + 1] += start[i] }
+        var next = start, seen = [(photo: Int32, worth: Float)](repeating: (0, 0), count: Int(start[c.count]))
+        for (k, l) in marks.enumerated() { for (f, s) in l where s >= 0.18 * top[Int(f)] { seen[Int(next[Int(f)])] = (Int32(k), s / top[Int(f)]); next[Int(f)] += 1 } }
+        func worth(_ f: Int, _ k: Int32) -> Float { for i in Int(start[f])..<Int(start[f + 1]) where seen[i].photo == k { return seen[i].worth }; return 0 }
+        func edge(_ i: Int) -> Float { length(body.positions[Int(t[i])] - body.positions[Int(t[i % 3 == 2 ? i - 2 : i + 1])]) }
+
+        // Du plus petit morceau au plus grand : 6 cm de côté d'abord, puis 12, puis 20.
+        for least in [Float(0.0072), 0.029, 0.08] {
+            for _ in 0..<3 {
+                var done = [Bool](repeating: false, count: choice.count), moved = 0
+                for f in choice.indices where choice[f] >= 0 && !done[f] {
+                    let own = choice[f]
+                    var faces = [f], i = 0, wide: Float = 0, sides: [Int32: Float] = [:]
+                    done[f] = true
+                    while i < faces.count {
+                        let g = faces[i]
+                        i += 1; wide += size[g]
+                        for e in 0..<3 {
+                            let o = Int(near[g * 3 + e])
+                            guard o >= 0 else { continue }
+                            if choice[o] == own { if !done[o] { done[o] = true; faces.append(o) } } else if choice[o] >= 0 { sides[choice[o], default: 0] += edge(g * 3 + e) }
+                        }
+                    }
+                    guard wide < least, !sides.isEmpty else { continue }
+                    // Le voisin au plus long bord commun, s'il montre presque tout le morceau.
+                    var best: (Int32, Float)?
+                    for (k, l) in sides {
+                        var shown: Float = 0, good: Float = 0
+                        for g in faces { let w = worth(g, k); if w > 0 { shown += size[g]; good += size[g] * w } }
+                        guard shown > 0.8 * wide else { continue }
+                        let score = l * (0.4 + good / wide)
+                        if score > (best?.1 ?? 0) || (score == best?.1 && k < best!.0) { best = (k, score) }
+                    }
+                    guard let (k, _) = best else { continue }
+                    for g in faces where worth(g, k) > 0 { choice[g] = k }
+                    moved += 1
+                }
+                if moved == 0 { break }
+            }
+        }
+        // Frontières : garder sa photo a un prix, montrer un saut de couleur ou un long bord aussi.
+        var tint: [UInt64: F3] = [:]
+        func colour(_ k: Int32, _ v: UInt32) -> F3 {
+            let key = UInt64(k) << 32 | UInt64(v)
+            if let c = tint[key] { return c }
+            let c = tone(Int(k), eyes[Int(k)].see(body.positions[Int(v)]))
+            tint[key] = c
+            return c
+        }
+        for _ in 0..<6 {
+            var moved = 0
+            for f in choice.indices where choice[f] >= 0 {
+                var near3: [(Int32, Int)] = [], others: [Int32] = [choice[f]]
+                for e in 0..<3 { let o = Int(near[f * 3 + e]); if o >= 0, choice[o] >= 0 { near3.append((choice[o], f * 3 + e)); if !others.contains(choice[o]) { others.append(choice[o]) } } }
+                guard others.count > 1 else { continue }
+                let across = size[f].squareRoot()
+                var best = choice[f], least = Float.infinity
+                for k in others {
+                    let w = worth(f, k)
+                    guard w > 0 else { continue }
+                    var cost = (1 - min(1, w)) * across * 1.2
+                    for (o, i) in near3 where o != k {
+                        let a = t[i], b = t[i % 3 == 2 ? i - 2 : i + 1], j = (length(colour(k, a) - colour(o, a)) + length(colour(k, b) - colour(o, b))) / 2
+                        cost += edge(i) * (0.35 + (j.isFinite ? min(2, j / 30) : 1))
+                    }
+                    if cost < least - 1e-6 { least = cost; best = k }
+                }
+                if best != choice[f] { choice[f] = best; moved += 1 }
+            }
+            if moved * 2000 < choice.count { break }
         }
         return choice
     }
@@ -477,13 +564,57 @@ public final class Painter: @unchecked Sendable {
         }
         return sum.indices.map { n[$0] > 0 ? sum[$0] / n[$0] : F3(repeating: .nan) }
     }
-    /// Un sommet qu'aucune photo ne montre bien prend la correction moyenne de ses voisins.
-    private func even(_ f: [F3], _ t: [Int]) -> [F3] {
-        guard f.contains(where: { !$0.x.isFinite }) else { return f }
-        let known = f.filter(\.x.isFinite), mean = known.isEmpty ? F3.zero : known.reduce(.zero, +) / Float(known.count)
-        var sum = [F3](repeating: .zero, count: f.count), n = [Float](repeating: 0, count: f.count)
-        for i in stride(from: 0, to: t.count, by: 3) { for a in 0..<3 { for b in 0..<3 where f[t[i + b]].x.isFinite { sum[t[i + a]] += f[t[i + b]]; n[t[i + a]] += 1 } } }
-        return f.indices.map { f[$0].x.isFinite ? f[$0] : n[$0] > 0 ? sum[$0] / n[$0] : mean }
+    /// Correction de lumière de chaque sommet de chaque morceau, dans l'ordre où ses triangles le citent.
+    /// Aux frontières, les deux photos doivent tomber d'accord ; à l'intérieur, la correction varie doucement, pour ne pas dessiner de taches (Lempitsky et Ivanov, 2007).
+    private func levels(_ body: Skin, _ patches: [Patch], _ mean: [F3]) -> [[F3]] {
+        var sizes: [Int] = [], nodes: [(vertex: Int32, photo: Int32)] = [], links: [(Int32, Int32, Float)] = [], local = [Int32](repeating: -1, count: body.positions.count), ofVertex = [[Int32]](repeating: [], count: body.positions.count)
+        for p in patches {
+            let first = nodes.count
+            for f in p.faces {
+                for c in 0..<3 { let i = Int(body.triangles[Int(f) * 3 + c]); if local[i] < 0 { local[i] = Int32(nodes.count); ofVertex[i].append(Int32(nodes.count)); nodes.append((Int32(i), Int32(p.photo))) } }
+                for c in 0..<3 { links.append((local[Int(body.triangles[Int(f) * 3 + c])], local[Int(body.triangles[Int(f) * 3 + (c + 1) % 3])], 1)) }
+            }
+            for k in first..<nodes.count { local[Int(nodes[k].vertex)] = -1 }
+            sizes.append(nodes.count - first)
+        }
+        let all = nodes, n = all.count
+        guard n > 0 else { return sizes.map { _ in [] } }
+        let own: [F3] = Self.gathered(n) { [self] i in tone(Int(all[i].photo), eyes[Int(all[i].photo)].see(body.positions[Int(all[i].vertex)])) }
+        // Second membre et diagonale. Un rappel faible vers la moyenne de toutes les photos garde une lumière commune.
+        var b = [F3](repeating: .zero, count: n), d = [Float](repeating: 1e-4, count: n)
+        for i in 0..<n { let m = mean[Int(all[i].vertex)]; if m.x.isFinite, own[i].x.isFinite { let t = m - own[i], w = 0.06 / (1 + dotted(t, t) / 900); b[i] = t * w; d[i] += w } }
+        let hold = d
+        for l in ofVertex where l.count > 1 { for x in 0..<(l.count - 1) { for y in (x + 1)..<l.count {
+            let i = Int(l[x]), j = Int(l[y]), gap = own[j] - own[i]
+            guard gap.x.isFinite else { continue }
+            // Un écart énorme vient d'un objet mal placé, pas de la lumière.
+            let w = 8 / (1 + dotted(gap, gap) / 1600)
+            links.append((l[x], l[y], w)); b[i] += gap * w; b[j] -= gap * w
+        } } }
+        for (i, j, w) in links { d[Int(i)] += w; d[Int(j)] += w }
+        // Gradient conjugué, les trois couleurs à la fois.
+        func product(_ x: [F3]) -> [F3] {
+            var y = [F3](repeating: .zero, count: n)
+            for i in 0..<n { y[i] = x[i] * hold[i] }
+            for (i, j, w) in links { let t = (x[Int(i)] - x[Int(j)]) * w; y[Int(i)] += t; y[Int(j)] -= t }
+            return y
+        }
+        func pair(_ x: [F3], _ y: [F3]) -> F3 { var s = V3.zero; for i in 0..<n { let t = x[i] * y[i]; s += V3(Double(t.x), Double(t.y), Double(t.z)) }; return F3(Float(s.x), Float(s.y), Float(s.z)) }
+        func share(_ a: F3, _ b: F3) -> F3 { F3(b.x > 0 ? a.x / b.x : 0, b.y > 0 ? a.y / b.y : 0, b.z > 0 ? a.z / b.z : 0) }
+        var x = [F3](repeating: .zero, count: n), r = b, z = r
+        for i in 0..<n { z[i] = r[i] / d[i] }
+        var q = z, rz = pair(r, z)
+        let goal = rz * 1e-5
+        for _ in 0..<150 where rz.x > goal.x || rz.y > goal.y || rz.z > goal.z {
+            let a = product(q), k = share(rz, pair(q, a))
+            for i in 0..<n { x[i] += q[i] * k; r[i] -= a[i] * k; z[i] = r[i] / d[i] }
+            let next = pair(r, z), m = share(next, rz)
+            for i in 0..<n { q[i] = z[i] + q[i] * m }
+            rz = next
+        }
+        var out: [[F3]] = [], at = 0
+        for s in sizes { out.append(x[at..<(at + s)].map { F3(max(-70, min(70, $0.x)), max(-70, min(70, $0.y)), max(-70, min(70, $0.z))) }); at += s }
+        return out
     }
 
     // MARK: Pixels
@@ -546,6 +677,88 @@ public final class Painter: @unchecked Sendable {
                 } }
             }
         } } }
+    }
+
+    /// Triangles d'un morceau proches d'une autre photo : leurs coins, la correction de teinte de cette photo, et les bords communs.
+    private struct Seam { var patch: Int, photo: Int, faces: [(face: Int32, edges: [Edge])] }
+    /// Un bord commun, et la correction de l'autre photo à ses deux bouts.
+    private struct Edge { var a: F3, b: F3, fixA: F3, fixB: F3 }
+    private static let fade: Float = 0.03
+    private func seams(_ body: Skin, _ patches: [Patch], _ choice: [Int32], _ places: [[Int32]], _ fixes: [[F3]]) -> [Seam] {
+        let near = Self.neighbours(body.triangles), t = body.triangles
+        var home = [Int32](repeating: -1, count: choice.count)
+        for (i, p) in patches.enumerated() { for f in p.faces { home[Int(f)] = Int32(i) } }
+        let found = home, fix: [[Int32: F3]] = Self.gathered(patches.count) { i in Dictionary(uniqueKeysWithValues: zip(places[i], fixes[i])) }
+        return Self.gathered(patches.count) { [self] i -> [Seam] in
+            var close: [Int32: [Int32: [Edge]]] = [:]
+            for f in patches[i].faces { for e in 0..<3 {
+                let o = Int(near[Int(f) * 3 + e])
+                guard o >= 0, choice[o] >= 0, choice[o] != choice[Int(f)] else { continue }
+                let ia = Int32(t[Int(f) * 3 + e]), ib = Int32(t[Int(f) * 3 + (e + 1) % 3]), other = fix[Int(found[o])]
+                guard let fa = other[ia], let fb = other[ib] else { continue }
+                let a = body.positions[Int(ia)], b = body.positions[Int(ib)], edge = Edge(a: a, b: b, fixA: fa, fixB: fb)
+                // De proche en proche, tant que le bord est à moins de trois centimètres.
+                var list = [f], next = 0
+                while next < list.count, list.count < 200 {
+                    let g = list[next]
+                    next += 1
+                    close[choice[o], default: [:]][g, default: []].append(edge)
+                    for c in 0..<3 {
+                        let q = near[Int(g) * 3 + c]
+                        guard q >= 0, found[Int(q)] == Int32(i), !list.contains(q) else { continue }
+                        let v = (0..<3).map { body.positions[Int(t[Int(q) * 3 + $0])] }
+                        if Self.distance(v[0], a, b) < Self.fade || Self.distance(v[1], a, b) < Self.fade || Self.distance(v[2], a, b) < Self.fade || Self.distance((a + b) / 2, v[0], v[1]) < Self.fade || Self.distance((a + b) / 2, v[1], v[2]) < Self.fade || Self.distance((a + b) / 2, v[2], v[0]) < Self.fade { list.append(q) }
+                    }
+                }
+            } }
+            return close.sorted { $0.key < $1.key }.compactMap { k, list in
+                let k = Int(k), e = eyes[k]
+                let faces = depths[k].withUnsafeBufferPointer { d in
+                    list.sorted { $0.key < $1.key }.compactMap { f, edges -> (face: Int32, edges: [Edge])? in
+                        let v = (0..<3).map { Int(t[Int(f) * 3 + $0]) }, s = v.map { e.see(body.positions[$0]) }
+                        guard s.allSatisfy({ isFramed($0, photos[k]) && isClear($0, k, d) }) else { return nil }
+                        return (f, edges)
+                    }
+                }
+                return faces.isEmpty ? nil : Seam(patch: i, photo: k, faces: faces)
+            }
+        }.flatMap { $0 }
+    }
+    @inline(__always) private static func distance(_ p: F3, _ a: F3, _ b: F3) -> Float {
+        let d = b - a, l = dotted(d, d), k = l > 0 ? max(0, min(1, dotted(p - a, d) / l)) : 0
+        return length(p - a - d * k)
+    }
+    /// `e` : l'appareil du morceau ; `o` : celui de la photo qui se fond dedans.
+    private func blend(_ sheet: inout [UInt8], _ side: Int, _ p: Patch, _ scale: Float, _ e: Eye, _ o: Eye, _ rgb: [UInt8], _ w: Int, _ h: Int, _ body: Skin, _ seam: Seam) {
+        sheet.withUnsafeMutableBufferPointer { out in rgb.withUnsafeBufferPointer { rgb in
+            for f in seam.faces {
+                let v = (0..<3).map { body.positions[Int(body.triangles[Int(f.face) * 3 + $0])] }, s = v.map { e.see($0) }
+                let q = s.map { SIMD2<Float>(($0.x - Float(p.x) + 0.5) * scale + 2, ($0.y - Float(p.y) + 0.5) * scale + 2) }, a = q[0], b = q[1], c = q[2]
+                let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+                guard abs(area) > 1e-6 else { continue }
+                let x0 = max(0, Int(min(a.x, b.x, c.x))), x1 = min(side - 1 - p.u, Int(max(a.x, b.x, c.x))), y0 = max(0, Int(min(a.y, b.y, c.y))), y1 = min(side - 1 - p.v, Int(max(a.y, b.y, c.y)))
+                guard x0 <= x1, y0 <= y1 else { continue }
+                for y in y0...y1 { for x in x0...x1 {
+                    let px = Float(x) + 0.5, py = Float(y) + 0.5, u = ((px - a.x) * (c.y - a.y) - (py - a.y) * (c.x - a.x)) / area, r = ((b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)) / area
+                    guard u >= 0, r >= 0, u + r < 1 else { continue }
+                    // Le point de la surface sous ce pixel : une photo oblique avance moins vite au loin.
+                    let k0 = (1 - u - r) / s[0].z, k1 = u / s[1].z, k2 = r / s[2].z, all = k0 + k1 + k2, m = (v[0] * k0 + v[1] * k1 + v[2] * k2) / all
+                    var gap = Float.infinity, fix = F3.zero
+                    for g in f.edges {
+                        let along = g.b - g.a, l = dotted(along, along), at = l > 0 ? max(0, min(1, dotted(m - g.a, along) / l)) : 0, far = length(m - g.a - along * at)
+                        if far < gap { gap = far; fix = g.fixA * (1 - at) + g.fixB * at }
+                    }
+                    guard gap < Self.fade else { continue }
+                    let z = 1 - gap / Self.fade, part = 0.5 * z * z * (3 - 2 * z), t = o.see(m)
+                    let sx = max(0, min(Float(w) - 1.01, t.x)), sy = max(0, min(Float(h) - 1.01, t.y)), ix = Int(sx), iy = Int(sy), fx = sx - Float(ix), fy = sy - Float(iy), i = (iy * w + ix) * 3, n = ((p.v + y) * side + p.u + x) * 3
+                    for c in 0..<3 {
+                        let top = Float(rgb[i + c]) * (1 - fx) + Float(rgb[i + 3 + c]) * fx, low = Float(rgb[i + w * 3 + c]) * (1 - fx) + Float(rgb[i + w * 3 + 3 + c]) * fx
+                        let new = (top * (1 - fy) + low * fy) * o.gain[c] + o.lift[c] + fix[c], old = Float(out[n + c])
+                        out[n + c] = UInt8(max(0, min(255, old + (new - old) * part + 0.5)))
+                    }
+                } }
+            }
+        } }
     }
 
     private func measure(_ body: Skin, _ choice: [Int32], _ scale: Float, _ out: inout Painting) {
