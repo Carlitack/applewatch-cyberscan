@@ -24,9 +24,10 @@ final class LiveRoomTests: XCTestCase {
             let u = h[1] - h[0], w = h[3] - h[0], near = skin.filter { p in
                 let e = V3(p) - h[0], x = dot(e, u) / dot(u, u), y = dot(e, w) / dot(w, w)
                 guard x > 0, x < 1, y > 0, y < 1 else { return false }
-                return length(e - u * x - w * y) < 0.05
+                let off = e - u * x - w * y
+                return norm(off) < 0.05
             }
-            let full = length(u) * length(w) / (0.04 * 0.04)
+            let full = norm(u) * norm(w) / (0.04 * 0.04)
             XCTAssertLessThan(Double(near.count), full * 0.6, "carreau déjà vu en \(h[0])")
         }
         XCTAssertEqual(b.items, [.chair]); XCTAssertEqual(b.inventory, "Chaise"); XCTAssertEqual(b.level, 0, accuracy: 0.01)
