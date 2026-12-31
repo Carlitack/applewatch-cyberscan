@@ -73,14 +73,14 @@ public final class Painter: @unchecked Sendable {
     private let skin: Skin
     /// Distance de la surface en chaque point d'une image trois fois plus petite que la petite copie.
     private var depths: [[Float]] = []
-    private static let coarse = 8
+    static let coarse = 8
 
     /// En dessous, un habillage n'a pas de sens.
     public static let few = 3
     public init(_ s: Skin, photos p: [Photo]) { skin = s; photos = p; eyes = p.map { var e = Eye($0.camera); e.gain *= $0.gain; e.lift += $0.lift; return e } }
 
     private static func each(_ n: Int, _ body: @Sendable (Int) -> Void) { DispatchQueue.concurrentPerform(iterations: n, execute: body) }
-    private static func gathered<T: Sendable>(_ n: Int, _ body: @Sendable (Int) -> T) -> [T] {
+    static func gathered<T: Sendable>(_ n: Int, _ body: @Sendable (Int) -> T) -> [T] {
         let out = UnsafeMutablePointer<T?>.allocate(capacity: max(n, 1))
         out.initialize(repeating: nil, count: max(n, 1))
         defer { out.deinitialize(count: max(n, 1)); out.deallocate() }
@@ -92,8 +92,9 @@ public final class Painter: @unchecked Sendable {
     // MARK: Ce que chaque photo voit
 
     /// Distances vues par une photo, d'après la surface.
-    private func depth(_ k: Int) -> [Float] {
-        let e = eyes[k], c = Float(Self.coarse), w = photos[k].width / Self.coarse, h = photos[k].height / Self.coarse
+    private func depth(_ k: Int) -> [Float] { Self.depth(skin, eyes[k], photos[k].width / Self.coarse, photos[k].height / Self.coarse) }
+    static func depth(_ skin: Skin, _ e: Eye, _ w: Int, _ h: Int) -> [Float] {
+        let c = Float(coarse)
         var out = [Float](repeating: .infinity, count: w * h)
         let seen = skin.positions.map { p in let s = e.see(p); return F3(s.x / c, s.y / c, s.z) }
         out.withUnsafeMutableBufferPointer { out in seen.withUnsafeBufferPointer { s in skin.triangles.withUnsafeBufferPointer { t in

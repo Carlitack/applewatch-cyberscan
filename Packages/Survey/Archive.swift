@@ -136,10 +136,13 @@ public struct SurveyArchive: Sendable {
         try save(v, for: id)
     }
     /// Une copie retouchée garde les photos, et la surface d'avant : elle seule dit ce qui cachait quoi.
-    public func copyPhotos(from a: UUID, _ s: Capture.Shape = .scanned, to b: UUID, before skin: Skin) throws {
+    /// `changed` : l'image modifiée, si elle doit l'être. L'originale n'est alors jamais écrite dans la copie.
+    public func copyPhotos(from a: UUID, _ s: Capture.Shape = .scanned, to b: UUID, before skin: Skin, changed: (Int, Viewpoint) throws -> Data? = { _, _ in nil }) throws {
         let v = viewpoints(a, s)
         guard !v.isEmpty else { return }
-        for i in v.indices { try FileManager.default.copyItem(at: photo(a, i), to: photo(b, i)); try keepLocal(photo(b, i)) }
+        for i in v.indices {
+            if let d = try changed(i, v[i]) { try replace(photo: i, of: b, with: d) } else { try FileManager.default.copyItem(at: photo(a, i), to: photo(b, i)); try keepLocal(photo(b, i)) }
+        }
         try write(skin.data(.ply), to: home(b).appending(path: "decor.ply"))
         try save(v, for: b)
     }

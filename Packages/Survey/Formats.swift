@@ -196,6 +196,7 @@ struct TextBytes {
     mutating func space() { bytes.append(32) }
     mutating func line() { bytes.append(10) }
     mutating func add(_ s: StaticString) { bytes.append(contentsOf: UnsafeBufferPointer(start: s.utf8Start, count: s.utf8CodeUnitCount)) }
+    mutating func add(text s: String) { bytes += s.utf8 }
     mutating func add(_ v: Int) {
         var v = v, digits: [UInt8] = []
         if v < 0 { bytes.append(45); v = -v }

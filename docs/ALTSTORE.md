@@ -17,6 +17,14 @@ Le propriétaire du dépôt lance une construction avec *Run workflow*, ou en mo
 3. Restez dans AltStore jusqu'à la fin. Le transfert vers la montre vient après l'iPhone et peut demander plusieurs essais.
 4. Mode développeur actif sur les deux appareils.
 
+## Erreur « InvalidCompanionAppBundleIdentifier »
+
+L'outil d'installation a changé l'identifiant de l'app iPhone sans changer celui que l'app Watch lui associe. C'est le cas d'AltStore officiel et des outils qui ignorent les apps Watch : l'IPA n'est pas en cause. Trois solutions :
+
+- **AltStore-Watch**, qui corrige les deux et transfère l'app sur la montre.
+- **[Sidelight](https://github.com/second-light/sidelight)**, sur un ordinateur (essayé avec la 1.5.0) : `sidelight-cli account login`, puis `sidelight-cli sign -p CyberWatch.ipa --apple-id --register-and-install`. Il corrige les deux identifiants ; l'arrivée de l'app sur la montre n'a pas été vérifiée.
+- **Sans la montre** : `zip -d CyberWatch.ipa "Payload/CyberWatch.app/Watch/*"`, accepté par tous ces outils.
+
 ## Fréquence cardiaque
 
 `CyberWatch-coeur.ipa` est la même app, mais demande l'accès à Santé pour la montre. Si AltStore refuse de l'installer, votre compte n'a pas obtenu cette autorisation : installez `CyberWatch.ipa`, seul l'outil « Cœur » sera indisponible.

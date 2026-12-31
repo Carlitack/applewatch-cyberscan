@@ -153,8 +153,21 @@ extension SurveyModel {
         } catch { report(error.localizedDescription) }
     }
     /// Une copie retouchée reprend les photos de l'original.
-    func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin) async {
-        await dress(c, skin, isAligned: true) { a in try a.copyPhotos(from: old.id, old.shape, to: c.id, before: a.decor(old.id, old.shape) ?? before) }
+    /// `veils` : parties privées. Leurs pixels sont recouverts avant que la photo entre dans la copie.
+    func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin, hiding veils: [Veil] = []) async {
+        await dress(c, skin, isAligned: true) { a in
+            let whole = a.decor(old.id, old.shape) ?? before
+            guard !veils.isEmpty else { return try a.copyPhotos(from: old.id, old.shape, to: c.id, before: whole) }
+            let bare = whole.veiled(veils)
+            try a.copyPhotos(from: old.id, old.shape, to: c.id, before: whole.screened(veils)) { i, v in
+                guard Veil.mayShow(veils, v) else { return nil }
+                // Une photo illisible ne passe pas telle quelle : on ne sait pas ce qu'elle montre.
+                guard var p = Pixels.read(a.photo(old.id, i)), p.width == v.width, p.height == v.height else { throw Dresser.Unreadable() }
+                guard Veil.hide(veils, in: &p.rgb, view: v, behind: bare) else { return nil }
+                guard let d = Pixels.jpeg(p.rgb, p.width, p.height) else { throw Dresser.Unreadable() }
+                return d
+            }
+        }
     }
     /// Cache les visages, puis repose les photos si le scan était déjà habillé. Vide en cas d'échec.
     func hideFaces(_ c: Capture) async -> Int? {

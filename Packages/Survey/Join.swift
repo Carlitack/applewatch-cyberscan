@@ -29,12 +29,12 @@ public struct Joiner: Sendable {
         }
     }
 
-    private let base: Skin, other: Skin, fine: Grid, coarse: Grid
+    let base: Skin, other: Skin, fine: Cells, coarse: Cells
     /// `base` ne bouge pas.
     public init(_ base: Skin, _ other: Skin) {
         self.base = base; self.other = other
-        fine = Grid(base, side: 0.05)
-        coarse = Grid(base, side: 0.15, thin: 0.05)
+        fine = Cells(base, side: 0.05)
+        coarse = Cells(base, side: 0.15, thin: 0.05)
     }
 
     /// Départ d'après les points montrés, dans le même ordre sur les deux scans.
@@ -85,13 +85,13 @@ public struct Joiner: Sendable {
         return (m.applied(to: V3(Double(p.x), Double(p.y), Double(p.z))), m.turned(V3(Double(q.x), Double(q.y), Double(q.z))))
     }
     /// Écart au plan de l'autre surface, à l'endroit le plus proche tourné du même côté.
-    private func near(_ m: Motion, _ i: Int, _ grid: Grid, _ reach: Float) -> (gap: Double, normal: V3, at: V3)? {
+    private func near(_ m: Motion, _ i: Int, _ grid: Cells, _ reach: Float) -> (gap: Double, normal: V3, at: V3)? {
         let (p, q) = moved(m, i)
         guard let k = grid.nearest(F3(Float(p.x), Float(p.y), Float(p.z)), F3(Float(q.x), Float(q.y), Float(q.z)), within: reach) else { return nil }
         let a = base.positions[k], b = base.normals[k], n = V3(Double(b.x), Double(b.y), Double(b.z))
         return (dot(n, p - V3(Double(a.x), Double(a.y), Double(a.z))), n, p)
     }
-    private func step(_ m: Motion, _ start: Motion, _ points: [Int], _ grid: Grid, _ reach: Float) -> (motion: Motion, size: Double)? {
+    private func step(_ m: Motion, _ start: Motion, _ points: [Int], _ grid: Cells, _ reach: Float) -> (motion: Motion, size: Double)? {
         var hits: [(gap: Double, normal: V3, at: V3)] = []
         for i in points { if let h = near(m, i, grid, reach) { hits.append(h) } }
         guard hits.count > 60 else { return nil }
@@ -143,7 +143,7 @@ public struct Joiner: Sendable {
 }
 
 /// Points rangés par cases, pour trouver le plus proche sans les parcourir tous.
-private struct Grid: Sendable {
+struct Cells: Sendable {
     let side: Float, low: F3, count: SIMD3<Int>
     private let starts: [Int32], order: [Int32], positions: [F3], normals: [F3]
     /// `thin` : un seul point par petit cube de cette taille.
@@ -183,6 +183,20 @@ private struct Grid: Sendable {
             }
         } }
         return found
+    }
+    /// Tous les points à moins de `reach` de cet endroit.
+    @inline(__always) func each(around p: F3, within reach: Float, _ body: (Int, F3) -> Void) {
+        let q = p - low, r = F3(repeating: reach), a = (q - r) / side, b = (q + r) / side
+        guard all(b .>= 0), all(a .<= F3(Float(count.x), Float(count.y), Float(count.z))) else { return }
+        let from = SIMD3(max(0, Int(a.x)), max(0, Int(a.y)), max(0, Int(a.z))), to = SIMD3(min(count.x - 1, Int(b.x)), min(count.y - 1, Int(b.y)), min(count.z - 1, Int(b.z)))
+        guard from.x <= to.x, from.y <= to.y, from.z <= to.z else { return }
+        for z in from.z...to.z { for y in from.y...to.y {
+            let row = (z * count.y + y) * count.x
+            for k in Int(starts[row + from.x])..<Int(starts[row + to.x + 1]) {
+                let i = Int(order[k]), e = positions[i] - p
+                if dotted(e, e) < reach * reach { body(i, e) }
+            }
+        } }
     }
 }
 

@@ -394,7 +394,7 @@ private struct TrustLegend: View {
 
 /// Recadrage et gomme. L'original n'est jamais modifié : le résultat est gardé à côté.
 struct CaptureEditView: View {
-    private enum Tool: String, CaseIterable { case crop = "Recadrer", eraser = "Gomme" }
+    private enum Tool: String, CaseIterable { case crop = "Recadrer", eraser = "Gomme", veil = "Cacher" }
     private enum Axis: Int, CaseIterable, Identifiable {
         case height = 1, width = 0, depth = 2
         var id: Int { rawValue }
@@ -407,12 +407,13 @@ struct CaptureEditView: View {
     @State private var tool = Tool.crop
     @State private var axis = Axis.height
     @State private var radius: Float = 0.1
+    @State private var reach = 0.4
     @State private var isSaving = false
 
     var body: some View {
         ZStack {
             CW.background.ignoresSafeArea()
-            if scene.isReady { Hosted(view: scene.view).ignoresSafeArea(edges: .horizontal).gesture(SpatialTapGesture().onEnded { if tool == .eraser { scene.erase($0.location, radius: radius) } }) }
+            if scene.isReady { Hosted(view: scene.view).ignoresSafeArea(edges: .horizontal).gesture(SpatialTapGesture().onEnded { touch($0.location) }) }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
             else { ProgressView("Ouverture du scan…") }
         }
@@ -432,6 +433,11 @@ struct CaptureEditView: View {
             if tool == .crop {
                 Picker("Sens", selection: $axis) { ForEach(Axis.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
                 bound("Début", $scene.low[axis.rawValue]); bound("Fin", $scene.high[axis.rawValue])
+            } else if tool == .veil {
+                Text("Touchez ce qui est privé. Cette partie disparaît du scan et de toutes ses photos, dans la copie seulement.").font(.callout).foregroundStyle(CW.secondary)
+                Picker("Taille de la partie cachée", selection: $reach) { Text("40 cm").tag(0.2); Text("80 cm").tag(0.4); Text("1,50 m").tag(0.75); Text("3 m").tag(1.5) }.pickerStyle(.segmented)
+                Button("Annuler la dernière partie", systemImage: "arrow.uturn.backward") { scene.undo() }.disabled(!scene.canUndo)
+                if !scene.veils.isEmpty { Text("L'original garde tout. Pour ne rien laisser sur l'iPhone, supprimez-le ensuite. Regardez aussi vos notes : leurs photos ne changent pas.").font(.caption).foregroundStyle(CW.orange) }
             } else {
                 Text("Touchez ce qu'il faut effacer.").font(.callout).foregroundStyle(CW.secondary)
                 Picker("Taille de la gomme", selection: $radius) { Text("5 cm").tag(Float(0.05)); Text("10 cm").tag(Float(0.1)); Text("30 cm").tag(Float(0.3)); Text("60 cm").tag(Float(0.6)) }.pickerStyle(.segmented)
@@ -439,20 +445,27 @@ struct CaptureEditView: View {
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }
+    private func touch(_ p: CGPoint) {
+        switch tool {
+        case .crop: break
+        case .eraser: scene.erase(p, radius: radius)
+        case .veil: scene.hide(p, radius: reach)
+        }
+    }
     private func bound(_ title: String, _ value: Binding<Double>) -> some View {
         HStack { Text(title).font(.callout).frame(width: 52, alignment: .leading); Slider(value: value, in: 0...1).accessibilityLabel(title) }
     }
     private func save() {
         isSaving = true
         Task {
-            let s = await scene.edited()
+            let s = await scene.edited(), veils = scene.veils
             if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
             else {
                 let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale, place: capture.place)
                 if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
-                    if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole) }
+                    if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole, hiding: veils) }
                     // Une note posée sur ce qui a été retiré ne suit pas.
-                    try? app.survey.archive.copyPins(from: capture.id, to: c.id) { s.isNear($0, within: 0.3) ? $0 : nil }
+                    try? app.survey.archive.copyPins(from: capture.id, to: c.id) { p in s.isNear(p, within: 0.3) && !veils.contains { $0.holds(p) } ? p : nil }
                     dismiss()
                 }
             }
@@ -491,7 +504,11 @@ final class SkinScene {
     /// Surface à l'ouverture, avant la gomme.
     @ObservationIgnored private(set) var original: Skin?
     /// Surfaces d'avant les derniers coups de gomme. Trois au plus : chacune peut peser une centaine de mégaoctets.
-    private var undone: [Skin] = []
+    private var undone: [(skin: Skin, veils: [Veil])] = []
+    /// Parties privées, retirées aussi des photos.
+    private(set) var veils: [Veil] = []
+    /// Les couleurs gardent l'ombre du relief : utile quand elles disent autre chose que ce que l'œil verrait.
+    @ObservationIgnored var isShaded = false
     private(set) var isErased = false
     @ObservationIgnored private(set) lazy var view = SCNView()
     @ObservationIgnored private let body = SCNNode()
@@ -568,7 +585,7 @@ final class SkinScene {
     func reload(_ archive: SurveyArchive, _ c: Capture) async {
         clear()
         grading?.cancel(); quality = nil
-        skin = nil; forms = [:]; undone = []
+        skin = nil; forms = [:]; undone = []; veils = []
         await load(archive, c)
     }
     private func grade(_ s: Skin) {
@@ -637,15 +654,26 @@ final class SkinScene {
         guard let skin else { return }
         let (o, d) = ray(p)
         guard let h = skin.hit(from: o, towards: d, low: box.low, high: box.high) else { return }
-        undone = undone.suffix(2) + [skin]
+        undone = undone.suffix(2) + [(skin: skin, veils: veils)]
         isErased = true
         replace(skin.erased(around: h, radius: radius))
     }
+    /// Cache une partie privée autour de l'endroit touché.
+    func hide(_ p: CGPoint, radius: Double) {
+        guard let skin, let at = place(at: p) else { return }
+        undone = undone.suffix(2) + [(skin: skin, veils: veils)]
+        isErased = true
+        let v = Veil(centre: at, radius: radius)
+        veils.append(v)
+        replace(skin.veiled([v]))
+    }
     func undo() {
         guard let s = undone.popLast() else { return }
-        replace(s)
+        veils = s.veils
+        replace(s.skin)
     }
-    private func replace(_ s: Skin) { skin = s; forms = [:]; dress() }
+    /// Montre une autre surface sans bouger la caméra.
+    func replace(_ s: Skin) { skin = s; forms = [:]; dress() }
     /// Ce qui reste, gomme et cadre appliqués.
     func edited() async -> Skin {
         guard let skin else { return Skin() }
@@ -692,7 +720,7 @@ final class SkinScene {
         guard let skin else { return }
         // En attendant le contrôle, le relief reste affiché.
         let shown = look == .trust && quality == nil ? Look.relief : look
-        if forms[shown] == nil { forms[shown] = Self.form(skin, shown, quality) }
+        if forms[shown] == nil { forms[shown] = Self.form(skin, shown, quality, isShaded: isShaded) }
         body.geometry = forms[shown]
         slice()
     }
@@ -706,10 +734,10 @@ final class SkinScene {
         SCNGeometrySource(data: d, semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: s == .color ? 4 : 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
     }
     static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.green); case .fair: UIColor(CW.orange); case .weak: UIColor(CW.red) } }
-    static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil) -> SCNGeometry {
+    static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil, isShaded: Bool = false) -> SCNGeometry {
         let n = s.positions.count
         var sources = [source(s.positions.withUnsafeBytes { Data($0) }, .vertex, n)]
-        if look == .relief || look == .trust { sources.append(source(s.normals.withUnsafeBytes { Data($0) }, .normal, n)) }
+        if look == .relief || look == .trust || isShaded { sources.append(source(s.normals.withUnsafeBytes { Data($0) }, .normal, n)) }
         if look == .trust, let q = quality {
             let c = Quality.Grade.allCases.map { g in var r: CGFloat = 0, v: CGFloat = 0, b: CGFloat = 0; colour(g).getRed(&r, green: &v, blue: &b, alpha: nil); return SIMD4<Float>(powf(Float(r), 2.2), powf(Float(v), 2.2), powf(Float(b), 2.2), 1) }
             sources.append(source(q.grades.map { c[$0.rawValue] }.withUnsafeBytes { Data($0) }, .color, n))
@@ -724,7 +752,7 @@ final class SkinScene {
             e.pointSize = 0.01; e.minimumPointScreenSpaceRadius = 1; e.maximumPointScreenSpaceRadius = 6
         } else { e = SCNGeometryElement(data: s.triangles.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: s.triangles.count / 3, bytesPerIndex: 4) }
         let g = SCNGeometry(sources: sources, elements: [e]), m = SCNMaterial()
-        m.lightingModel = look == .relief || look == .trust ? .lambert : .constant
+        m.lightingModel = look == .relief || look == .trust || (isShaded && look == .colours) ? .lambert : .constant
         m.diffuse.contents = look == .relief ? UIColor(white: 0.75, alpha: 1) : UIColor.white
         clip(m)
         g.materials = [m]
