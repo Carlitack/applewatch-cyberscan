@@ -187,6 +187,8 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
     /// Vue d'avant une feuille, et vue pendant.
     @ObservationIgnored private var rest: (before: simd_float4x4, after: simd_float4x4)?
     @ObservationIgnored private lazy var mover = UIPanGestureRecognizer(target: self, action: #selector(slide))
+    /// Dans la fiche, un geste vers le haut ou le bas fait défiler la page ; de côté, il tourne la maquette.
+    @ObservationIgnored private lazy var pager = UIPanGestureRecognizer()
     @ObservationIgnored private var drag: (id: UUID, from: F3, centre: V2)?
 
     override init() {
@@ -240,6 +242,11 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
             mover.maximumNumberOfTouches = 1; mover.delegate = self
             for g in view.gestureRecognizers ?? [] where g !== mover { if !(g is UITapGestureRecognizer) { g.require(toFail: mover) } }
             view.addGestureRecognizer(mover)
+            if !isFramed {
+                pager.maximumNumberOfTouches = 1; pager.delegate = self
+                for g in view.gestureRecognizers ?? [] where g is UIPanGestureRecognizer { g.require(toFail: pager) }
+                view.addGestureRecognizer(pager)
+            }
         }
         if isFirst { aim(fromAbove: false, animated: false) }
         // Un meuble effacé ailleurs n'est plus choisi.
@@ -417,10 +424,13 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
     // MARK: Glisser un meuble
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === pager { let v = pager.velocity(in: view); return abs(v.y) > abs(v.x) }
         guard g === mover else { return true }
         guard !isMeasuring, onMove != nil, case .item(let id) = choice, let h = found(g.location(in: view)), item(h.node) == id else { return false }
         return true
     }
+    /// La page défile sous le même doigt.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { g === pager && other.view !== view }
     @objc private func slide(_ g: UIPanGestureRecognizer) {
         guard let plan else { return }
         switch g.state {
