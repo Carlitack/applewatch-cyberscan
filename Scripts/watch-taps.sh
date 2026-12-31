@@ -15,14 +15,17 @@ xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl privacy "$udid" grant location $id
 # Lieu public : la tour Eiffel.
 xcrun simctl location "$udid" set 48.85837,2.294481
-rm -rf build/taps.xcresult
-# ESSAIS : « TapTests/testUn TapTests/testDeux » pour n'en lancer que certains.
+rm -rf build/taps.xcresult; touch build/taps.debut
+# ESSAIS : « TapTests/testUn TapTests/testDeux » pour n'en lancer que certains. PASSAGES : les répète, pour un échec rare.
 only=(); for t in ${ESSAIS:-}; do only+=("-only-testing:CyberWatchWatchUITests/$t"); done
+[ "${PASSAGES:-1}" = 1 ] || only+=(-test-iterations "$PASSAGES")
 xcodebuild test ${only[@]+"${only[@]}"} -project Apps/CyberWatch.xcodeproj -scheme "CyberWatch Watch App" -destination "platform=watchOS Simulator,id=$udid" \
   -derivedDataPath build/wdd -resultBundlePath build/taps.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > "$out/taps.log" 2>&1
 code=$?
 grep -E "^COURONNE|error:|Test Case|Executed|\*\* TEST" "$out/taps.log" | sort -u
-[ $code = 0 ] || tail -30 "$out/taps.log"
+# Une app fermée toute seule ne laisse qu'un « bouton introuvable » : son rapport dit où. macOS met quelques secondes à l'écrire.
+[ $code = 0 ] || { tail -30 "$out/taps.log"; sleep 10; }
+find ~/Library/Logs/DiagnosticReports -name 'CyberWatch*.ips' -newer build/taps.debut -exec cp {} "$out/" \; 2>/dev/null
 xcrun xcresulttool export attachments --path build/taps.xcresult --output-path build/taps > /dev/null 2>&1
 python3 - "$out" <<'P'
 import json,re,shutil,sys
