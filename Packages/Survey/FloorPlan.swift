@@ -400,6 +400,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             return (s.0 + r.area - (h?.low ?? 0), s.1 + (h?.low ?? 0), s.2 + (h?.margin ?? 0))
         }
     }
+    /// Hauteur d'une pièce telle que scannée.
+    func surveyed(_ room: UUID) -> Double? { surveyed.rooms.first { $0.id == room }?.height }
     /// Plafonds, trois points par triangle, vus d'en dessous : avec leurs pentes là où elles ont été relevées.
     public var ceilingTriangles: [V3] {
         rooms.flatMap { r -> [V3] in

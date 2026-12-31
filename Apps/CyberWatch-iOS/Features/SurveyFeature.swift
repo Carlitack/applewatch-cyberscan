@@ -187,6 +187,7 @@ struct BuildingView: View {
             }
             NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
             NavigationLink { TakeoffView(plan: p) } label: { fact("Métré", Units.squareMetres(p.takeoffs.reduce(0) { $0 + $1.walls }) + " de murs", "peinture, sol, plinthes, ouvertures") }
+            NavigationLink { FitView(plan: p, storey: storey) } label: { Label("Ce meuble passe-t-il ?", systemImage: "sofa") }
             ForEach(p.checks) { c in
                 check(p, c)
             }

@@ -165,6 +165,16 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 - Les pentes du plafond sont comptées là où il a été assez vu ; ailleurs, il est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
 - Dans la maquette IFC, un mur dont l'épaisseur est inconnue en reçoit une de 10 cm, et le fichier le dit.
 
+## Ce meuble passe-t-il ?
+
+Dans un plan, touchez **Ce meuble passe-t-il ?**, donnez ses dimensions, d'où il part et où il va. L'app cherche une place contre un mur, puis un chemin par les portes et les virages, meuble debout, couché ou dressé.
+
+- **Il passe** : il reste au moins 5 cm partout, une fois retirés les 4 cm d'une porte ouverte.
+- **C'est juste** : l'écart est plus petit que l'erreur possible du scan. Mesurez au mètre ruban.
+- **Il ne passe pas** : l'app dit ce qui l'arrête, et si dégonder une porte ou pousser des meubles suffit.
+
+Le meuble est porté à plat, sans être incliné. L'escalier n'est pas vérifié. Dans un couloir en L de 1 m, la longueur limite trouvée tombe à 3 cm au plus de la formule exacte (2√2 − 2 × largeur) ; l'essai porte sur des plans calculés, pas sur un vrai déménagement.
+
 ## Combles et plafonds en pente
 
 Pendant le scan, visez aussi le plafond : l'app relève sa hauteur tous les 10 cm. S'il est en pente, ou s'il descend sous 1,80 m, la fiche de la pièce donne sa pente, le sol sous 1,80 m et la surface restante. Une ligne orange sur le plan montre où le plafond passe à 1,80 m. Le volume, la peinture du plafond et celle des pignons en tiennent compte.

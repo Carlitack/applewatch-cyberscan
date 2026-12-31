@@ -143,6 +143,17 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<5 where !door.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(door.exists, "la porte manque au tableau"); shot("71-ouvertures")
         app.navigationBars.buttons.firstMatch.tap()
+        // Un canapé passe tout juste une porte de 90 cm, un lave-linge sans peine.
+        let furniture = app.buttons["Ce meuble passe-t-il ?"].firstMatch
+        XCTAssertTrue(furniture.waitForExistence(timeout: 20)); furniture.tap()
+        func answer(_ start: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+        XCTAssertTrue(app.buttons["Vérifier"].waitForExistence(timeout: 20)); app.buttons["Vérifier"].tap()
+        XCTAssertTrue(answer("C'est juste").waitForExistence(timeout: 60), "pas de réponse pour le canapé"); shot("73-meuble")
+        app.swipeUp(); sleep(1); shot("73b-meuble-trajet"); app.swipeDown()
+        app.buttons["Choisir un meuble courant"].tap(); app.buttons["Lave-linge"].tap()
+        XCTAssertTrue(app.buttons["Vérifier"].waitForExistence(timeout: 20)); app.buttons["Vérifier"].tap()
+        XCTAssertTrue(answer("Il passe").waitForExistence(timeout: 60), "pas de réponse pour le lave-linge")
+        app.navigationBars.buttons.firstMatch.tap()
         let room = app.staticTexts["Salon"].firstMatch
         for _ in 0..<5 where !room.isHittable { app.swipeUp(velocity: .slow) }
         room.tap()

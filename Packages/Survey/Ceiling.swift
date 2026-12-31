@@ -233,6 +233,12 @@ public struct Ceiling: Codable, Sendable, Equatable {
         }
     }
 
+    /// Hauteur sous plafond en un point du plan.
+    func reader(scale: Double) -> ((V2) -> Double)? {
+        guard let v = filled() else { return nil }
+        return { Self.read(v, columns, rows, ($0 - origin) / Self.cell) * scale }
+    }
+
     /// Entre quatre centres de carreaux.
     private static func read(_ v: [Double], _ columns: Int, _ rows: Int, _ g: V2) -> Double {
         let x = min(max(g.x - 0.5, 0), Double(columns - 1)), y = min(max(g.y - 0.5, 0), Double(rows - 1)), c = min(Int(x), max(0, columns - 2)), r = min(Int(y), max(0, rows - 2))

@@ -291,7 +291,7 @@ struct PlanEditView: View {
 }
 
 /// Longueur en mètres, au clavier ou centimètre par centimètre.
-private struct LengthRow: View {
+struct LengthRow: View {
     let title: String, value: Double
     var field: FocusState<String?>.Binding
     let set: (Double) -> Void
