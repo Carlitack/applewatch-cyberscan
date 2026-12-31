@@ -7,10 +7,26 @@ import SwiftUI
 // MARK: Scan en cours
 
 struct FreeScanView: View {
+    let survey: SurveyModel
+    /// Continue le brouillon au lieu d'en commencer un.
+    var isResuming = false
+    @State private var model: FreeScanModel?
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let model { FreeScanScreen(model: model) }
+        }
+        // La caméra ne s'allume qu'à l'ouverture de l'écran, une seule fois.
+        .onAppear { if model == nil { model = FreeScanModel(survey, resuming: isResuming ? survey.draft : nil) } }
+    }
+}
+
+private struct FreeScanScreen: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var model: FreeScanModel
+    @Environment(\.scenePhase) private var scenePhase
+    let model: FreeScanModel
     @State private var isLeaving = false
-    init(survey: SurveyModel) { _model = State(initialValue: FreeScanModel(survey)) }
+    @State private var isReplacing = false
 
     var body: some View {
         if let id = model.finished { CaptureView(id: id) }
@@ -33,13 +49,26 @@ struct FreeScanView: View {
             }.animation(.snappy, value: model.advice?.text)
         }
         .navigationTitle("Scan 3D").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
-        // Un retour par mégarde perdrait le scan.
         .navigationBarBackButtonHidden(model.hasStarted)
-        .toolbar { if model.hasStarted, model.phase == .scanning || model.phase == .paused { ToolbarItem(placement: .topBarLeading) { Button("Abandonner") { model.pause(); isLeaving = true } } } }
-        .confirmationDialog("Abandonner ce scan ? Il ne sera pas gardé.", isPresented: $isLeaving, titleVisibility: .visible) { Button("Abandonner le scan", role: .destructive) { dismiss() } }
+        .toolbar { if model.hasStarted, model.phase == .scanning || model.phase == .paused { ToolbarItem(placement: .topBarLeading) { Button("Quitter") { model.pause(); isLeaving = true } } } }
+        .confirmationDialog(model.isCompletion ? "Le scan d'origine est gardé dans tous les cas." : "Quitter ce scan ?", isPresented: $isLeaving, titleVisibility: .visible) {
+            Button("Continuer plus tard") { dismiss() }
+            Button(model.isCompletion ? "Effacer les ajouts" : "Effacer ce scan", role: .destructive) { model.abandon(); dismiss() }
+            Button("Rester", role: .cancel) {}
+        }
+        .confirmationDialog("Un scan interrompu attend. En commencer un autre l'effacera.", isPresented: $isReplacing, titleVisibility: .visible) {
+            Button("Effacer et commencer", role: .destructive) { Task { await model.start() } }
+            Button("Annuler", role: .cancel) {}
+        }
+        // Avant de passer à une autre app : iOS peut fermer celle-ci à tout moment.
+        .onChange(of: scenePhase) { if scenePhase != .active { shelter() } }
         .task { await model.appear() }
         .onDisappear { model.disappear() }
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
+    }
+    private func shelter() {
+        let app = UIApplication.shared, id = app.beginBackgroundTask(withName: "Scan en cours")
+        Task { await model.save(); app.endBackgroundTask(id) }
     }
     @ViewBuilder private func controls(_ fineness: Binding<FreeScanModel.Fineness>, _ photos: Binding<Bool>) -> some View {
         switch model.phase {
@@ -47,16 +76,17 @@ struct FreeScanView: View {
             Picker("Taille", selection: fineness) { ForEach(FreeScanModel.Fineness.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             Text(model.fineness.advice).font(.callout).foregroundStyle(CW.secondary)
             Toggle(isOn: photos) { VStack(alignment: .leading) { Text("Garder les photos"); Text("Pour un rendu net. Elles restent sur cet iPhone.").font(.caption).foregroundStyle(CW.secondary) } }
-            main("Commencer", "viewfinder") { Task { await model.start() } }
+            main("Commencer", "viewfinder") { if model.survey.draft != nil { isReplacing = true } else { Task { await model.start() } } }
         case .scanning:
             progress
-            Text("Vert : bien relevé. Orange : à revoir de plus près. Sans couleur : pas encore vu.").font(.caption).foregroundStyle(CW.secondary)
+            Text(model.isPlacing ? "Je cherche l'endroit exact dans le scan déjà fait. Rien ne s'ajoute avant d'être sûr." : "Vert : bien relevé. Orange : à revoir de plus près. Sans couleur : pas encore vu.").font(.caption).foregroundStyle(CW.secondary)
             HStack {
                 side("Pause", "pause.fill") { model.pause() }
                 main("Terminer", "checkmark") { Task { await model.finish() } }
             }
         case .paused:
             progress
+            if model.isPlacing { Text("Pour continuer, revenez là où le scan a déjà été fait, avec la même lumière.").font(.caption).foregroundStyle(CW.secondary) }
             HStack {
                 side("Reprendre", "play.fill") { Task { await model.start() } }
                 main("Terminer", "checkmark") { Task { await model.finish() } }
@@ -117,6 +147,9 @@ struct CaptureView: View {
     @State private var file: ExportFile?
     @State private var isExporting = false
     @State private var isEditing = false
+    @State private var isOpening = false
+    @State private var isCompleting = false
+    @State private var isWaiting = false
     @State private var augmented: URL?
 
     var body: some View {
@@ -138,6 +171,7 @@ struct CaptureView: View {
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
+                if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
@@ -147,6 +181,8 @@ struct CaptureView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
+        .navigationDestination(isPresented: $isCompleting) { FreeScanView(survey: app.survey, isResuming: true) }
+        .alert("Un scan interrompu attend déjà", isPresented: $isWaiting) { Button("OK") {} } message: { Text("Reprenez-le ou effacez-le d'abord, dans l'onglet Scanner.") }
         .alert("Nom du scan", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
             Button("Enregistrer") { app.survey.renameCapture(id, to: name) }
@@ -160,6 +196,11 @@ struct CaptureView: View {
         .confirmationDialog("Supprimer ce scan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { app.survey.deleteCapture(id); dismiss() }
         }
+    }
+    private func complete(_ c: Capture) {
+        guard app.survey.draft == nil else { isWaiting = true; return }
+        isOpening = true
+        Task { isCompleting = await app.survey.extend(c) != nil; isOpening = false }
     }
     private func panel(_ c: Capture) -> some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -185,6 +185,28 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
     }
 
+    /// Un scan quitté en route attend dans l'onglet Scanner, puis se termine.
+    func testInterruptedScanWaitsAndResumes() {
+        open("Scanner")
+        button("Scan 3D libre").tap()
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 10)); app.buttons["Commencer"].tap()
+        let photos = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[1-9][0-9] photos'")).firstMatch
+        XCTAssertTrue(photos.waitForExistence(timeout: 90), "aucune photo n'est gardée")
+        app.buttons["Quitter"].tap()
+        XCTAssertTrue(app.buttons["Continuer plus tard"].waitForExistence(timeout: 5)); sleep(1); shot("89-scan3d-quitter")
+        app.buttons["Continuer plus tard"].tap()
+        XCTAssertTrue(app.staticTexts["Scan interrompu"].waitForExistence(timeout: 20), "le scan quitté n'attend pas"); sleep(1); shot("89b-scan3d-interrompu")
+        app.buttons["Reprendre ce scan"].tap()
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 30)); sleep(1); shot("89c-scan3d-repris")
+        app.buttons["Reprendre"].tap()
+        XCTAssertTrue(app.staticTexts["Vert : bien relevé. Orange : à revoir de plus près. Sans couleur : pas encore vu."].waitForExistence(timeout: 90), "la suite ne retrouve pas sa place"); shot("89d-scan3d-place")
+        app.buttons["Terminer"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Scan interrompu"].exists)
+    }
+
     /// Scan 3D libre : une pièce inventée passe par le vrai moteur, est gardée, regardée, mesurée, puis partagée.
     func testFreeScanIsBuiltKeptAndMeasured() {
         open("Scanner")

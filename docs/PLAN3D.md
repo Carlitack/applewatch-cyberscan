@@ -37,6 +37,22 @@ Pendant le scan, l'app prend aussi des photos nettes, bien réparties. À la fin
 
 Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
 
+### Interrompre, reprendre, compléter
+
+Le scan en cours s'enregistre tout seul toutes les 30 secondes, à chaque pause et quand vous quittez l'app. Après une coupure, l'onglet **Scanner** affiche **Scan interrompu** :
+
+1. Touchez **Reprendre ce scan**, puis **Reprendre**.
+2. Revenez là où vous aviez déjà scanné et visez un coin, avec le sol.
+3. Quand la légende verte et orange revient, continuez : la suite est posée sur la surface déjà faite.
+
+Rien ne s'ajoute tant que l'app n'est pas sûre de l'endroit. Vous pouvez aussi **Terminer** tel quel.
+
+**Plus** › **Compléter ce scan** rouvre un scan déjà gardé, le jour même ou plus tard. Le résultat est un nouveau scan ; l'original ne change pas. La pièce doit être restée à peu près la même, avec une lumière proche.
+
+Pour cela, chaque scan garde son volume de travail sur l'iPhone (17 à 43 Mo pour les pièces essayées). Il n'est ni dans iCloud, ni dans la sauvegarde de l'app : un scan restauré se regarde, se mesure et se partage, mais ne se complète plus.
+
+Sur trois vraies pièces relevées par iPad, avec un décalage ajouté exprès de quelques centimètres, la reprise a retrouvé sa place à moins d'un millimètre dans 57 essais sur 72. Dans les 15 autres, l'image montrait trop peu de choses et l'app a refusé au lieu de se tromper. Le repérage d'ARKit d'un jour à l'autre n'a pas encore été essayé sur un iPhone.
+
 Comparé à un scanner laser dans 15 pièces d'[ARKitScenes](https://github.com/apple/ARKitScenes) (iPad Pro, finesse de 1 cm) :
 
 | | Surface de CYBER WATCH | Surface d'Apple (ARKit) |

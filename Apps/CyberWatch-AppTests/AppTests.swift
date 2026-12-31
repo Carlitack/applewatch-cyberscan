@@ -107,15 +107,52 @@ final class AppTests: XCTestCase {
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
     }
 
+    /// Un scan coupé au milieu reprend dans un nouvel écran, alors que le téléphone se repère cinq centimètres à côté.
+    func testInterruptedScanResumesInPlace() async throws {
+        let a = try app(), first = FreeScanModel(a.survey)
+        func wait(_ what: String, _ done: () -> Bool) async throws { for _ in 0..<600 where !done() { try await Task.sleep(for: .milliseconds(100)) }; XCTAssertTrue(done(), what) }
+        first.keepsPhotos = true
+        await first.appear(); await first.start()
+        try await wait("le scan n'avance pas") { first.photos >= 20 }
+        first.pause(); await first.save(); first.disappear()
+        let kept = try XCTUnwrap(a.survey.draft), before = first.area
+        XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos)
+        // Comme après une fermeture de l'app : seul le disque compte.
+        let next = FreeScanModel(a.survey, resuming: try XCTUnwrap(a.survey.archive.draft()))
+        await next.appear()
+        XCTAssertNil(next.problem); XCTAssertEqual(next.phase, .paused); XCTAssertTrue(next.isPlacing)
+        XCTAssertGreaterThan(next.area, before * 0.95); XCTAssertEqual(next.photos, kept.views.count)
+        await next.start()
+        try await wait("la suite ne retrouve pas sa place") { !next.isPlacing }
+        try await wait("la suite ne s'ajoute pas") { next.photos >= kept.views.count + 8 }
+        await next.finish()
+        let c = try XCTUnwrap(next.finished.flatMap(a.survey.capture))
+        // Mal placée, la suite épaissirait les murs de cinq centimètres.
+        for (seen, real) in [(c.size.x, 3.0), (c.size.y, 2.4), (c.size.z, 2.6)] { XCTAssertEqual(seen, real, accuracy: 0.035) }
+        XCTAssertNil(a.survey.draft); XCTAssertNil(a.survey.archive.draft()); XCTAssertEqual(a.survey.archive.viewpoints(c.id).count, next.photos); XCTAssertTrue(a.survey.archive.hasPainting(c.id))
+
+        // Complété un autre jour, puis abandonné : l'original ne change pas. Sans caméra, ARKit ne donne aucun repère : un faux fichier en tient lieu.
+        XCTAssertFalse(a.survey.archive.canExtend(c.id))
+        try Data([1]).write(to: a.survey.archive.skin(c.id).deletingLastPathComponent().appending(path: "reperes.bin"))
+        let more = await a.survey.extend(c), again = FreeScanModel(a.survey, resuming: try XCTUnwrap(more))
+        await again.appear()
+        XCTAssertTrue(again.isCompletion); XCTAssertGreaterThan(again.area, before)
+        again.abandon()
+        try await wait("le brouillon n'est pas effacé") { a.survey.draft == nil }
+        XCTAssertEqual(try a.survey.archive.loadSkin(c.id).positions.count, c.points)
+    }
+
     /// Des photos JPEG passent par le recalage, le placage, le disque et la vue ; le fichier de réalité augmentée est relu par les outils d'Apple.
     func testPhotosDressTheScan() async throws {
         let a = try app(), v = Volume(voxel: 0.04), room = ExampleRoom()
         for i in 0..<ExampleRoom.count { v.add(room.frame(i, noise: 0)) }
-        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), album = PhotoAlbum()
+        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), album = PhotoAlbum(a.survey.archive)
+        try a.survey.archive.startDraft()
         for i in 0..<ExampleRoom.count { let n = await album.add(room.photo(i)); XCTAssertEqual(n, i + 1) }
-        let isKept = await a.survey.store(c, s, thumbnail: nil), shots = await album.close(turn: 0), archive = a.survey.archive
+        let isKept = await a.survey.store(c, s, thumbnail: nil), views = await album.views, archive = a.survey.archive
         XCTAssertTrue(isKept)
-        await a.survey.dress(c, s, files: shots.files, views: shots.views)
+        await a.survey.close(into: c, views: views)
+        await a.survey.dress(c, s)
         XCTAssertNil(a.services.message); XCTAssertTrue(archive.hasPainting(c.id)); XCTAssertNotNil(UIImage(contentsOfFile: archive.thumbnail(c.id).path))
         let (p, images) = try await SurveyModel.painting(archive, c.id)
         XCTAssertGreaterThan(p.covered, 0.6); XCTAssertEqual(images.count, p.pages.count)
@@ -232,7 +269,9 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(pages[1].contains("Niveau 2"), pages[1])
         XCTAssertTrue(pages[2].contains("44,0 m²") && pages[2].contains("Mur 4") && pages[2].contains("0,90 m × 2,04 m"), pages[2])
         XCTAssertTrue(pages.dropFirst(2).contains { $0.contains("Portes et fenêtres") && $0.contains("P1") }, "le tableau des ouvertures manque")
-        XCTAssertTrue(pages.last?.contains("Murs vus de face") == true && pages.last?.contains("0,90 × 2,04") == true, pages.last ?? "")
+        // La porte est sur le deuxième mur du salon, donc sur la première de ces pages.
+        let fronts = pages.filter { $0.contains("Murs vus de face") }, door = fronts.first ?? ""
+        XCTAssertEqual(fronts.count, 3); XCTAssertTrue(door.contains("Mur 2, Salon") && door.contains("0,90 × 2,04"), door.replacingOccurrences(of: "\n", with: " | "))
         // À 1:50, un mètre mesure 2 cm sur le papier.
         XCTAssertEqual(PlanDrawing.perMetre(scale: 50) / 72 * 2.54, 2, accuracy: 1e-9)
         let a = XCTAttachment(data: PlanDrawing.pdf(b), uniformTypeIdentifier: "com.adobe.pdf")

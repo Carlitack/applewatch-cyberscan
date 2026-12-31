@@ -18,6 +18,8 @@ final class SurveyModel {
     private(set) var buildings: [Building] = [] { didSet { onBuildingsChange?() } }
     private(set) var measures: [KeptMeasure] = []
     private(set) var captures: [Capture] = []
+    /// Scan 3D interrompu, à reprendre ou à effacer.
+    private(set) var draft: Draft?
     @ObservationIgnored var onBuildingsChange: (() -> Void)?
     @ObservationIgnored var onStatus: ((SurveyStatus) -> Void)?
     @ObservationIgnored private weak var station: (any SurveyStation)?
@@ -60,7 +62,7 @@ final class SurveyModel {
     #endif
 
     func reload() {
-        do { buildings = try archive.load(); measures = try archive.measures(); captures = try archive.loadCaptures() }
+        do { buildings = try archive.load(); measures = try archive.measures(); captures = try archive.loadCaptures(); draft = archive.draft() }
         catch { services.message = error.localizedDescription }
     }
     /// Erreur d'échelle de cet iPhone, apprise des murs déjà vérifiés au mètre.
@@ -94,6 +96,28 @@ final class SurveyModel {
         } catch { report("Le scan n'a pas pu être gardé : \(error.localizedDescription)"); return false }
         captures.insert(c, at: 0)
         return true
+    }
+    /// Range les photos, le volume et les repères du brouillon avec le scan gardé. `views` : positions tournées comme sa surface.
+    func close(into c: Capture, views: [Viewpoint]) async {
+        let archive = archive
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                if !views.isEmpty { try archive.take(photos: views.indices.map { archive.draftPhoto($0) }, views, for: c.id) }
+                try archive.closeDraft(into: c.id)
+            }.value
+        } catch { report("Le scan est gardé, mais pas toutes ses photos : \(error.localizedDescription)") }
+        draft = archive.draft()
+    }
+    func saved(_ d: Draft) { draft = d }
+    func deleteDraft() { services.attempt { try archive.deleteDraft(); draft = nil } }
+    /// Rouvre un scan gardé pour y ajouter ce qui manque. L'original n'est pas touché. Vide en cas d'échec.
+    func extend(_ c: Capture) async -> Draft? {
+        let archive = archive, fineness = FreeScanModel.Fineness.nearest(c.voxel).rawValue
+        do {
+            let d = try await Task.detached(priority: .userInitiated) { try archive.extend(c, fineness: fineness) }.value
+            draft = d
+            return d
+        } catch { report("Ce scan n'a pas pu être rouvert : \(error.localizedDescription)"); deleteDraft(); return nil }
     }
     func renameCapture(_ id: UUID, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)

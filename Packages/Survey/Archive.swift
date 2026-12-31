@@ -134,7 +134,7 @@ public struct SurveyArchive: Sendable {
         default: try Zip.write(p.usdz(pages), to: url, align: 64)
         }
     }
-    private func keepLocal(_ u: URL) throws {
+    func keepLocal(_ u: URL) throws {
         #if canImport(Darwin)
         var url = u, v = URLResourceValues()
         v.isExcludedFromBackup = true

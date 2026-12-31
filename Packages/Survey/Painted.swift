@@ -23,6 +23,8 @@ public struct PhotoPicker: Sendable {
     private var kept: [(place: V3, look: V3)] = []
     private var last: (time: Double, pose: Pose)?
     public init(step: Double = 0.12, most: Int = 400) { self.step = step; self.most = most }
+    /// Photos déjà prises, à la reprise d'un scan.
+    public mutating func remember(_ v: [Viewpoint]) { kept += v.map { ($0.camera.pose.center, $0.camera.pose.z) } }
 
     /// À appeler à chaque image. `exposure` en secondes, `focal` en pixels de la photo.
     public mutating func wants(_ p: Pose, at t: Double, exposure: Double, focal: Double) -> Bool {

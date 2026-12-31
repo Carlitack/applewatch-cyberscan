@@ -71,9 +71,12 @@ private struct ProjectRow: View {
 /// Choix de ce qu'on scanne.
 struct ScannerView: View {
     @Environment(AppModel.self) private var app
+    @State private var isResuming = false
+    @State private var isErasing = false
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if let d = app.survey.draft { interrupted(d) }
                 card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge") { ScanView(survey: app.survey) }
                 card("Scan 3D libre", "Pièce, meuble ou objet en couleurs, à regarder sous tous les angles", "cube.transparent") { FreeScanView(survey: app.survey) }
                 card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler") { MeterView(survey: app.survey) }
@@ -82,6 +85,20 @@ struct ScannerView: View {
             }.padding()
         }
         .background(CW.background).navigationTitle("Scanner")
+        .navigationDestination(isPresented: $isResuming) { FreeScanView(survey: app.survey, isResuming: true) }
+        .confirmationDialog("Effacer ce scan interrompu ?", isPresented: $isErasing, titleVisibility: .visible) { Button("Effacer", role: .destructive) { app.survey.deleteDraft() } }
+    }
+    private func interrupted(_ d: Draft) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Scan interrompu", systemImage: "pause.circle.fill").font(.title3.bold()).foregroundStyle(CW.orange)
+            Text("\(Units.squareMetres(d.area)) relevés, commencé le \(d.startedAt.formatted(.dateTime.day().month().hour().minute())). Rien n'est perdu.").font(.subheadline).foregroundStyle(CW.secondary)
+            HStack {
+                Button("Effacer", role: .destructive) { isErasing = true }.buttonStyle(.bordered)
+                Button { isResuming = true } label: { Text("Reprendre ce scan").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            }.controlSize(.large)
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(CW.surface, in: .rect(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(CW.orange.opacity(0.6)))
     }
     private func card(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ destination: @escaping () -> some View) -> some View {
         NavigationLink(destination: destination) {

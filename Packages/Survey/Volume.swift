@@ -8,6 +8,8 @@ public struct DepthFrame: Sendable {
     public var depth: [Float], confidence: [UInt8]
     /// Rouge, vert, bleu, ligne par ligne. Même cadrage que la profondeur, à sa propre taille.
     public var colour: [UInt8], colourWidth: Int, colourHeight: Int
+    /// Part de cette image dans la moyenne : moins si le téléphone tournait vite.
+    public var weight: Float = 1
     public init(camera: DepthCamera, width: Int, height: Int, depth: [Float], confidence: [UInt8], colour: [UInt8] = [], colourWidth: Int = 0, colourHeight: Int = 0) {
         self.camera = camera; self.width = width; self.height = height; self.depth = depth; self.confidence = confidence
         self.colour = colour; self.colourWidth = colourWidth; self.colourHeight = colourHeight
@@ -29,7 +31,7 @@ public final class Volume: @unchecked Sendable {
     /// Blocs au maximum : au-delà, plus rien de nouveau n'est ajouté.
     public let limit: Int
     private(set) var index: [Key: Int32] = [:], keys: [Key] = [], blocks: [UnsafeMutablePointer<Voxel>] = []
-    private var stamp: [Int32] = [], changed: Set<Int32> = [], turn: Int32 = 0
+    private var changed: Set<Int32> = []
     public private(set) var frames = 0
 
     /// `voxel` : 1 cm pour une pièce ou un objet, 2 cm pour un logement.
@@ -42,10 +44,22 @@ public final class Volume: @unchecked Sendable {
     /// Mémoire occupée, en octets.
     public var footprint: Int { blocks.count * Self.cells * MemoryLayout<Voxel>.stride }
 
+    /// Nouveau bloc vide. Rien si la place existe déjà ou si le volume est plein.
+    @discardableResult func insert(_ k: Key) -> UnsafeMutablePointer<Voxel>? {
+        guard blocks.count < limit, index[k] == nil else { return nil }
+        index[k] = Int32(blocks.count)
+        let b = UnsafeMutablePointer<Voxel>.allocate(capacity: Self.cells)
+        b.initialize(repeating: Voxel(), count: Self.cells)
+        blocks.append(b); keys.append(k)
+        return b
+    }
+    /// Volume relu d'un fichier : tout est à redessiner.
+    func resume(after n: Int) { frames = n; changed = Set(blocks.indices.map { Int32($0) }) }
+
     // MARK: Ajout d'une image
 
     /// Pour chaque pixel : de combien une distance le long de l'axe se réduit en distance à la surface. Nul : pixel écarté.
-    private static func slants(_ f: DepthFrame, reach: Float) -> [Float] {
+    static func slants(_ f: DepthFrame, reach: Float) -> [Float] {
         let w = f.width, h = f.height, fx = Float(f.camera.fx), fy = Float(f.camera.fy), cx = Float(f.camera.cx), cy = Float(f.camera.cy)
         var out = [Float](repeating: 0, count: w * h)
         guard w > 4, h > 4 else { return out }
@@ -69,7 +83,7 @@ public final class Volume: @unchecked Sendable {
 
     public func add(_ f: DepthFrame) {
         guard f.depth.count == f.width * f.height, f.confidence.count == f.depth.count else { return }
-        frames += 1; turn += 1
+        frames += 1
         let slant = Self.slants(f, reach: reach)
         func single(_ p: V3) -> F3 { F3(Float(p.x), Float(p.y), Float(p.z)) }
         let pose = f.camera.pose, X = single(pose.x), Y = single(pose.y), Z = single(pose.z), O = single(pose.center)
@@ -85,13 +99,7 @@ public final class Volume: @unchecked Sendable {
                 let p = (O + ray * (z + s)) / size, k = Key(x: Int32(p.x.rounded(.down)), y: Int32(p.y.rounded(.down)), z: Int32(p.z.rounded(.down)))
                 if k == last { continue }
                 last = k
-                if index[k] == nil {
-                    guard blocks.count < limit else { continue }
-                    index[k] = Int32(blocks.count)
-                    let b = UnsafeMutablePointer<Voxel>.allocate(capacity: Self.cells)
-                    b.initialize(repeating: Voxel(), count: Self.cells)
-                    blocks.append(b); keys.append(k); stamp.append(0)
-                }
+                if index[k] == nil { insert(k) }
             }
         } }
 
@@ -156,7 +164,7 @@ public final class Volume: @unchecked Sendable {
                         // Devant la surface : rien à créer, mais ce qui s'y trouvait à tort s'efface.
                         if gap > band, e.pointee.weight == 0 { continue }
                         // De près, de face et sûr : compte plus. Derrière la surface : de moins en moins.
-                        var weight = min(tilt, 1) * (trust[n] >= 2 ? 1 : 0.2) / max(d * d, 0.25)
+                        var weight = frame.weight * min(tilt, 1) * (trust[n] >= 2 ? 1 : 0.2) / max(d * d, 0.25)
                         if gap < 0 { weight *= 1 + gap / band }
                         if gap > band { weight *= 0.5 }
                         let add = weight * Volume.scale, old = Float(e.pointee.weight), t = min(1, max(-1, gap / band)) * 32_000

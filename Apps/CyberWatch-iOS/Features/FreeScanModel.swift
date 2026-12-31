@@ -20,6 +20,7 @@ final class FreeScanModel: SurveyStation {
         var reach: Float { self == .object ? 2 : 4.5 }
         /// Une photo tous les combien, en mètres, et combien au plus.
         var picker: PhotoPicker { switch self { case .object: PhotoPicker(step: 0.06, most: 300); case .room: PhotoPicker(step: 0.12, most: 400); case .house: PhotoPicker(step: 0.18, most: 600) } }
+        static func nearest(_ voxel: Double) -> Self { allCases.min { abs(Double($0.voxel) - voxel) < abs(Double($1.voxel) - voxel) } ?? .room }
         var advice: String {
             switch self {
             case .object: "Détail de 5 mm. Restez entre 30 cm et 1 m, et tournez lentement tout autour, en haut puis en bas."
@@ -42,6 +43,8 @@ final class FreeScanModel: SurveyStation {
     private(set) var photos = 0
     /// Scan gardé, à ouvrir.
     private(set) var finished: UUID?
+    /// L'iPhone cherche où il est dans le scan déjà fait. Rien ne s'ajoute tant que ce n'est pas sûr.
+    private(set) var isPlacing = false
     let survey: SurveyModel
     let isDemonstration: Bool
 
@@ -56,21 +59,39 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var drawnAt = Date.distantPast
     @ObservationIgnored private var isFull = false
     @ObservationIgnored private let watcher = Relocalizer()
-    @ObservationIgnored private var album = PhotoAlbum()
+    @ObservationIgnored private var album: PhotoAlbum
     @ObservationIgnored private var picker = PhotoPicker()
+    @ObservationIgnored private var draft: Draft?
+    @ObservationIgnored private var landmarks: ARWorldMap?
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var savedAt = Date.distantPast
+    @ObservationIgnored private var isAbandoned = false
+    /// Petit écart entre le repère du téléphone et celui du scan, mesuré à la reprise.
+    @ObservationIgnored private var nudge = Nudge()
+    @ObservationIgnored private var sightings: [DepthFrame] = []
+    @ObservationIgnored private var sightedAt: TimeInterval = 0
+    #if DEBUG
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var shift = V3.zero
+    #endif
     @ObservationIgnored private var shooting: Task<Void, Never>?
     @ObservationIgnored private var isShooting = false
 
     static var isSupported: Bool { MeterModel.isSupported }
 
-    init(_ s: SurveyModel) {
+    /// `resuming` : brouillon à continuer.
+    init(_ s: SurveyModel, resuming: Draft? = nil) {
         survey = s
+        draft = resuming
+        album = PhotoAlbum(s.archive, views: resuming?.views ?? [])
         isDemonstration = s.isTesting && !Self.isSupported
         view.scene.rootNode.addChildNode(drawing)
         view.automaticallyUpdatesLighting = false
         view.session.delegate = watcher
+        watcher.onInterruption = { [weak self] in self?.interrupted() }
     }
     var hasStarted: Bool { builder != nil }
+    var isCompletion: Bool { draft?.source != nil }
 
     // MARK: Montre
 
@@ -96,19 +117,92 @@ final class FreeScanModel: SurveyStation {
 
     func appear() async {
         survey.open(self)
+        if let draft, builder == nil { await reopen(draft) }
         guard Self.isSupported else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else { problem = "Caméra refusée. Réglages › CYBER WATCH › Appareil photo."; return }
         UIApplication.shared.isIdleTimerDisabled = true
         let c = ARWorldTrackingConfiguration()
         c.frameSemantics = .sceneDepth
+        c.initialWorldMap = landmarks
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
     }
     func disappear() {
         loop?.cancel(); loop = nil
-        view.session.pause()
         UIApplication.shared.isIdleTimerDisabled = false
         survey.close(self)
-        Task { [album] in await album.discard() }
+        guard builder != nil, finished == nil, !isAbandoned else { return view.session.pause() }
+        Task { await save(); view.session.pause() }
+    }
+    /// Efface le scan en cours. Un scan complété garde son original.
+    func abandon() {
+        isAbandoned = true
+        pause()
+        let saving = saving
+        Task { await saving?.value; survey.deleteDraft() }
+    }
+
+    // MARK: Brouillon
+
+    /// Relit un scan interrompu et le montre tel qu'il était.
+    private func reopen(_ d: Draft) async {
+        phase = .working("Ouverture du scan")
+        fineness = Fineness(rawValue: d.fineness) ?? .room
+        let volume = survey.archive.draftVolume, map = survey.archive.draftMap
+        do {
+            let b = try await Task.detached(priority: .userInitiated) { try SkinBuilder(contentsOf: volume) }.value, r = await b.progress()
+            for t in r.tiles { show(t) }
+            area = r.area; builder = b
+        } catch { problem = "Ce scan ne peut pas être relu : \(error.localizedDescription)"; draft = nil; phase = .ready; return }
+        landmarks = await Task.detached(priority: .userInitiated) { Landmarks((try? Data(contentsOf: map)).flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: $0) }) }.value.map
+        elapsed = d.elapsed; photos = d.views.count; nudge = d.nudge ?? Nudge()
+        picker = fineness.picker; picker.remember(d.views)
+        isPlacing = true
+        if landmarks == nil, Self.isSupported { problem = "Les repères de ce scan manquent : vous pouvez le terminer, mais pas l'agrandir." }
+        #if DEBUG
+        turn = ExampleRoom.count / 2; shift = V3(0.04, -0.02, 0.03)
+        #endif
+        phase = .paused
+    }
+    /// Met le scan en cours à l'abri : une app fermée, une batterie vide ou un appel n'effacent rien.
+    func save() async {
+        if let saving { return await saving.value }
+        guard builder != nil, finished == nil, !isAbandoned else { return }
+        let t = Task { await write() }
+        saving = t
+        await t.value
+        saving = nil
+    }
+    private func write() async {
+        guard let builder, var d = draft else { return }
+        let archive = survey.archive, start = Date()
+        // Un grand logement s'écrit plus lentement : l'écriture ne prend jamais plus d'une seconde sur trente.
+        defer { savedAt = Date().addingTimeInterval(max(0, Date().timeIntervalSince(start) * 30 - 30)) }
+        do {
+            await shooting?.value
+            try await builder.write(to: archive.draftVolume)
+            d.elapsed = elapsed; d.area = area; d.views = await album.views; d.nudge = nudge.isNone ? nil : nudge
+            try archive.save(d)
+            // Les repères viennent après : s'ils manquent, le scan peut au moins être terminé.
+            guard !isPlacing, let marks = await currentLandmarks() else { return done(d) }
+            try await Task.detached(priority: .utility) { if let map = marks.map { try archive.save(draftMap: NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true)) } }.value
+            done(d)
+        } catch {
+            problem = "Le scan en cours n'a pas pu être protégé : \(error.localizedDescription)"
+        }
+    }
+    private func done(_ d: Draft) {
+        draft = d
+        if !isAbandoned, finished == nil { survey.saved(d) }
+    }
+    private func currentLandmarks() async -> Landmarks? {
+        guard Self.isSupported else { return nil }
+        return await withCheckedContinuation { (c: CheckedContinuation<Landmarks, Never>) in view.session.getCurrentWorldMap { @Sendable m, _ in c.resume(returning: Landmarks(m)) } }
+    }
+    /// Un appel ou une autre app a coupé la caméra : ARKit se repère à nouveau, à quelques centimètres près.
+    private func interrupted() {
+        guard builder != nil, finished == nil else { return }
+        isPlacing = true
+        sightings = []
     }
 
     /// Commence, ou reprend après une pause : le repérage n'a pas cessé, la suite s'ajoute au même endroit.
@@ -117,6 +211,9 @@ final class FreeScanModel: SurveyStation {
         problem = nil
         if builder == nil {
             guard Self.freeSpace > 1_000_000_000 else { problem = "Moins de 1 Go libre sur l'iPhone. Faites de la place avant de scanner."; return }
+            do { try survey.archive.startDraft() } catch { problem = "L'iPhone refuse d'écrire : \(error.localizedDescription)"; return }
+            let d = Draft(fineness: fineness.rawValue)
+            draft = d; survey.saved(d); savedAt = Date()
             builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach)
             picker = fineness.picker
         }
@@ -124,21 +221,13 @@ final class FreeScanModel: SurveyStation {
         last = nil
         loop?.cancel()
         loop = Task { [weak self] in
-            var turn = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled, let self else { return }
-                elapsed += 0.1
+                if !isPlacing { elapsed += 0.1 }
+                if savedAt.timeIntervalSinceNow < -30, saving == nil { Task { await self.save() } }
                 #if DEBUG
-                if isDemonstration {
-                    if !isBusy, !isShooting, turn < ExampleRoom.count {
-                        let i = turn
-                        turn += 1
-                        feed(ExampleRoom().frame(i))
-                        if keepsPhotos { shoot { await $0.add(ExampleRoom().photo(i)) } }
-                    }
-                    continue
-                }
+                if isDemonstration { demonstrate(); continue }
                 #endif
                 look()
             }
@@ -149,30 +238,48 @@ final class FreeScanModel: SurveyStation {
         loop?.cancel(); loop = nil
         set(nil)
         phase = .paused
+        Task { await save() }
     }
+    #if DEBUG
+    /// Sans LiDAR : une pièce inventée. À la reprise, elle arrive décalée de quelques centimètres, comme en vrai.
+    private func demonstrate() {
+        guard !isBusy, !isShooting, turn < ExampleRoom.count else { return }
+        let i = turn
+        turn += 1
+        var f = ExampleRoom().frame(i)
+        f.camera.pose.center += shift
+        if isPlacing { return place(f) }
+        feed(f)
+        if keepsPhotos { shoot { await $0.add(ExampleRoom().photo(i)) } }
+    }
+    #endif
     func finish() async {
         guard phase == .scanning || phase == .paused, let builder else { return }
         pause()
         phase = .working("Assemblage de la surface")
         await building?.value
         await shooting?.value
+        // Le brouillon contient alors tout : si l'assemblage échoue, rien n'est perdu.
+        await save()
         let (skin, turn) = await builder.finish()
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
             phase = .paused
             return
         }
-        let c = Capture(name: "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
+        let old = draft?.source.flatMap { survey.capture($0) }?.name
+        let c = Capture(name: old.map { String("\($0), complété".prefix(60)) } ?? "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
         if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) {
             // La surface est à l'abri : la caméra et la mémoire du scan ne servent plus.
             view.session.pause()
             drawing.childNodes.forEach { $0.removeFromParentNode() }
             tiles = [:]
             await builder.clear()
-            let shots = await album.close(turn: turn)
-            if shots.views.count >= Painter.few {
-                phase = .working("Pose des \(shots.views.count) photos")
-                await survey.dress(c, skin, files: shots.files, views: shots.views)
+            let views = await album.views.map { $0.turned(turn) }
+            await survey.close(into: c, views: views)
+            if views.count >= Painter.few {
+                phase = .working("Pose des \(views.count) photos")
+                await survey.dress(c, skin)
             }
             finished = c.id
         }
@@ -184,11 +291,15 @@ final class FreeScanModel: SurveyStation {
     /// Une image toutes les 100 ms au mieux, seulement quand le repérage est sûr et la précédente rangée.
     private func look() {
         guard phase == .scanning, let f = view.session.currentFrame, f.timestamp != last?.time else { return }
-        let pose = Pose(f.camera.transform), p = pose.center, before = last
+        let pose = nudge.applied(to: Pose(f.camera.transform)), p = pose.center, before = last
         last = (f.timestamp, p)
         let speed = before.map { b in let e = p - b.position; return (e * e).sum().squareRoot() / max(f.timestamp - b.time, 0.01) } ?? 0
         watchOver(f, speed)
         guard case .normal = f.camera.trackingState, !isFull else { return }
+        if isPlacing {
+            if !isBusy, f.timestamp - sightedAt > 0.2, let d = DepthFrame(f) { sightedAt = f.timestamp; place(d) }
+            return
+        }
         let k = f.camera.intrinsics, size = f.camera.imageResolution
         if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
             // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.
@@ -207,8 +318,33 @@ final class FreeScanModel: SurveyStation {
             self?.isShooting = false
         }
     }
-    private func feed(_ d: DepthFrame) {
+    /// À la reprise : huit images bien repérées suffisent à remettre la suite exactement sur la surface.
+    private func place(_ d: DepthFrame) {
         guard let builder else { return }
+        var d = d
+        d.camera.pose = nudge.applied(to: d.camera.pose)
+        sightings.append(d)
+        guard sightings.count >= 8 else { return }
+        let few = sightings
+        sightings.removeFirst(4)
+        isBusy = true
+        building = Task { [weak self] in
+            let n = await builder.settle(few)
+            guard let self else { return }
+            isBusy = false
+            guard let found = n, isPlacing else { return }
+            let n = found.after(nudge)
+            nudge = n; isPlacing = false; sightings = []; problem = nil; last = nil
+            let o = n.undone(.zero), x = n.undone(V3(1, 0, 0)) - o, y = n.undone(V3(0, 1, 0)) - o, z = n.undone(V3(0, 0, 1)) - o
+            func column(_ v: V3, _ w: Float) -> SIMD4<Float> { SIMD4(Float(v.x), Float(v.y), Float(v.z), w) }
+            drawing.simdTransform = simd_float4x4(column(x, 0), column(y, 0), column(z, 0), column(o, 1))
+            set(nil)
+        }
+    }
+    private func feed(_ raw: DepthFrame) {
+        guard let builder else { return }
+        var d = raw
+        d.camera.pose = nudge.applied(to: raw.camera.pose)
         isBusy = true
         let isDrawing = drawnAt.timeIntervalSinceNow < -0.4
         building = Task { [weak self] in
@@ -224,7 +360,9 @@ final class FreeScanModel: SurveyStation {
         }
     }
     private func watchOver(_ f: ARFrame, _ speed: Double) {
-        if case .limited(let reason) = f.camera.trackingState, reason != .initializing {
+        if isPlacing {
+            if case .normal = f.camera.trackingState { set(("Visez un coin déjà scanné, avec le sol", false)) } else { set(("Revenez là où vous étiez, et visez la même chose", false)) }
+        } else if case .limited(let reason) = f.camera.trackingState, reason != .initializing {
             set((reason == .excessiveMotion ? "Ralentissez" : "Repérage perdu : revenez vers une zone déjà vue", true))
         } else if isFull { set(("Zone trop grande : terminez ce scan, puis commencez-en un autre", true)) }
         else if Self.isMemoryShort { pause(); problem = "Mémoire presque pleine : terminez ce scan, puis commencez-en un autre." }
@@ -283,8 +421,15 @@ final class FreeScanModel: SurveyStation {
 
 /// Après un appel ou un passage par une autre app, ARKit cherche à se repérer comme avant au lieu de repartir de zéro :
 /// sinon, la suite du scan se poserait au mauvais endroit.
-private nonisolated final class Relocalizer: NSObject, ARSessionDelegate {
-    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+private final class Relocalizer: NSObject, ARSessionDelegate {
+    var onInterruption: (() -> Void)?
+    nonisolated func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+    nonisolated func sessionWasInterrupted(_ session: ARSession) { Task { @MainActor in onInterruption?() } }
+}
+/// Repères visuels d'ARKit, passés d'une file à l'autre sans être modifiés.
+private nonisolated struct Landmarks: @unchecked Sendable {
+    let map: ARWorldMap?
+    init(_ m: ARWorldMap?) { map = m }
 }
 
 /// Morceau de surface prêt à dessiner.
@@ -305,10 +450,16 @@ private actor SkinBuilder {
     private var volume: Volume
     private var areas: [SIMD3<Int32>: Double] = [:]
     init(voxel: Float, reach: Float) { volume = Volume(voxel: voxel, reach: reach) }
+    /// Reprend un volume enregistré.
+    init(contentsOf url: URL) throws { volume = try Volume(contentsOf: url) }
+    func write(to url: URL) throws { try volume.write(to: url) }
+    func settle(_ f: [DepthFrame]) -> Nudge? { volume.settle(f)?.nudge }
 
     func add(_ f: DepthFrame, isDrawing: Bool) -> Progress {
         volume.add(f)
-        guard isDrawing else { return Progress(isFull: volume.isFull, area: 0, tiles: []) }
+        return isDrawing ? progress() : Progress(isFull: volume.isFull, area: 0, tiles: [])
+    }
+    func progress() -> Progress {
         let changes = volume.updates()
         for c in changes { areas[c.region] = c.skin.area }
         return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) })

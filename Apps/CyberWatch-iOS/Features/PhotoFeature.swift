@@ -5,13 +5,16 @@ import Survey
 import UIKit
 import UniformTypeIdentifiers
 
-/// Photos prises pendant un scan, écrites au fur et à mesure dans un dossier provisoire.
+/// Photos prises pendant un scan, écrites au fur et à mesure dans son brouillon.
 actor PhotoAlbum {
     /// L'image d'ARKit n'est lue que par cet album, une fois.
     nonisolated struct Held: @unchecked Sendable { let buffer: CVPixelBuffer }
-    private let folder = URL.temporaryDirectory.appending(path: "photos-\(UUID())")
+    private let archive: SurveyArchive
     private let context = CIContext(options: [.cacheIntermediates: false])
-    private var files: [URL] = [], views: [Viewpoint] = []
+    /// Positions, dans l'ordre des photos.
+    private(set) var views: [Viewpoint]
+    /// `views` : photos déjà dans le brouillon, à la reprise d'un scan.
+    init(_ archive: SurveyArchive, views: [Viewpoint] = []) { self.archive = archive; self.views = views }
 
     /// Nombre de photos gardées, celle-ci comprise.
     func add(_ h: Held, _ v: Viewpoint) -> Int {
@@ -22,19 +25,14 @@ actor PhotoAlbum {
     func add(_ s: (view: Viewpoint, rgb: [UInt8])) -> Int { Pixels.jpeg(s.rgb, s.view.width, s.view.height).map { keep($0, s.view) } ?? views.count }
     #endif
     private func keep(_ d: Data, _ v: Viewpoint) -> Int {
-        let u = folder.appending(path: "\(views.count).jpg")
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try d.write(to: u, options: .completeFileProtection)
-            files.append(u); views.append(v)
+            try d.write(to: archive.draftPhoto(views.count), options: .completeFileProtection)
+            views.append(v)
         } catch { Logger(subsystem: "com.carlitack.cyberwatch", category: "photos").error("Photo perdue : \(error.localizedDescription)") }
         return views.count
     }
-    /// Les photos, tournées comme la surface.
-    func close(turn: Float) -> (files: [URL], views: [Viewpoint]) { (files, views.map { $0.turned(turn) }) }
-    func discard() { try? FileManager.default.removeItem(at: folder) }
 
-    /// Ce qu'un scan interrompu et les anciens partages ont laissé.
+    /// Ce que les versions précédentes et les anciens partages ont laissé.
     nonisolated static func sweep() {
         for u in (try? FileManager.default.contentsOfDirectory(at: URL.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] where u.lastPathComponent.hasPrefix("photos-") || u.lastPathComponent == "Partages" { try? FileManager.default.removeItem(at: u) }
     }
@@ -96,10 +94,8 @@ nonisolated enum Dresser {
 }
 
 extension SurveyModel {
-    /// Range les photos d'un scan qui vient d'être gardé, puis les pose. Un échec laisse le scan en couleurs intact.
-    func dress(_ c: Capture, _ skin: Skin, files: [URL], views: [Viewpoint]) async {
-        await dress(c, skin, isAligned: false) { try $0.take(photos: files, views, for: c.id) }
-    }
+    /// Pose les photos d'un scan qui vient d'être gardé. Un échec laisse le scan en couleurs intact.
+    func dress(_ c: Capture, _ skin: Skin) async { await dress(c, skin, isAligned: false) { _ in } }
     /// Reprend une pose interrompue.
     func dress(_ c: Capture) async {
         let archive = archive
