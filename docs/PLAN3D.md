@@ -149,6 +149,18 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 - Le plafond est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
 - Dans la maquette IFC, un mur dont l'épaisseur est inconnue en reçoit une de 10 cm, et le fichier le dit.
 
+## Endroit et nord
+
+« Noter l'endroit », éteint au départ, garde la position GPS et la direction du nord pendant un scan. Un plan ou un scan déjà fait se pose aussi à la main : **Corriger l'endroit** montre la photo aérienne, on touche le milieu du plan, puis on le tourne pour qu'il suive les murs du bâtiment.
+
+- La position retenue est la plus précise reçue pendant le scan. Au-delà de 100 m, rien n'est gardé. À l'intérieur, comptez souvent 5 à 20 m d'erreur : posez alors le plan à la main.
+- Le nord compare la boussole et le trajet de la caméra à chaque image. Le métal trompe une boussole : si les relevés se contredisent, l'app dit « nord inconnu ».
+- LAS et LAZ sont écrits dans la grille UTM du lieu (EPSG 326xx ou 327xx), l'IFC reçoit la latitude, la longitude et le nord, et le plan gagne un GeoJSON et un KML.
+- L'altitude est celle du GPS, au-dessus du niveau de la mer : elle est bien moins sûre que la position.
+- Ces fichiers disent où se trouve le bâtiment. **Oublier l'endroit** l'enlève des fichiers partagés ensuite.
+
+La conversion est comparée à PROJ sur sept lieux du monde (écart sous 1 mm). Les fichiers sont relus par laspy, pyproj et IfcOpenShell. La boussole et le GPS n'ont pas encore été essayés sur un vrai iPhone.
+
 ## Fichiers
 
 | Format | Pour |
@@ -156,6 +168,7 @@ Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, le
 | PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % ; puis les pièces, le métré, les portes et fenêtres, et chaque mur vu de face |
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
 | IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
+| GeoJSON, KML | plan posé sur la Terre, pour QGIS et Google Earth, si l'endroit est connu |
 | OBJ | logiciels 3D |
 | CSV | tableur : mesures, métré, portes et fenêtres |
 | PLY, GLB, OBJ, STL, XYZ, LAS, LAZ, E57 | scan 3D libre : surface en couleurs, impression 3D ou nuage de points |

@@ -21,10 +21,12 @@ public struct Capture: Codable, Sendable, Equatable, Identifiable {
     public var scale: Double?
     /// Vrai si le scan montré est celui au trajet redressé.
     public var isStraight: Bool?
+    /// Endroit de la Terre, si la personne a demandé de le noter. Dans le repère de la surface gardée.
+    public var place: Georeference?
     public enum Shape: Sendable { case scanned, straight }
     public var shape: Shape { isStraight == true ? .straight : .scanned }
-    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double, turn: Float? = nil, scale: Double? = nil) {
-        self.id = id; self.name = name; self.createdAt = createdAt; self.voxel = voxel; self.turn = turn; self.scale = scale
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), skin: Skin, voxel: Double, turn: Float? = nil, scale: Double? = nil, place: Georeference? = nil) {
+        self.id = id; self.name = name; self.createdAt = createdAt; self.voxel = voxel; self.turn = turn; self.scale = scale; self.place = place
         size = .zero; area = 0; points = 0
         describe(skin)
     }

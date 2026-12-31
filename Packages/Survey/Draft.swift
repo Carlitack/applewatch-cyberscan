@@ -246,6 +246,8 @@ public struct Draft: Codable, Sendable, Equatable, Identifiable {
     public var source: UUID?
     /// Écart entre le repère du téléphone, celui des repères visuels gardés, et celui du volume.
     public var nudge: Nudge?
+    /// Endroit de la Terre, dans le repère du volume.
+    public var place: Georeference?
     public init(id: UUID = UUID(), startedAt: Date = Date(), fineness: String, elapsed: TimeInterval = 0, area: Double = 0, views: [Viewpoint] = [], source: UUID? = nil) {
         self.id = id; self.startedAt = startedAt; self.fineness = fineness; self.elapsed = elapsed; self.area = area; self.views = views; self.source = source
     }
@@ -302,7 +304,8 @@ extension SurveyArchive {
         // Les positions suivent la surface rangée, tournée sur ses murs ; le volume est resté comme au scan.
         let back = viewpoints(c.id).map { v -> Viewpoint in var w = v.turned(-(c.turn ?? 0)); w.gain = 1; w.lift = 0; return w }
         for i in back.indices { try FileManager.default.copyItem(at: photo(c.id, i), to: draftPhoto(i)) }
-        let d = Draft(fineness: fineness, area: c.area, views: back, source: c.id)
+        var d = Draft(fineness: fineness, area: c.area, views: back, source: c.id)
+        d.place = c.place?.turned(-Double(c.turn ?? 0))
         try save(d)
         return d
     }

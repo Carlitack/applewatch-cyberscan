@@ -97,6 +97,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     /// Défauts de chaque mur remesuré, et de chaque sol sous l'identifiant de sa pièce.
     public private(set) var reliefs: [UUID: Relief] = [:]
     public private(set) var checks: [Check] = []
+    /// Endroit de la Terre, si la personne a demandé de le noter.
+    public private(set) var place: Georeference?
     /// Erreur d'échelle supposée au départ, et celle déduite des vraies mesures.
     public private(set) var prior = Bias.unknown
     public private(set) var bias = Bias.unknown
@@ -127,7 +129,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     // MARK: Construction
 
     /// `precision` vient de `Refiner`, avec les mêmes pièces corrigées. Sans elle, les murs sont ceux du scan d'Apple.
-    public init(scans: [RoomScan], precision: Precision? = nil, reliefs: [UUID: Relief] = [:], bias: Bias = .unknown) {
+    public init(scans: [RoomScan], precision: Precision? = nil, reliefs: [UUID: Relief] = [:], bias: Bias = .unknown, place: Georeference? = nil) {
         // Plan redressé : la direction dominante des murs devient horizontale. Angle × 4 : un mur et sa perpendiculaire comptent pareil.
         let turn = Self.turn(scans), ct = cos(turn), st = sin(turn)
         func flat(_ p: V3) -> V2 { V2(p.x * ct - p.z * st, p.x * st + p.z * ct) }
@@ -176,6 +178,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         if let precision { for i in precision.walls.indices { let p = precision.walls[i].pivot; self.precision!.walls[i].pivot = flat(V3(p.x, 0, p.y)) - low } }
         self.reliefs = reliefs
         for r in shape.rooms { self.reliefs[r.id]?.origin -= low }
+        if var g = place?.turned(turn) { g.spot -= V3(low.x, ground, low.y); self.place = g }
         prior = bias
         adjust()
     }
@@ -209,7 +212,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Fichiers
 
-    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior, edits }
+    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior, edits, place }
     /// Plans enregistrés avant les vraies mesures multiples.
     private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
     /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
@@ -217,6 +220,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         var c = e.container(keyedBy: Key.self)
         try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(reliefs, forKey: .reliefs); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
         if !edits.isEmpty { try c.encode(edits, forKey: .edits) }
+        try c.encodeIfPresent(place, forKey: .place)
     }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
@@ -227,6 +231,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             reliefs = ((try? c.decodeIfPresent([UUID: Relief].self, forKey: .reliefs)) ?? [:]).filter { $0.value.isValid }
             checks = try c.decode([Check].self, forKey: .checks); prior = try c.decode(Bias.self, forKey: .prior)
             edits = (try? c.decodeIfPresent(Edits.self, forKey: .edits)) ?? Edits()
+            place = (try? c.decodeIfPresent(Georeference.self, forKey: .place)) ?? nil
         } else {
             let o = try d.container(keyedBy: OldKey.self)
             surveyed = Shape(walls: try o.decode([Wall].self, forKey: .walls), openings: try o.decode([Opening].self, forKey: .openings), items: try o.decode([Item].self, forKey: .items), rooms: try o.decode([Room].self, forKey: .rooms))
@@ -235,6 +240,11 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         }
         adjust()
     }
+
+    /// Oublie l'endroit : les fichiers partagés ensuite ne le portent plus.
+    public mutating func forgetPlace() { place = nil }
+    /// Pose le plan sur la Terre à la main. Le point zéro du plan est son coin en haut à gauche, au sol du premier niveau.
+    public mutating func setPlace(_ g: Georeference) { place = g }
 
     // MARK: Retouches
 

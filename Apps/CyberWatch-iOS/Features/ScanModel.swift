@@ -79,6 +79,7 @@ final class ScanModel: SurveyStation {
     func disappear() {
         ticker?.cancel(); ticker = nil
         isDiscarding = true
+        survey.finder.stop()
         stopCapture()
         barometer.stop()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -142,6 +143,8 @@ final class ScanModel: SurveyStation {
         altitude = barometer.altitude
         startedAt = Date()
         before = recorder.frames.last?.time ?? -.infinity
+        if rooms.isEmpty { survey.finder.begin() }
+        survey.finder.start()
         phase = .scanning
         view.captureSession.run(configuration: RoomCaptureSession.Configuration())
         ticker = Task { [weak self] in
@@ -159,6 +162,7 @@ final class ScanModel: SurveyStation {
         ticker?.cancel(); ticker = nil
         setAdvice(nil)
         phase = .working("Mise en plan")
+        survey.finder.stop()
         view.captureSession.stop(pauseARSession: false)
         // RoomPlan rend toujours son relevé, en principe : ne pas rester bloqué s'il ne le fait pas.
         let room = rooms.count, start = startedAt
@@ -183,13 +187,15 @@ final class ScanModel: SurveyStation {
     /// Garde cinq images de profondeur par seconde, quand le repérage est sûr. RoomPlan règle lui-même la caméra :
     /// s'il ne demande pas la profondeur, rien n'est gardé, et le plan dit que ses murs n'ont pas été remesurés.
     private func record() {
-        guard phase == .scanning, let f = ar.currentFrame, case .normal = f.camera.trackingState, recorder.wants(f.timestamp), let k = Keyframe(f) else { return }
+        guard phase == .scanning, let f = ar.currentFrame, case .normal = f.camera.trackingState else { return }
+        survey.finder.look(Pose(f.camera.transform), at: f.timestamp)
+        guard recorder.wants(f.timestamp), let k = Keyframe(f) else { return }
         recorder.add(k)
     }
     /// Remesure les murs à partir des points, hors de l'écran : quelques secondes pour un grand logement.
     private func measured(_ scans: [RoomScan]) async -> FloorPlan {
-        let r = Recording(scans: scans, frames: recorder.frames), bias = survey.phoneBias
-        return await Task.detached(priority: .userInitiated) { r.plan(bias: bias) }.value
+        let r = Recording(scans: scans, frames: recorder.frames), bias = survey.phoneBias, place = survey.finder.place
+        return await Task.detached(priority: .userInitiated) { r.plan(bias: bias, place: place) }.value
     }
 
     /// Ce que RoomPlan ne signale pas : repérage perdu, scan trop long, iPhone trop chaud.
@@ -225,7 +231,7 @@ final class ScanModel: SurveyStation {
             rooms.append(room.scan(altitude: altitude))
             problem = error.map(Self.explain)
             // Gardé tout de suite, puis remplacé par le plan remesuré.
-            keep(FloorPlan(scans: rooms))
+            keep(FloorPlan(scans: rooms, place: survey.finder.place))
             phase = .working("Mesure des murs")
             keep(await measured(rooms))
         } catch let failure { recorder.forget(after: before); problem = Self.explain(error ?? failure) }

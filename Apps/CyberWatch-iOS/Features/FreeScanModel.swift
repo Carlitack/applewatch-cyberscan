@@ -120,7 +120,7 @@ final class FreeScanModel: SurveyStation {
 
     func appear() async {
         survey.open(self)
-        if let draft, builder == nil { await reopen(draft) }
+        if let draft, builder == nil { survey.finder.begin(); await reopen(draft) }
         guard Self.isSupported else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else { problem = "Caméra refusée. Réglages › CYBER WATCH › Appareil photo."; return }
         UIApplication.shared.isIdleTimerDisabled = true
@@ -131,6 +131,7 @@ final class FreeScanModel: SurveyStation {
     }
     func disappear() {
         loop?.cancel(); loop = nil
+        survey.finder.stop()
         UIApplication.shared.isIdleTimerDisabled = false
         survey.close(self)
         guard builder != nil, finished == nil, !isAbandoned else { return view.session.pause() }
@@ -184,6 +185,7 @@ final class FreeScanModel: SurveyStation {
             await shooting?.value
             try await builder.write(to: archive.draftVolume)
             d.elapsed = elapsed; d.area = area; d.views = await album.views; d.nudge = nudge.isNone ? nil : nudge
+            d.place = Georeference.best(survey.finder.place, d.place)
             try archive.save(d)
             // Les repères viennent après : s'ils manquent, le scan peut au moins être terminé.
             guard !isPlacing, let marks = await currentLandmarks() else { return done(d) }
@@ -218,11 +220,13 @@ final class FreeScanModel: SurveyStation {
             let d = Draft(fineness: fineness.rawValue)
             draft = d; survey.saved(d); savedAt = Date()
             // Les images du trajet pèsent jusqu'à 900 Mo, le temps du scan.
+            survey.finder.begin()
             builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach, footage: Self.freeSpace > 3_000_000_000 ? survey.archive.draftFootage : nil)
             survey.holdStraightening()
             picker = fineness.picker
         }
         phase = .scanning
+        survey.finder.start()
         last = nil
         loop?.cancel()
         loop = Task { [weak self] in
@@ -241,6 +245,7 @@ final class FreeScanModel: SurveyStation {
     func pause() {
         guard phase == .scanning else { return }
         loop?.cancel(); loop = nil
+        survey.finder.stop()
         set(nil)
         phase = .paused
         Task { await save() }
@@ -277,7 +282,8 @@ final class FreeScanModel: SurveyStation {
         }
         // Un scan complété garde le réglage au mètre ruban de l'original : c'est le même volume.
         let old = draft?.source.flatMap { survey.capture($0) }
-        let c = Capture(name: old.map(\.name).map { String("\($0), complété".prefix(60)) } ?? "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn, scale: old?.shape == .scanned ? old?.scale : nil)
+        let c = Capture(name: old.map(\.name).map { String("\($0), complété".prefix(60)) } ?? "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn, scale: old?.shape == .scanned ? old?.scale : nil,
+                        place: draft?.place?.turned(Double(turn)))
         if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) {
             // La surface est à l'abri : la caméra et la mémoire du scan ne servent plus.
             view.session.pause()
@@ -309,6 +315,7 @@ final class FreeScanModel: SurveyStation {
             if !isBusy, f.timestamp - sightedAt > 0.2, let d = DepthFrame(f) { sightedAt = f.timestamp; place(d) }
             return
         }
+        survey.finder.look(pose, at: f.timestamp)
         let k = f.camera.intrinsics, size = f.camera.imageResolution
         if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
             // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.

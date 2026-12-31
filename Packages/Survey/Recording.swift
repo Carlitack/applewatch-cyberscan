@@ -26,9 +26,9 @@ public struct Recording: Sendable {
 
     /// Plan aux murs remesurés. Sans points exploitables, celui d'Apple, avec ses marges plus larges.
     /// `bias` a été appris sur des murs remesurés : il ne dit rien des longueurs d'Apple.
-    public func plan(bias: Bias = .unknown) -> FloorPlan {
-        guard let r = Refiner().refine(scans, frames: frames) else { return FloorPlan(scans: scans) }
-        return FloorPlan(scans: r.scans, precision: r.precision, reliefs: r.reliefs, bias: bias)
+    public func plan(bias: Bias = .unknown, place: Georeference? = nil) -> FloorPlan {
+        guard let r = Refiner().refine(scans, frames: frames) else { return FloorPlan(scans: scans, place: place) }
+        return FloorPlan(scans: r.scans, precision: r.precision, reliefs: r.reliefs, bias: bias, place: place)
     }
 
     // MARK: Fichier

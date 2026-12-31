@@ -99,6 +99,29 @@ final class SmokeTests: XCTestCase {
         pdf.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "la feuille de partage ne s'ouvre pas"); shot("66-feuille")
     }
+    /// Un plan déjà scanné se pose sur la photo aérienne, se tourne, puis part en fichier de carte. L'endroit s'oublie ensuite.
+    func testPlanIsPlacedOnTheMap() {
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 30)); plan.tap()
+        let put = app.buttons["Poser le plan sur la carte"]
+        for _ in 0..<10 where !(put.exists && put.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertFalse(app.buttons["Carte (GeoJSON)"].exists)
+        put.tap()
+        let keep = app.buttons["Enregistrer"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 20)); XCTAssertFalse(keep.isEnabled); XCTAssertTrue(app.staticTexts["Pas encore posé"].exists)
+        app.maps.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        XCTAssertTrue(app.staticTexts["Posé à la main"].waitForExistence(timeout: 20)); XCTAssertTrue(keep.isEnabled)
+        app.sliders["Sens du plan"].adjust(toNormalizedSliderPosition: 0.3); shot("67-endroit")
+        keep.tap()
+        let fix = app.buttons["Corriger l'endroit"], map = app.buttons["Carte (GeoJSON)"]
+        XCTAssertTrue(fix.waitForExistence(timeout: 20)); sleep(3); shot("67b-endroit-garde")
+        for _ in 0..<6 where !(map.exists && map.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.buttons["Google Earth (KML)"].exists); shot("67c-fichiers-de-carte")
+        for _ in 0..<6 where !(fix.exists && fix.isHittable) { app.swipeDown(velocity: .slow) }
+        fix.tap()
+        app.buttons["Oublier l'endroit"].tap()
+        XCTAssertTrue(put.waitForExistence(timeout: 20)); XCTAssertFalse(map.exists)
+    }
     /// Creux et bosses : dits en mots et dessinés, dans la pièce comme dans la fiche de précision.
     func testFlawsAndPrecisionSheet() {
         let plan = app.staticTexts["Bâtiment d'essai"]
@@ -211,7 +234,11 @@ final class SmokeTests: XCTestCase {
     func testFreeScanIsBuiltKeptAndMeasured() {
         open("Scanner")
         button("Scan 3D libre").tap()
-        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30)); shot("80-scan3d-pret")
+        XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30))
+        let noting = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Noter l'")).firstMatch
+        XCTAssertTrue(noting.waitForExistence(timeout: 20)); XCTAssertEqual(noting.value as? String, "0", "l'endroit ne doit pas être noté sans demande")
+        noting.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(noting.value as? String, "1"); shot("80-scan3d-pret")
         app.buttons["Commencer"].tap()
         XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 30))
         let seen = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch
@@ -258,6 +285,12 @@ final class SmokeTests: XCTestCase {
         app.buttons["Effacer"].tap()
         app.sliders["Hauteur de coupe"].adjust(toNormalizedSliderPosition: 0.4)
         sleep(1); shot("84-scan3d-coupe")
+        // L'endroit noté pendant le scan se voit sur la photo aérienne.
+        app.buttons["Plus"].tap()
+        app.buttons["Endroit sur la carte"].tap()
+        XCTAssertTrue(app.staticTexts["± 6 m, nord ± 12°"].waitForExistence(timeout: 30)); sleep(4); shot("84b-scan3d-endroit")
+        app.buttons["Annuler"].tap()
+        XCTAssertTrue(app.buttons["Partager"].waitForExistence(timeout: 20))
         app.buttons["Partager"].tap()
         let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STL'")).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 20)); shot("85-scan3d-formats")

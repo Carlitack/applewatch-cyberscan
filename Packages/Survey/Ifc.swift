@@ -30,6 +30,12 @@ struct Ifc {
     }
     /// Un nombre réel porte toujours un point.
     private static func n(_ v: Double) -> String { let s = String(format: "%.5f", v); return s == "-0.00000" ? "0.00000" : s }
+    /// Degrés, minutes, secondes et millionièmes de seconde, tous du même signe.
+    private static func degrees(_ v: Double?) -> String {
+        guard let v else { return "$" }
+        let t = Int((abs(v) * 3_600_000_000).rounded()), s = v < 0 ? -1 : 1
+        return "(\(s * (t / 3_600_000_000)),\(s * (t / 60_000_000 % 60)),\(s * (t / 1_000_000 % 60)),\(s * (t % 1_000_000)))"
+    }
     private static func list(_ s: [String]) -> String { "(" + s.joined(separator: ",") + ")" }
 
     @discardableResult private mutating func add(_ s: String) -> String { lines.append(s); return "#\(lines.count)" }
@@ -41,7 +47,7 @@ struct Ifc {
 
     static func data(_ plan: FloorPlan, name: String, id: UUID, date: Date) -> Data {
         var f = Ifc()
-        let context = f.start(date)
+        let context = f.start(date, heading: plan.place?.heading)
         f.write(plan, name, id, context)
         let stamp = ISO8601DateFormatter().string(from: date)
         let head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');\nFILE_NAME(\(text(name + ".ifc")),'\(stamp.dropLast())',(''),(''),'CYBER WATCH','CYBER WATCH','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n"
@@ -49,7 +55,7 @@ struct Ifc {
     }
 
     private var units = "", axes = "", up = "", flat = ""
-    private mutating func start(_ date: Date) -> (model: String, body: String) {
+    private mutating func start(_ date: Date, heading: Double?) -> (model: String, body: String) {
         let person = add("IFCPERSON($,'',$,$,$,$,$,$)"), firm = add("IFCORGANIZATION($,'CYBER WATCH',$,$,$)"), both = add("IFCPERSONANDORGANIZATION(\(person),\(firm),$)"), app = add("IFCAPPLICATION(\(firm),'1','CYBER WATCH','CYBERWATCH')")
         owner = add("IFCOWNERHISTORY(\(both),\(app),$,.NOCHANGE.,$,$,$,\(Int(date.timeIntervalSince1970)))")
         let u = ["(*,.LENGTHUNIT.,$,.METRE.)", "(*,.AREAUNIT.,$,.SQUARE_METRE.)", "(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)", "(*,.PLANEANGLEUNIT.,$,.RADIAN.)"].map { add("IFCSIUNIT\($0)") }
@@ -58,7 +64,9 @@ struct Ifc {
         up = add("IFCDIRECTION((0.,0.,1.))")
         axes = add("IFCAXIS2PLACEMENT3D(\(origin),$,$)")
         flat = add("IFCAXIS2PLACEMENT2D(\(add("IFCCARTESIANPOINT((0.,0.))")),$)")
-        let model = add("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,\(axes),$)"), body = add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,\(model),$,.MODEL_VIEW.,$)")
+        // Direction du nord vrai, vue dans les axes du plan.
+        let north = heading.map { h in add("IFCDIRECTION((\(Self.n(-sin(h * .pi / 180))),\(Self.n(cos(h * .pi / 180)))))") } ?? "$"
+        let model = add("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,\(axes),\(north))"), body = add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,\(model),$,.MODEL_VIEW.,$)")
         return (model, body)
     }
     private mutating func place(_ z: Double, in parent: String?) -> String {
@@ -76,7 +84,8 @@ struct Ifc {
 
     private mutating func write(_ plan: FloorPlan, _ name: String, _ id: UUID, _ c: (model: String, body: String)) {
         let n = Self.n, project = root("IFCPROJECT", id, name, "$,$,$,$,(\(c.model)),\(units)")
-        let siteAt = place(0, in: nil), site = root("IFCSITE", Self.link(id, 1), "Terrain", "$,$,\(siteAt),$,$,.ELEMENT.,$,$,$,$,$")
+        let spot = plan.place?.position(of: .zero)
+        let siteAt = place(0, in: nil), site = root("IFCSITE", Self.link(id, 1), "Terrain", "$,$,\(siteAt),$,$,.ELEMENT.,\(Self.degrees(spot?.latitude)),\(Self.degrees(spot?.longitude)),\(spot?.altitude.map { Self.n($0) } ?? "$"),$,$")
         let buildingAt = place(0, in: siteAt), building = root("IFCBUILDING", Self.link(id, 2), name, "$,$,\(buildingAt),$,$,.ELEMENT.,$,$,$")
         _ = root("IFCRELAGGREGATES", Self.link(id, 3), "", "$,\(project),(\(site))")
         _ = root("IFCRELAGGREGATES", Self.link(id, 4), "", "$,\(site),(\(building))")

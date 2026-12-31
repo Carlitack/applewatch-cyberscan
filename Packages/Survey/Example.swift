@@ -4,7 +4,8 @@ import Foundation
 
 extension FloorPlan {
     /// Bâtiment inventé aux dimensions connues, pour les essais. Absent des versions installées.
-    public static var example: FloorPlan {
+    public static var example: FloorPlan { example(at: nil).plan }
+    static func example(at place: Georeference?) -> (plan: FloorPlan, scans: [RoomScan]) {
         func room(_ name: String?, _ x: Double, _ z: Double, _ w: Double, _ d: Double, floor y: Double, altitude: Double?, _ extra: (_ wall: [RoomScan.Surface]) -> ([RoomScan.Surface], [RoomScan.Object])) -> RoomScan {
             // Tout est tourné de 20° : le plan doit se redresser.
             let t = 20 * Double.pi / 180, X = V3(cos(t), 0, sin(t)), Z = V3(-sin(t), 0, cos(t)), Y = V3(0, 1, 0)
@@ -36,8 +37,9 @@ extension FloorPlan {
             }
             return Relief(columns: c, rows: r, origin: .zero, values: v, slope: V2(0, tilt), slopeSigma: 0.005, sigma: 0.002)
         }
-        return FloorPlan(scans: scans, reliefs: [scans[0].surfaces[2].id: dented(V2(5, 2.5), at: V2(3.4, 1.3), 0.018, tilt: 0.016), scans[0].surfaces[3].id: dented(V2(4, 2.5), at: V2(1, 1), 0.004),
-                                                 scans[0].id: dented(V2(5, 4), at: V2(1.6, 2.6), -0.014)])
+        let plan = FloorPlan(scans: scans, reliefs: [scans[0].surfaces[2].id: dented(V2(5, 2.5), at: V2(3.4, 1.3), 0.018, tilt: 0.016), scans[0].surfaces[3].id: dented(V2(4, 2.5), at: V2(1, 1), 0.004),
+                                                 scans[0].id: dented(V2(5, 4), at: V2(1.6, 2.6), -0.014)], place: place)
+        return (plan, scans)
     }
 }
 

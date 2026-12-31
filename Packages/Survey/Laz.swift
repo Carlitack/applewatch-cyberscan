@@ -7,12 +7,12 @@ import Foundation
 enum Laz {
     static let chunk = 50_000
 
-    /// `points` au millimètre, z vers le haut. `head` est l'en-tête LAS de 227 octets, sans bloc supplémentaire.
+    /// `points` au millimètre, z vers le haut. `head` est l'en-tête LAS, avec ses blocs s'il en a.
     static func data(_ points: [SIMD3<Int32>], _ colours: [SIMD4<UInt8>], head: Data) -> Data {
         var d = head
         let body = 34 + 6 * 2, start = head.count + 54 + body
         // Le format de point porte son bit de compression ; un bloc décrit la méthode.
-        d.replaceSubrange(96..<100, with: bytes(UInt32(start))); d.replaceSubrange(100..<104, with: bytes(UInt32(1))); d[104] |= 0x80
+        d.replaceSubrange(96..<100, with: bytes(UInt32(start))); d[100] += 1; d[104] |= 0x80
         d.append(UInt16(0)); d.append(padded("laszip encoded", 16)); d.append(UInt16(22204)); d.append(UInt16(body)); d.append(padded("laszip", 32))
         d.append(UInt16(2)); d.append(UInt16(0)); d.append(contentsOf: [2, 2]); d.append(UInt16(0)); d.append(UInt32(0)); d.append(UInt32(chunk)); d.append(Int64(-1)); d.append(Int64(-1))
         d.append(UInt16(2))

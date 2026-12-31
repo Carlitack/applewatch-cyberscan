@@ -16,6 +16,7 @@ protocol SurveyStation: AnyObject {
 final class SurveyModel {
     let archive: SurveyArchive
     let isTesting: Bool
+    let finder: PlaceFinder
     private(set) var buildings: [Building] = [] { didSet { onBuildingsChange?() } }
     private(set) var measures: [KeptMeasure] = []
     private(set) var captures: [Capture] = []
@@ -35,6 +36,7 @@ final class SurveyModel {
     init(_ s: AppServices, testing: Bool) {
         services = s
         isTesting = testing
+        finder = PlaceFinder(testing: testing)
         archive = SurveyArchive(directory: testing ? .temporaryDirectory.appending(path: "Plans-\(UUID())") : .applicationSupportDirectory.appending(path: "Plans"))
         #if DEBUG
         if testing { s.attempt { try archive.save(Building(name: "Bâtiment d'essai", plan: .example)) } }
@@ -126,6 +128,13 @@ final class SurveyModel {
         guard !n.isEmpty, let i = captures.firstIndex(where: { $0.id == id }) else { return }
         var c = captures[i]
         c.name = String(n.prefix(60))
+        services.attempt { try archive.save(c); captures[i] = c }
+    }
+    /// Pose un scan sur la carte, ou oublie son endroit.
+    func setPlace(_ id: UUID, _ g: Georeference?) {
+        guard let i = captures.firstIndex(where: { $0.id == id }) else { return }
+        var c = captures[i]
+        c.place = g
         services.attempt { try archive.save(c); captures[i] = c }
     }
     /// Règle un scan sur une longueur prise au mètre ruban entre deux points, et passe au trajet redressé s'il existe. Le relevé d'origine reste intact.

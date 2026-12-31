@@ -113,11 +113,13 @@ final class AppTests: XCTestCase {
         let a = try app(), first = FreeScanModel(a.survey)
         func wait(_ what: String, _ done: () -> Bool) async throws { for _ in 0..<1500 where !done() { try await Task.sleep(for: .milliseconds(100)) }; XCTAssertTrue(done(), what) }
         first.keepsPhotos = true
+        XCTAssertFalse(a.survey.finder.isOn, "l'endroit n'est noté que sur demande")
+        a.survey.finder.isOn = true
         await first.appear(); await first.start()
         try await wait("le scan n'avance pas") { first.photos >= 20 }
         first.pause(); await first.save(); first.disappear()
         let kept = try XCTUnwrap(a.survey.draft), before = first.area
-        XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos)
+        XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos); XCTAssertEqual(kept.place, .example)
         // Comme après une fermeture de l'app : seul le disque compte.
         let next = FreeScanModel(a.survey, resuming: try XCTUnwrap(a.survey.archive.draft()))
         await next.appear()
@@ -132,6 +134,9 @@ final class AppTests: XCTestCase {
         for (seen, real) in [(c.size.x, 3.0), (c.size.y, 2.4), (c.size.z, 2.6)] { XCTAssertEqual(seen, real, accuracy: 0.035) }
         XCTAssertNil(a.survey.draft); XCTAssertNil(a.survey.archive.draft()); XCTAssertEqual(a.survey.archive.viewpoints(c.id).count, next.photos); XCTAssertTrue(a.survey.archive.hasPainting(c.id))
 
+        // L'endroit suit la surface, tournée sur ses murs, et s'oublie.
+        let there = try XCTUnwrap(c.place)
+        XCTAssertEqual(there, Georeference.example.turned(Double(c.turn ?? 0))); XCTAssertEqual(try a.survey.archive.loadCaptures().first?.place, there)
         // Réglé au mètre ruban : les images du trajet ont servi puis disparu, la taille suit, et tout se retire.
         await a.survey.straighten(c)
         XCTAssertFalse(a.survey.archive.awaitsStraight(c.id))
@@ -145,10 +150,12 @@ final class AppTests: XCTestCase {
         try Data([1]).write(to: a.survey.archive.skin(c.id).deletingLastPathComponent().appending(path: "reperes.bin"))
         let more = await a.survey.extend(c), again = FreeScanModel(a.survey, resuming: try XCTUnwrap(more))
         await again.appear()
-        XCTAssertTrue(again.isCompletion); XCTAssertGreaterThan(again.area, before)
+        XCTAssertTrue(again.isCompletion); XCTAssertGreaterThan(again.area, before); XCTAssertEqual(more?.place?.heading ?? 0, 30, accuracy: 0.01)
         again.abandon()
         try await wait("le brouillon n'est pas effacé") { a.survey.draft == nil }
         XCTAssertEqual(try a.survey.archive.loadSkin(c.id).positions.count, c.points)
+        a.survey.setPlace(c.id, nil)
+        XCTAssertNil(a.survey.capture(c.id)?.place); XCTAssertNil(try a.survey.archive.loadCaptures().first?.place)
     }
 
     /// Des photos JPEG passent par le recalage, le placage, le disque et la vue ; le fichier de réalité augmentée est relu par les outils d'Apple.
@@ -176,7 +183,7 @@ final class AppTests: XCTestCase {
 
         let view = SkinScene()
         await view.load(archive, c)
-        XCTAssertTrue(view.hasPhotos); XCTAssertEqual(view.look, .photos); XCTAssertEqual(view.looks.count, 4)
+        XCTAssertTrue(view.hasPhotos); XCTAssertEqual(view.look, .photos); XCTAssertEqual(view.looks, [.photos, .colours, .relief, .points, .trust])
         // Pose interrompue : le scan s'ouvre quand même, et les photos se posent ensuite.
         let folder = archive.photo(c.id, 0).deletingLastPathComponent()
         try FileManager.default.removeItem(at: folder.appending(path: "habillage.bin"))

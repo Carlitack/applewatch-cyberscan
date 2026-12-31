@@ -30,8 +30,9 @@ extension Skin {
             }
         }
     }
-    public func data(_ f: Format) -> Data {
-        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las(packed: false); case .laz: las(packed: true); case .e57: E57.data(positions.map(Self.upright), colours) }
+    /// `place` : endroit de la Terre, que seuls les nuages de points LAS et LAZ savent porter.
+    public func data(_ f: Format, at place: Georeference? = nil) -> Data {
+        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las(packed: false, place); case .laz: las(packed: true, place); case .e57: E57.data(positions.map(Self.upright), colours) }
     }
 
     // MARK: PLY, aussi le format gardé par l'app
@@ -155,19 +156,29 @@ extension Skin {
     }
 
     /// LAS 1.2, points avec couleur, au millimètre.
-    private func las(packed: Bool) -> Data {
-        let p = positions.map(Self.upright), low = p.reduce(p.first ?? .zero, pointwiseMin), high = p.reduce(p.first ?? .zero, pointwiseMax)
+    private func las(packed: Bool, _ place: Georeference?) -> Data {
+        // Sur la Terre, les coordonnées se comptent en centaines de kilomètres : l'origine est écrite à part, et les points restent petits.
+        let grid = place.flatMap { GridPoint(latitude: $0.latitude, longitude: $0.longitude) }
+        let origin = grid.map { V3($0.east.rounded(), $0.north.rounded(), (place?.altitude ?? 0).rounded()) } ?? .zero
+        let p: [F3] = if let place, let grid { positions.map { let g = grid.local(place.offset(of: V3(Double($0.x), Double($0.y), Double($0.z)))); return F3(Float(g.east + grid.east - origin.x), Float(g.north + grid.north - origin.y), Float(g.up + (place.altitude ?? 0) - origin.z)) } }
+            else { positions.map(Self.upright) }
+        let low = p.reduce(p.first ?? .zero, pointwiseMin), high = p.reduce(p.first ?? .zero, pointwiseMax), extra = grid == nil ? 0 : 54 + 40
         var d = Data("LASF".utf8)
         func text(_ s: String) { d.append(Data(s.utf8)); d.append(Data(repeating: 0, count: 32 - s.utf8.count)) }
         d.append(Data(repeating: 0, count: 20)); d.append(contentsOf: [1, 2])
         text("CYBER WATCH"); text("CYBER WATCH")
-        d.append(UInt16(1)); d.append(UInt16(2026)); d.append(UInt16(227)); d.append(UInt32(227)); d.append(UInt32(0)); d.append(contentsOf: [2]); d.append(UInt16(26)); d.append(UInt32(p.count))
+        d.append(UInt16(1)); d.append(UInt16(2026)); d.append(UInt16(227)); d.append(UInt32(227 + extra)); d.append(UInt32(grid == nil ? 0 : 1)); d.append(contentsOf: [2]); d.append(UInt16(26)); d.append(UInt32(p.count))
         for k in 0..<5 { d.append(UInt32(k == 0 ? p.count : 0)) }
-        for v in [0.001, 0.001, 0.001, 0, 0, 0] { d.append(v.bitPattern) }
-        for k in 0..<3 { d.append(Double(high[k]).bitPattern); d.append(Double(low[k]).bitPattern) }
+        for v in [0.001, 0.001, 0.001, origin.x, origin.y, origin.z] { d.append(v.bitPattern) }
+        for k in 0..<3 { d.append((Double(high[k]) + origin[k]).bitPattern); d.append((Double(low[k]) + origin[k]).bitPattern) }
+        if let grid {
+            // Le bloc que lisent les logiciels de topographie : coordonnées projetées, système EPSG, mètres.
+            d.append(UInt16(0)); d.append(Data("LASF_Projection".utf8)); d.append(UInt8(0)); d.append(UInt16(34735)); d.append(UInt16(40)); d.append(Data(repeating: 0, count: 32))
+            for v in [1, 1, 0, 4, 1024, 0, 1, 1, 3072, 0, 1, grid.code, 3076, 0, 1, 9001, 4099, 0, 1, 9001] { d.append(UInt16(v)) }
+        }
         let whole = p.map { SIMD3<Int32>(($0 * 1000).rounded(.toNearestOrAwayFromZero)) }
         if packed { return Laz.data(whole, colours, head: d) }
-        d.reserveCapacity(227 + p.count * 26)
+        d.reserveCapacity(d.count + p.count * 26)
         for i in whole.indices { Laz.plain(whole[i], colours[i], into: &d) }
         return d
     }

@@ -133,6 +133,7 @@ struct BuildingView: View {
     @State private var isRenaming = false
     @State private var isDeleting = false
     @State private var isEditing = false
+    @State private var isPlacing = false
 
     var body: some View {
         if let b = app.survey.building(id) { content(b) } else { ContentUnavailableView("Plan supprimé", systemImage: "square.dashed").background(CW.background) }
@@ -144,12 +145,16 @@ struct BuildingView: View {
             summary(b.plan).cyberRow()
             rooms(b.plan).cyberRow()
             Section("Fiche du bâtiment") { AssistantText(title: "Rédiger la fiche") { try await Assistant.sheet(b.plan) }.id(Assistant.figures(b.plan)) }.cyberRow()
+            placing(b).cyberRow()
             sharing(b).cyberRow()
             actions(b).cyberRow()
         }
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .sheet(item: $file) { ShareSheet(file: $0) }
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
+        .fullScreenCover(isPresented: $isPlacing) {
+            NavigationStack { PlaceEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
+        }
         .quickLookPreview($preview)
         .alert("Nom du bâtiment", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
@@ -212,11 +217,24 @@ struct BuildingView: View {
             }
         }
     }
+    private func placing(_ b: Building) -> some View {
+        Section {
+            if let g = b.plan.place {
+                PlaceMap(footprint: Footprint(b.plan), place: g).frame(height: 200).clipShape(.rect(cornerRadius: 12)).id("\(g.latitude) \(g.longitude) \(g.heading ?? 0)").accessibilityLabel("Le plan sur la photo aérienne")
+                Text(g.summary).font(.callout).foregroundStyle(CW.secondary)
+            }
+            Button(b.plan.place == nil ? "Poser le plan sur la carte" : "Corriger l'endroit", systemImage: "map") { isPlacing = true }
+        } header: { Text("Endroit") } footer: { if b.plan.place != nil { Text("L'IFC, le GeoJSON et le KML portent cet endroit : ils disent où se trouve le bâtiment.") } }
+    }
     private func sharing(_ b: Building) -> some View {
         Section("Partager") {
             export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
             export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
             export("Maquette d'architecte (IFC)", "building.2") { app.survey.export("\(b.name).ifc", b.ifc) }
+            if b.plan.place != nil {
+                export("Carte (GeoJSON)", "map") { app.survey.export("\(b.name).geojson", b.plan.geojson(name: b.name) ?? Data()) }
+                export("Google Earth (KML)", "globe.europe.africa") { app.survey.export("\(b.name).kml", b.plan.kml(name: b.name) ?? Data()) }
+            }
             export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
             export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
             if app.survey.archive.hasRecording(id) { export("Relevé brut du LiDAR (sans photo)", "point.3.connected.trianglepath.dotted") { app.survey.exportRecording(b) } }
@@ -428,6 +446,7 @@ struct ScanView: View {
             case .ready where model.rooms.isEmpty:
                 Text("Avant de commencer").font(.headline)
                 Text("Allumez les lumières et ouvrez les portes. Tenez l'iPhone debout, faites lentement deux tours de la pièce en visant les murs du sol au plafond : le second corrige le premier. 9 × 9 m et 5 minutes au plus par pièce.").font(.callout).foregroundStyle(CW.secondary)
+                PlaceToggle(finder: model.survey.finder)
                 main("Scanner la pièce", "viewfinder") { Task { await model.startRoom() } }
             case .ready:
                 Text("\(model.rooms.count) pièce\(model.rooms.count > 1 ? "s" : "") sur le plan").font(.headline)
@@ -438,6 +457,7 @@ struct ScanView: View {
                 HStack {
                     Text(model.summary).font(.headline).contentTransition(.numericText())
                     Spacer()
+                    PlaceBadge(finder: model.survey.finder)
                     if let s = model.startedAt { Text(s, style: .timer).monospacedDigit().foregroundStyle(CW.secondary) }
                 }
                 main("Pièce finie", "checkmark") { model.finishRoom() }

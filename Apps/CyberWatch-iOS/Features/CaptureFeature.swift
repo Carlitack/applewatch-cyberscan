@@ -76,6 +76,7 @@ private struct FreeScanScreen: View {
             Picker("Taille", selection: fineness) { ForEach(FreeScanModel.Fineness.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             Text(model.fineness.advice).font(.callout).foregroundStyle(CW.secondary)
             Toggle(isOn: photos) { VStack(alignment: .leading) { Text("Garder les photos"); Text("Pour un rendu net. Elles restent sur cet iPhone.").font(.caption).foregroundStyle(CW.secondary) } }
+            PlaceToggle(finder: model.survey.finder)
             main("Commencer", "viewfinder") { if model.survey.draft != nil { isReplacing = true } else { Task { await model.start() } } }
         case .scanning:
             progress
@@ -99,6 +100,7 @@ private struct FreeScanScreen: View {
         HStack {
             Text("\(Units.squareMetres(model.area)) relevés").font(.headline).contentTransition(.numericText())
             Spacer()
+            PlaceBadge(finder: model.survey.finder)
             if model.keepsPhotos { Label("\(model.photos)", systemImage: "camera").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary).accessibilityLabel("\(model.photos) photos") }
             Text(Duration.seconds(model.elapsed), format: .time(pattern: .minuteSecond)).monospacedDigit().foregroundStyle(CW.secondary)
         }
@@ -150,6 +152,7 @@ struct CaptureView: View {
     @State private var file: ExportFile?
     @State private var isExporting = false
     @State private var isEditing = false
+    @State private var isPlacing = false
     @State private var isOpening = false
     @State private var isCompleting = false
     @State private var isWaiting = false
@@ -170,12 +173,13 @@ struct CaptureView: View {
         .toolbar {
             Menu {
                 if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
-                Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } }
+                Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
+                Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
             } label: { Label("Plus", systemImage: "ellipsis") }
@@ -185,6 +189,7 @@ struct CaptureView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
+        .fullScreenCover(isPresented: $isPlacing) { if let s = scene.skin { NavigationStack { PlaceEditor(footprint: Footprint(s), place: c.place) { app.survey.setPlace(id, $0) } } } }
         .navigationDestination(isPresented: $isCompleting) { FreeScanView(survey: app.survey, isResuming: true) }
         .alert("Un scan interrompu attend déjà", isPresented: $isWaiting) { Button("OK") {} } message: { Text("Reprenez-le ou effacez-le d'abord, dans l'onglet Scanner.") }
         .alert("Nom du scan", isPresented: $isRenaming) {
@@ -271,9 +276,10 @@ struct CaptureView: View {
     private func export(_ c: Capture, _ f: Skin.Format) {
         guard let skin = scene.skin else { return }
         isExporting = true
+        let place = c.place
         Task {
             // Jusqu'à une centaine de mégaoctets : l'écran reste libre pendant la conversion.
-            let d = await Task.detached(priority: .userInitiated) { skin.data(f) }.value
+            let d = await Task.detached(priority: .userInitiated) { skin.data(f, at: place) }.value
             file = app.survey.export("\(c.name).\(f.rawValue)", d)
             isExporting = false
         }
@@ -358,7 +364,7 @@ struct CaptureEditView: View {
             let s = await scene.edited()
             if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
             else {
-                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale)
+                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale, place: capture.place)
                 if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
                     if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole) }
                     dismiss()
