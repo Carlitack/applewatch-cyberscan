@@ -357,7 +357,7 @@ struct CaptureView: View {
             }
             Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             if scene.look == .photos { Button("Régler l'image", systemImage: "slider.horizontal.3") { isDeveloping = true }.buttonStyle(.bordered) }
-            if scene.look == .trust { TrustLegend(quality: scene.quality, shape: c.shape) }
+            if scene.look == .trust { TrustLegend(quality: scene.quality, shape: c.shape, rebuilt: scene.rebuilt) }
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
                 Slider(value: $scene.cut, in: 0.02...1).accessibilityLabel("Hauteur de coupe")
@@ -392,7 +392,7 @@ struct CaptureView: View {
 
 /// Ce que veulent dire les couleurs du contrôle, et la part de chacune.
 private struct TrustLegend: View {
-    let quality: Quality?, shape: Capture.Shape
+    let quality: Quality?, shape: Capture.Shape, rebuilt: Double
     var body: some View {
         if let quality {
             VStack(alignment: .leading, spacing: 6) {
@@ -406,6 +406,7 @@ private struct TrustLegend: View {
                         Text("\(Units.number(e.usual * 1000, 0)) mm, souvent moins de \(Units.number(e.most * 1000, 0)) mm").monospacedDigit().foregroundStyle(CW.secondary)
                     }.font(.caption).accessibilityElement(children: .combine)
                 }
+                if rebuilt > 0.1 { Text("Dont \(Units.number(rebuilt, 1)) m² reconstitués par l'app, en « À revoir » : la suite d'un mur, du sol ou du plafond que l'iPhone n'a pas vue. Repassez dessus pour les mesurer.").font(.caption).foregroundStyle(CW.ink) }
                 Text("Écarts constatés sur 30 pièces relevées au laser : la moitié des points font mieux que le premier chiffre, neuf sur dix mieux que le second. Une dérive de tout le scan ne se voit pas ici : vérifiez une longueur au mètre ruban.").font(.caption2).foregroundStyle(CW.secondary)
             }
         } else { HStack { ProgressView(); Text("Contrôle du scan…").font(.caption) } }
@@ -526,6 +527,8 @@ final class SkinScene {
     var looks: [Look] { Look.allCases.filter { $0 != .photos || hasPhotos } }
     /// Où le scan est sûr, et où il faut repasser. Prêt un instant après l'ouverture.
     private(set) var quality: Quality?
+    /// Surface complétée par l'app, en mètres carrés.
+    private(set) var rebuilt = 0.0
     @ObservationIgnored private var grading: Task<Void, Never>?
     @ObservationIgnored private(set) var skin: Skin?
     /// Surface à l'ouverture, avant la gomme.
@@ -626,9 +629,9 @@ final class SkinScene {
     private func grade(_ s: Skin) {
         let v = voxel
         grading = Task {
-            let q = await Task.detached(priority: .utility) { Quality(s, voxel: v) }.value
+            let (q, r) = await Task.detached(priority: .utility) { (Quality(s, voxel: v), s.rebuiltArea) }.value
             guard !Task.isCancelled else { return }
-            quality = q
+            quality = q; rebuilt = r
             if look == .trust { dress() }
             // Une mesure prise entre-temps reçoit sa vraie marge.
             if !points.isEmpty { mark() }

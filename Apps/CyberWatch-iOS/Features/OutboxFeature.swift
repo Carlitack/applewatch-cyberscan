@@ -117,14 +117,15 @@ final class Outbox {
     }
     private func send(_ c: Capture, _ note: ScanNote?, _ drop: PrivateDrop) async throws {
         let archive = survey.archive, id = c.id, shape = c.shape
-        let surface = try await Task.detached(priority: .utility) { () throws -> Data in
+        // Un gros scan part compressé, et en plusieurs fichiers s'il le faut : aucun détail n'est perdu.
+        let (surface, isPacked) = try await Task.detached(priority: .utility) { () throws -> ([Data], Bool) in
             let d = try Data(contentsOf: archive.skin(id, shape))
-            return d.count <= PrivateDrop.limit ? d : try archive.loadSkin(id, shape).lightened(tolerance: 0.004).data(.ply)
+            return d.count <= PrivateDrop.limit ? ([d], false) : (PrivateDrop.parts(try Gzip.packed(d)), true)
         }.value
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX"); day.dateFormat = "yyyy-MM-dd_HHmm"
         let name = "scans/\(day.string(from: c.createdAt))_\(id.uuidString.prefix(8).lowercased())"
-        try await drop.put(surface, at: name + ".ply")
+        for (i, d) in surface.enumerated() { try await drop.put(d, at: name + (isPacked ? ".ply.gz" : ".ply") + (surface.count > 1 ? ".\(i + 1)" : "")) }
         if let p = try? Data(contentsOf: picture(id)) { try await drop.put(p, at: name + "-maquette.png") }
         struct Sheet: Encodable { var size: [Double], area: Double, points: Int, voxel: Double, scale: Double, note: ScanNote? }
         let s = Sheet(size: [c.size.x, c.size.y, c.size.z], area: c.area, points: c.points, voxel: c.voxel, scale: c.factor, note: note)

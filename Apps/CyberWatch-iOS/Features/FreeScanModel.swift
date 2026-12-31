@@ -332,7 +332,7 @@ final class FreeScanModel: SurveyStation {
         await shooting?.value
         // Le brouillon contient alors tout : si l'assemblage échoue, rien n'est perdu.
         await save()
-        let (skin, turn) = await builder.finish()
+        let (skin, turn) = await builder.finish(scan: spotter.scan?.moved(nudge), isRoom: fineness != .object)
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
             phase = .paused
@@ -660,11 +660,13 @@ private actor SkinBuilder {
     private var modelledAt = Date.distantPast
     /// Images du trajet, pour le redresser à la fin. Toutes, ou aucune.
     private var footage: FootageWriter?
+    private let images: URL?
     private var keptAt = -Double.infinity, wasCut = false
-    init(voxel: Float, reach: Float, footage url: URL?) { volume = Volume(voxel: voxel, reach: reach); footage = url.map(FootageWriter.init) }
+    init(voxel: Float, reach: Float, footage url: URL?) { volume = Volume(voxel: voxel, reach: reach); footage = url.map(FootageWriter.init); images = url }
     /// Reprend un volume enregistré, et ses images si elles ont été gardées depuis le début.
     init(contentsOf url: URL, footage images: URL) throws {
         volume = try Volume(contentsOf: url)
+        self.images = images
         if FileManager.default.fileExists(atPath: images.path) { footage = FootageWriter(images) }
     }
     func write(to url: URL) throws { try volume.write(to: url) }
@@ -692,8 +694,13 @@ private actor SkinBuilder {
         return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment, map: map, room: room)
     }
     func clear() { volume = Volume(voxel: 1); areas = [:]; coverage = Coverage(); footage = nil }
-    /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
-    func finish() -> (Skin, Float) { let s = volume.skin().finished(voxel: volume.voxel), a = s.wallAngle; return (s.turned(-a), -a) }
+    /// La surface nettoyée, complétée là où c'est sûr, alignée sur les murs, et l'angle dont elle a tourné.
+    /// `isRoom` : un objet n'a ni mur ni sol à compléter.
+    func finish(scan: RoomScan?, isRoom: Bool) -> (Skin, Float) {
+        let s = volume.skin().finished(voxel: volume.voxel), a = s.wallAngle
+        let film = footage == nil ? nil : images.flatMap { Footage(contentsOf: $0) }
+        return ((isRoom ? s.rebuilt(voxel: volume.voxel, scan: scan, footage: film) : s).turned(-a), -a)
+    }
 }
 
 extension DepthFrame {

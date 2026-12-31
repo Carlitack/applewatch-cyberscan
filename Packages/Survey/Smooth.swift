@@ -1,8 +1,8 @@
 import Foundation
 
 extension Skin {
-    /// La surface telle qu'on la garde : sans miettes, et sans le grain du LiDAR.
-    public func finished(voxel: Float) -> Skin { cleaned(faint: 24).smoothed(most: voxel * 0.6) }
+    /// La surface telle qu'on la garde : sans miettes, sans le grain du LiDAR, et sans mur en double.
+    public func finished(voxel: Float) -> Skin { cleaned(faint: 24).smoothed(most: voxel * 0.6).single(voxel: voxel).cleaned(faint: 24) }
 
     /// Efface le grain sans déplacer les murs ni arrondir les angles.
     ///

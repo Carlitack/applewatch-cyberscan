@@ -45,4 +45,22 @@ final class PrivateDropTests: XCTestCase {
             do { try await drop(Fake { _ in throw CyberError.http(status: s, host: "api.github.com") }).checkWriting(); XCTFail() } catch { XCTAssertTrue(error.localizedDescription.contains(word), error.localizedDescription) }
         }
     }
+    /// Un gros scan part compressé et en morceaux : bout à bout, ils redonnent exactement le fichier.
+    func testPackedFileOpensAnywhere() throws {
+        XCTAssertEqual(Gzip.checksum(Data("123456789".utf8)), 0xCBF4_3926)
+        let file = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 / 7 &* 31) }), packed = try Gzip.packed(file), parts = PrivateDrop.parts(packed, limit: 1000)
+        XCTAssertLessThan(packed.count, file.count); XCTAssertGreaterThan(parts.count, 1); XCTAssertTrue(parts.allSatisfy { $0.count <= 1000 })
+        XCTAssertEqual(parts.reduce(Data(), +), packed); XCTAssertEqual(PrivateDrop.parts(file), [file])
+        #if os(macOS)
+        let u = URL.temporaryDirectory.appending(path: "essai-\(UUID()).gz")
+        try packed.write(to: u)
+        defer { try? FileManager.default.removeItem(at: u) }
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(filePath: "/usr/bin/gunzip"); p.arguments = ["-c", u.path]; p.standardOutput = out
+        try p.run()
+        let back = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        XCTAssertEqual(p.terminationStatus, 0); XCTAssertEqual(back, file)
+        #endif
+    }
 }

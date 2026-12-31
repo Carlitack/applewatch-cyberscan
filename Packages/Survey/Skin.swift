@@ -137,7 +137,8 @@ public struct Skin: Sendable, Equatable {
         var place = [V3.zero, .zero], look = [V3.zero, .zero], n = [0.0, 0]
         for i in positions.indices { for k in 0..<2 {
             let e = positions[i] - ends[k]
-            guard dotted(e, e) < 0.01 else { continue }
+            // Une partie reconstituée n'a pas été mesurée.
+            guard dotted(e, e) < 0.01, colours.isEmpty || colours[i].w != Self.rebuiltMark else { continue }
             let p = positions[i], q = normals[i]
             place[k] += V3(Double(p.x), Double(p.y), Double(p.z)); look[k] += V3(Double(q.x), Double(q.y), Double(q.z)); n[k] += 1
         } }
