@@ -194,6 +194,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Rétablir"].tap()
         app.buttons["Ajouter : porte"].tap()
         XCTAssertTrue(app.textFields["Depuis le coin gauche"].waitForExistence(timeout: 20)); shot("92-porte")
+        app.buttons["Ajouter"].tap()
         app.buttons["Équipement"].tap()
         app.buttons["Prise"].tap()
         drawing.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
@@ -201,6 +202,58 @@ final class SmokeTests: XCTestCase {
         app.buttons["Enregistrer"].tap()
         XCTAssertTrue(edit.waitForExistence(timeout: 30))
         XCTAssertEqual(app.descendants(matching: .any)["Plan du niveau 1"].firstMatch.value as? String, "Salon, 22,0 m². Chambre, 10,0 m²"); shot("94-plan-modifie")
+    }
+    /// Une cloison coupe le salon en deux, un câble y passe, une note s'épingle, et le plan part vers Sweet Home 3D.
+    func testPartitionCableAndNoteAreAdded() {
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 30))
+        plan.tap()
+        let edit = app.buttons["Modifier le plan"]
+        for _ in 0..<4 where !(edit.exists && edit.isHittable) { app.swipeUp(velocity: .slow) }
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Modifier le plan"].waitForExistence(timeout: 30))
+        let drawing = app.descendants(matching: .any)["Plan du niveau 1"].firstMatch
+        XCTAssertTrue(drawing.waitForExistence(timeout: 20))
+        // Le même cadrage que l'écran : deux pièces sur 8,10 × 4 m, comptées depuis le coin en haut à gauche.
+        func touch(_ x: Double, _ y: Double) {
+            let f = drawing.frame, k = min((f.width - 70) / 8.1, (f.height - 110) / 4)
+            drawing.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.width / 2 + (x - 4.05) * k, dy: f.height / 2 + (y - 2) * k)).tap()
+        }
+        app.buttons["Ajouter"].tap()
+        app.buttons["Cloison"].tap()
+        XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 20))
+        touch(2.4, 0.05); touch(2.4, 3.95); shot("95-cloison-tracee")
+        app.buttons["Terminer"].tap()
+        XCTAssertTrue(app.buttons["Retirer cette cloison"].waitForExistence(timeout: 20), "la cloison n'est pas posée"); shot("95b-cloison")
+        XCTAssertTrue((drawing.value as? String ?? "").contains("Salon 2"), drawing.value as? String ?? "")
+        app.buttons["Ajouter"].tap()
+        app.buttons["Câble ou tuyau"].tap()
+        app.buttons["Électricité"].tap()
+        XCTAssertTrue(app.buttons["Terminer"].waitForExistence(timeout: 20))
+        touch(3, 3.6); touch(4.6, 3.6); touch(4.6, 1)
+        app.buttons["Terminer"].tap()
+        XCTAssertTrue(app.textFields["Hauteur du passage"].waitForExistence(timeout: 20), "le câble n'est pas posé"); shot("96-cable")
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 30))
+        let notes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notes et photos'")).firstMatch
+        for _ in 0..<6 where !(notes.exists && notes.isHittable) { app.swipeUp(velocity: .slow) }
+        notes.tap()
+        XCTAssertTrue(app.navigationBars["Notes et photos"].waitForExistence(timeout: 20))
+        app.descendants(matching: .any)["Plan du niveau 1"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        let title = app.textFields.firstMatch
+        XCTAssertTrue(app.navigationBars["Nouvelle note"].waitForExistence(timeout: 20)); XCTAssertFalse(app.buttons["Garder"].isEnabled, "une note vide ne se garde pas")
+        title.tap(); title.typeText("Fuite sous la fenêtre"); shot("97-note")
+        app.buttons["Garder"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fuite sous la fenêtre'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20)); shot("97b-notes")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Note 1"].waitForExistence(timeout: 20))
+        app.buttons["Fermer"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sweet Home 3D'")).firstMatch
+        for _ in 0..<8 where !(file.exists && file.isHittable) { app.swipeUp(velocity: .slow) }
+        file.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 30), "le fichier Sweet Home 3D n'est pas écrit"); shot("98-sweet-home")
     }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
@@ -354,6 +407,23 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.waitForExistence(timeout: 20)); shot("87-projets-scans")
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '(retouché)'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Photos"].waitForExistence(timeout: 30), "la copie a perdu ses photos"); sleep(2); shot("88-scan3d-copie-photos")
+
+        // Une note épinglée sur le scan.
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons["Épingler une note"].tap()
+        let copy = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 20))
+        touch(copy, until: app.navigationBars["Nouvelle note"], "la note ne s'épingle pas")
+        app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("Fissure")
+        app.navigationBars.buttons["Garder"].tap()
+        XCTAssertTrue(app.buttons["Notes (1)"].waitForExistence(timeout: 20)); sleep(1); shot("88b-scan3d-note")
+        // Réunir la copie et l'original : deux points montrés sur chacun.
+        app.buttons["Plus"].tap()
+        app.buttons["Réunir avec un autre scan"].tap()
+        XCTAssertTrue(app.navigationBars["Réunir deux scans"].waitForExistence(timeout: 20)); shot("89-reunir-choix")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["0 sur 2"].waitForExistence(timeout: 60)); sleep(2)
+        touch(copy, until: app.staticTexts["1 sur 2"], "le premier point n'est pas pris"); shot("89b-reunir-points")
     }
 
     /// Le scan d'essai a des trous : on touche le modèle ici et là jusqu'à ce que l'écran réponde.

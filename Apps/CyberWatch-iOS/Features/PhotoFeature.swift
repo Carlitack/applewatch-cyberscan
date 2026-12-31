@@ -4,6 +4,7 @@ import os
 import Survey
 import UIKit
 import UniformTypeIdentifiers
+import Vision
 
 /// Photos prises pendant un scan, écrites au fur et à mesure dans son brouillon.
 actor PhotoAlbum {
@@ -42,6 +43,9 @@ actor PhotoAlbum {
 nonisolated enum Pixels {
     static func read(_ u: URL) -> (rgb: [UInt8], width: Int, height: Int)? {
         guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return read(i)
+    }
+    static func read(_ i: CGImage) -> (rgb: [UInt8], width: Int, height: Int)? {
         let w = i.width, h = i.height
         var four = [UInt8](repeating: 0, count: w * h * 4)
         let isDrawn = four.withUnsafeMutableBytes { b -> Bool in
@@ -55,6 +59,13 @@ nonisolated enum Pixels {
             n = w * h * 3
         }, w, h)
     }
+    /// Photo choisie par la personne : redressée, réduite à 2 400 points, sans l'endroit ni la date qu'elle portait.
+    static func shrunk(_ d: Data, hidingFaces: Bool) throws -> Data? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2400] as CFDictionary
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, options), var p = read(i) else { return nil }
+        if hidingFaces { Mosaic.hide(try Faces.find(i, turns: [0]), in: &p.rgb, width: p.width, height: p.height) }
+        return jpeg(p.rgb, p.width, p.height)
+    }
     static func jpeg(_ rgb: [UInt8], _ w: Int, _ h: Int) -> Data? {
         let out = NSMutableData()
         guard rgb.count == w * h * 3, let space = CGColorSpace(name: CGColorSpace.sRGB), let p = CGDataProvider(data: Data(rgb) as CFData),
@@ -62,6 +73,43 @@ nonisolated enum Pixels {
               let d = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(d, i, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
         return CGImageDestinationFinalize(d) ? out as Data : nil
+    }
+}
+
+/// Trouve les visages pour les cacher. Rien n'est reconnu ni gardé, et tout se passe sur l'iPhone.
+nonisolated enum Faces {
+    static let key = "cwHideFaces"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// `turns` : quarts de tour à essayer. Les photos d'un scan sont couchées quand l'iPhone est tenu debout.
+    static func find(_ i: CGImage, turns: [Int] = [0, 1, 2, 3]) throws -> [Mosaic.Box] {
+        let ways: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        var found: [Mosaic.Box] = []
+        for q in turns {
+            let r = VNDetectFaceRectanglesRequest()
+            try VNImageRequestHandler(cgImage: i, orientation: ways[q]).perform([r])
+            // Vision compte depuis le bas de l'image.
+            for f in r.results ?? [] { let b = f.boundingBox; found.append(Mosaic.Box(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height).unturned(q)) }
+        }
+        return Mosaic.distinct(found)
+    }
+    /// Cache les visages des photos d'un scan, pour toujours. Donne leur nombre.
+    static func hide(_ archive: SurveyArchive, _ id: UUID) throws -> Int {
+        var n = 0
+        for k in archive.viewpoints(id).indices {
+            n += try autoreleasepool { () throws -> Int in
+                let u = archive.photo(id, k)
+                guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return 0 }
+                let faces = try find(i)
+                guard !faces.isEmpty, var p = Pixels.read(i) else { return 0 }
+                Mosaic.hide(faces, in: &p.rgb, width: p.width, height: p.height)
+                guard let d = Pixels.jpeg(p.rgb, p.width, p.height) else { throw Dresser.Unreadable() }
+                // L'habillage montre encore ces visages : il part avant la première photo changée, et sera refait.
+                try archive.forgetPainting(id)
+                try archive.replace(photo: k, of: id, with: d)
+                return faces.count
+            }
+        }
+        return n
     }
 }
 
@@ -107,6 +155,18 @@ extension SurveyModel {
     /// Une copie retouchée reprend les photos de l'original.
     func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin) async {
         await dress(c, skin, isAligned: true) { a in try a.copyPhotos(from: old.id, old.shape, to: c.id, before: a.decor(old.id, old.shape) ?? before) }
+    }
+    /// Cache les visages, puis repose les photos si le scan était déjà habillé. Vide en cas d'échec.
+    func hideFaces(_ c: Capture) async -> Int? {
+        let archive = archive, wasDressed = archive.hasPainting(c.id, c.shape)
+        do {
+            let n = try await Task.detached(priority: .userInitiated) { try Faces.hide(archive, c.id) }.value
+            if n > 0, wasDressed {
+                let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id, c.shape) }.value
+                await dress(c, s, isAligned: true) { _ in }
+            }
+            return n
+        } catch { report("Les visages n'ont pas tous pu être floutés : \(error.localizedDescription). Recommencez depuis le scan."); return nil }
     }
     private func dress(_ c: Capture, _ skin: Skin, isAligned: Bool, _ prepare: @escaping @Sendable (SurveyArchive) throws -> Void) async {
         let archive = archive

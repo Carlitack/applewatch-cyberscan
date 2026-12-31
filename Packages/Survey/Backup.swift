@@ -10,7 +10,7 @@ extension SurveyArchive {
         /// Autres fichiers de l'archive, par nom : les points de la carte, par exemple.
         public var others: [String: Data] = [:]
     }
-    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan"], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin"]
+    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan", pinFile], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin", pinFile]
     /// Version au trajet redressé, dans son propre dossier.
     private static let straightFiles: Set = ["scan.ply", "photos.json", "habillage.bin"]
     /// « photo-0012.jpg » ou « page-3.jpg » : une lettre de plus, et le fichier est ignoré.
@@ -25,7 +25,7 @@ extension SurveyArchive {
         var files: [(name: String, data: () throws -> Data)] = [("sauvegarde.json", { try JSONEncoder().encode(Header()) })]
         func add(_ folder: URL, _ path: String, _ names: Set<String>) {
             let all = (try? m.contentsOfDirectory(atPath: folder.path)) ?? []
-            for n in all.sorted() where names.contains(n) || Self.isPicture(n) { let f = folder.appending(path: n); files.append(("\(path)/\(n)", { try Data(contentsOf: f, options: .mappedIfSafe) })) }
+            for n in all.sorted() where names.contains(n) || Self.isPicture(n) || Self.isAttachment(n) { let f = folder.appending(path: n); files.append(("\(path)/\(n)", { try Data(contentsOf: f, options: .mappedIfSafe) })) }
         }
         for b in try load() { add(directory.appending(path: b.id.uuidString), "Plans/\(b.id.uuidString)", Self.planFiles) }
         for c in try loadCaptures() {
@@ -48,7 +48,7 @@ extension SurveyArchive {
                 let p = e.name.split(separator: "/", omittingEmptySubsequences: false)
                 guard p.count >= 3, p[0] == kind, let id = UUID(uuidString: String(p[1])) else { return nil }
                 if p.count == 4, kind == "Scans", p[2] == Self.straightFolder, Self.straightFiles.contains(String(p[3])) || Self.isPicture(String(p[3])) { return (id, "\(Self.straightFolder)/\(p[3])", e) }
-                guard p.count == 3, names.contains(String(p[2])) || (kind == "Scans" && Self.isPicture(String(p[2]))) else { return nil }
+                guard p.count == 3, names.contains(String(p[2])) || Self.isAttachment(String(p[2])) || (kind == "Scans" && Self.isPicture(String(p[2]))) else { return nil }
                 return (id, String(p[2]), e)
             }, by: \.0)
             for (id, files) in folders {

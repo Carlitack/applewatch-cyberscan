@@ -188,17 +188,35 @@ struct CaptureView: View {
     @State private var isWaiting = false
     @State private var augmented: URL?
     @State private var walk = WalkModel()
+    @State private var board: PinBoard?
+    @State private var note: Pin?
+    @State private var isListing = false
+    @State private var isPinning = false
+    @State private var isJoining = false
+    @State private var isHiding = false
+    @State private var hidden: Int?
 
     var body: some View {
         if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
     }
-    private func content(_ c: Capture) -> some View {
+    private func content(_ c: Capture) -> some View { noted(screen(c), c) }
+    /// Notes, réunion et visages : à part, pour que le compilateur suive.
+    private func noted(_ v: some View, _ c: Capture) -> some View {
+        v
+        .fullScreenCover(isPresented: $isJoining) { NavigationStack { JoinView(c) } }
+        .sheet(isPresented: $isListing) { if let board { NavigationStack { ScanNotesView(board: board, add: { scene.clear(); isPinning = true }, open: { n in Task { try? await Task.sleep(for: .milliseconds(400)); note = n } }) } } }
+        .sheet(item: $note, onDismiss: showNotes) { n in if let board { NavigationStack { PinEditor(board: board, pin: n) } } }
+        .confirmationDialog("Flouter les visages des photos de ce scan ? C'est définitif.", isPresented: $isHiding, titleVisibility: .visible) { Button("Flouter", role: .destructive) { settle { hidden = await app.survey.hideFaces(c); return hidden != nil } } }
+        .alert(hidden == 0 ? "Aucun visage trouvé" : "Visages floutés : \(hidden ?? 0)", isPresented: Binding { hidden != nil } set: { if !$0 { hidden = nil } }) { Button("OK") {} } message: { Text("L'iPhone peut manquer un visage de côté ou flou : regardez les photos avant de partager.") }
+    }
+    private func screen(_ c: Capture) -> some View {
         ZStack {
             CW.background.ignoresSafeArea()
             if scene.isReady {
-                Hosted(view: scene.view).gesture(SpatialTapGesture().onEnded { scene.touch($0.location) })
+                Hosted(view: scene.view).gesture(SpatialTapGesture().onEnded { tap($0.location, c) })
                     .overlay { if walk.isWalking { WalkPad(model: walk) } }
                     .overlay(alignment: .topTrailing) { if !walk.isWalking { visit } }
+                    .overlay(alignment: .topLeading) { if !walk.isWalking { notes } }
                     .ignoresSafeArea(edges: .horizontal)
             }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
@@ -209,19 +227,22 @@ struct CaptureView: View {
         .toolbar {
             Menu {
                 if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
+                if let board, !board.pins.isEmpty { Section("Notes") { Button("Notes et photos (PDF)") { file = app.survey.export("\(c.name) - notes.pdf", PlanDrawing.notes(of: c, board.pins, picture: board.picture)) } } }
                 Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
+                Button("Réunir avec un autre scan", systemImage: "square.on.square") { isJoining = true }.disabled(!scene.isReady)
+                if scene.hasPhotos || scene.awaitsPhotos { Button("Flouter les visages", systemImage: "face.dashed") { isHiding = true }.disabled(isSettling) }
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
             } label: { Label("Plus", systemImage: "ellipsis") }.disabled(walk.isWalking)
         }
         // Le trajet se redresse pendant qu'on regarde : la version est prête quand on règle la taille au mètre ruban.
-        .task { await scene.load(app.survey.archive, c); await app.survey.straighten(c) }
+        .task { await scene.load(app.survey.archive, c); if board == nil { board = PinBoard(app.survey.archive, .scan(id)) }; showNotes(); await app.survey.straighten(c) }
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
@@ -248,6 +269,23 @@ struct CaptureView: View {
             Button("Supprimer", role: .destructive) { app.survey.deleteCapture(id); dismiss() }
         }
     }
+    private var notes: some View {
+        Button { isListing = true } label: { Label(board.map { $0.pins.isEmpty ? "Notes" : "Notes (\($0.pins.count))" } ?? "Notes", systemImage: "mappin.and.ellipse") }
+            .buttonStyle(.bordered).disabled(board == nil).padding()
+    }
+    private func showNotes() {
+        guard let board, let c = app.survey.capture(id) else { return }
+        scene.show(pins: board.pins.map { c.spot(of: $0) })
+    }
+    /// Un numéro de note s'ouvre ; sinon le doigt épingle, ou mesure.
+    private func tap(_ p: CGPoint, _ c: Capture) {
+        guard !walk.isWalking else { return }
+        if let board, let i = scene.pin(at: p), board.pins.indices.contains(i) { note = board.pins[i]; return }
+        guard isPinning else { return scene.touch(p) }
+        guard let at = scene.place(at: p) else { return }
+        isPinning = false
+        note = c.pinned(at: at)
+    }
     private var visit: some View {
         Button {
             guard let s = scene.skin else { return }
@@ -264,7 +302,7 @@ struct CaptureView: View {
     private func settle(_ change: @escaping () async -> Bool) {
         isSettling = true
         Task {
-            if await change(), let c = app.survey.capture(id) { await scene.reload(app.survey.archive, c) }
+            if await change(), let c = app.survey.capture(id) { await scene.reload(app.survey.archive, c); board?.reload(); showNotes() }
             isSettling = false
         }
     }
@@ -275,6 +313,7 @@ struct CaptureView: View {
     }
     private func panel(_ c: Capture) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            if isPinning { HStack { Label("Touchez l'endroit où épingler la note.", systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(CW.orange); Spacer(); Button("Annuler") { isPinning = false } } }
             HStack(alignment: .firstTextBaseline) {
                 if let m = scene.measure {
                     Text(m.text).font(.title.monospacedDigit().bold()).foregroundStyle(CW.green)
@@ -412,6 +451,8 @@ struct CaptureEditView: View {
                 let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale, place: capture.place)
                 if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
                     if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole) }
+                    // Une note posée sur ce qui a été retiré ne suit pas.
+                    try? app.survey.archive.copyPins(from: capture.id, to: c.id) { s.isNear($0, within: 0.3) ? $0 : nil }
                     dismiss()
                 }
             }
@@ -455,6 +496,7 @@ final class SkinScene {
     @ObservationIgnored private(set) lazy var view = SCNView()
     @ObservationIgnored private let body = SCNNode()
     @ObservationIgnored private let marks = SCNNode()
+    @ObservationIgnored private let pins = SCNNode()
     @ObservationIgnored private var forms: [Look: SCNGeometry] = [:]
     @ObservationIgnored private var bounds: (min: F3, max: F3) = (.zero, .zero)
     @ObservationIgnored private var voxel = 0.01
@@ -465,23 +507,61 @@ final class SkinScene {
             // La retouche travaille sur le scan brut : la copie garde le réglage au mètre ruban à part.
             let k = withPhotos ? c.factor : 1, s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id, c.shape).scaled(k) }.value
             if withPhotos { await takePhotos(archive, c) }
-            skin = s; original = s; voxel = c.voxel; bounds = s.bounds
-            let (scene, camera, middle) = Self.stage(s, body)
-            scene.rootNode.addChildNode(marks)
-            view.backgroundColor = .clear
-            view.allowsCameraControl = true
-            view.autoenablesDefaultLighting = true
-            view.antialiasingMode = .multisampling4X
-            view.defaultCameraController.interactionMode = .orbitTurntable
-            view.isAccessibilityElement = true
-            view.accessibilityLabel = "Vue 3D du scan"
-            view.scene = scene
-            view.pointOfView = camera
-            view.defaultCameraController.target = middle
-            dress()
-            isReady = true
+            show(s, voxel: c.voxel)
             if withPhotos { grade(s) }
         } catch { problem = error.localizedDescription }
+    }
+    /// Montre une surface qui n'est pas encore gardée.
+    func show(_ s: Skin, voxel v: Double) {
+        skin = s; original = s; voxel = v; bounds = s.bounds
+        let (scene, camera, middle) = Self.stage(s, body)
+        scene.rootNode.addChildNode(marks); scene.rootNode.addChildNode(pins)
+        view.backgroundColor = .clear
+        view.allowsCameraControl = true
+        view.autoenablesDefaultLighting = true
+        view.antialiasingMode = .multisampling4X
+        view.defaultCameraController.interactionMode = .orbitTurntable
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "Vue 3D du scan"
+        view.scene = scene
+        view.pointOfView = camera
+        view.defaultCameraController.target = middle
+        dress()
+        isReady = true
+    }
+
+    // MARK: Notes
+
+    /// Pastilles numérotées, toujours tournées vers la personne et jamais cachées par le scan.
+    func show(pins spots: [V3]) {
+        pins.childNodes.forEach { $0.removeFromParentNode() }
+        let side = CGFloat(max(0.05, min(0.6, (bounds.max - bounds.min).max() * 0.03)))
+        for (i, p) in spots.enumerated() {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { _ in PlanDrawing.badge(i + 1, at: CGPoint(x: 32, y: 32), side: 32) }
+            let g = SCNPlane(width: side, height: side), m = SCNMaterial(), n = SCNNode(geometry: g)
+            m.diffuse.contents = image
+            m.lightingModel = .constant
+            m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false
+            g.materials = [m]
+            n.position = SCNVector3(p.x, p.y, p.z)
+            n.renderingOrder = 100
+            n.constraints = [SCNBillboardConstraint()]
+            pins.addChildNode(n)
+        }
+    }
+    /// Numéro touché, à partir de zéro.
+    func pin(at p: CGPoint) -> Int? {
+        var best = 26.0, found: Int?
+        for (i, n) in pins.childNodes.enumerated() {
+            let s = view.projectPoint(n.position), d = hypot(Double(s.x) - p.x, Double(s.y) - p.y)
+            if s.z < 1, d < best { best = d; found = i }
+        }
+        return found
+    }
+    /// Point de la surface sous le doigt.
+    func place(at p: CGPoint) -> V3? {
+        let (o, d) = ray(p)
+        return skin?.hit(from: o, towards: d, low: box.low, high: box.high).map { V3(Double($0.x), Double($0.y), Double($0.z)) }
     }
 
     /// Relit le scan après un réglage au mètre ruban.

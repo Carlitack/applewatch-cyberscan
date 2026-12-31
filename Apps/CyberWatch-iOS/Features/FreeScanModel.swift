@@ -296,6 +296,9 @@ final class FreeScanModel: SurveyStation {
             await builder.clear()
             let views = await album.views.map { $0.turned(turn) }
             await survey.close(into: c, views: views)
+            // Le même volume, tourné autrement : les notes de l'original y retrouvent leur place.
+            if let old { let a = Double(turn - (old.turn ?? 0)); try? survey.archive.copyPins(from: old.id, to: c.id) { V3($0.x * cos(a) - $0.z * sin(a), $0.y, $0.x * sin(a) + $0.z * cos(a)) } }
+            if Faces.isOn, !views.isEmpty { phase = .working("Floutage des visages"); _ = await survey.hideFaces(c) }
             if views.count >= Painter.few {
                 phase = .working("Pose des \(views.count) photos")
                 await survey.dress(c, skin)

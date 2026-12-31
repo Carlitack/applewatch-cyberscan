@@ -24,7 +24,7 @@ enum PlanDrawing {
         return min(size.width / max(b.max.x - b.min.x, 0.5), size.height / max(b.max.y - b.min.y, 0.5))
     }
 
-    static func draw(_ plan: FloorPlan, storey: Int, in area: CGRect, perMetre k: CGFloat, style s: Style, selected: UUID? = nil, around centre: V2? = nil) {
+    static func draw(_ plan: FloorPlan, storey: Int, in area: CGRect, perMetre k: CGFloat, style s: Style, selected: UUID? = nil, around centre: V2? = nil, pins: [Pin] = []) {
         let b = plan.bounds(storey: storey), middle = centre ?? (b.min + b.max) / 2
         func at(_ p: V2) -> CGPoint { CGPoint(x: area.midX + (p.x - middle.x) * k, y: area.midY + (p.y - middle.y) * k) }
         func path(_ p: [V2], closed: Bool) -> UIBezierPath {
@@ -65,6 +65,13 @@ enum PlanDrawing {
             }
         }
         guard s.text > 0 else { return }
+        for r in plan.routes where r.storey == storey {
+            let p = path(plan.path(of: r), closed: false)
+            p.lineJoinStyle = .round
+            // Au sol en tirets, plus haut en trait plein.
+            if r.height < 0.5 { p.setLineDash([6, 3], count: 2, phase: 0) }
+            stroke(p, colour(r.kind), r.id == selected ? 4 : 2)
+        }
         for f in plan.fixtures where f.storey == storey { symbol(f, plan, at: at(f.position), style: s, isSelected: f.id == selected) }
         for w in plan.walls where w.storey == storey {
             let text = Units.number(w.length, 2), font = UIFont.monospacedDigitSystemFont(ofSize: s.text, weight: .medium)
@@ -75,6 +82,21 @@ enum PlanDrawing {
         for r in plan.rooms where r.storey == storey && !r.outline.isEmpty {
             write([(r.name, .systemFont(ofSize: s.text * 1.15, weight: .semibold), s.wall), (Units.squareMetres(r.area) + (r.isComplete ? "" : " environ"), .monospacedDigitSystemFont(ofSize: s.text, weight: .regular), s.ink)], at: at(r.center), halo: s.floor)
         }
+        for (i, p) in pins.enumerated() where p.storey == storey { badge(i + 1, at: at(plan.spot(of: p)), side: s.text) }
+    }
+
+    /// Couleurs d'usage : bleu l'eau froide, rouge l'eau chaude, jaune le gaz.
+    static func colour(_ k: FloorPlan.Route.Kind) -> UIColor {
+        switch k {
+        case .electricity: .systemOrange; case .data: .systemPurple; case .cold: .systemBlue; case .hot: .systemRed
+        case .drain: .systemBrown; case .heating: .systemPink; case .gas: .systemYellow; case .air: .systemTeal
+        }
+    }
+    /// Numéro d'une note, sur une pastille.
+    static func badge(_ n: Int, at p: CGPoint, side: CGFloat) {
+        let r = side * 0.95
+        UIColor(CW.orange).setFill(); UIBezierPath(arcCenter: p, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+        write([("\(n)", .systemFont(ofSize: side * (n > 99 ? 0.75 : 1), weight: .bold), .black)], at: p)
     }
 
     /// Équipement : un rond pour l'éclairage, un demi-rond pour une prise, sinon son abréviation. Dessiné du côté de la pièce.
@@ -127,7 +149,7 @@ enum PlanDrawing {
     static func perMetre(scale n: Double) -> Double { 72 / 0.0254 / n }
 
     /// Un niveau par page A4, à une échelle exacte si l'on imprime à 100 %, puis le tableau des mesures.
-    static func pdf(_ b: Building) -> Data {
+    static func pdf(_ b: Building, pins: [Pin] = [], picture: (UUID) -> UIImage? = { _ in nil }) -> Data {
         let plan = b.plan, date = b.createdAt.formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
         let note = "Relevé au LiDAR d'un iPhone, le \(date). Les marges tiennent dans environ 9 cas sur 10. Ne remplace pas un relevé de géomètre."
         let title = UIFont.systemFont(ofSize: 16, weight: .bold), small = UIFont.systemFont(ofSize: 7.5), body = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
@@ -145,7 +167,7 @@ enum PlanDrawing {
             UIGraphicsBeginPDFPageWithInfo(CGRect(origin: .zero, size: page), nil)
             put(b.name, title, CGPoint(x: 36, y: 30))
             put("Niveau \(storey + 1) · Échelle 1:\(Int(scale)) sur A4, imprimé à 100 %", body, CGPoint(x: 36, y: 52), .darkGray)
-            draw(plan, storey: storey, in: area, perMetre: k, style: .print)
+            draw(plan, storey: storey, in: area, perMetre: k, style: .print, pins: pins)
             // Barre d'échelle : permet de vérifier l'impression à la règle.
             let metres = [1.0, 2, 5, 10, 20, 50].last { $0 * k < 160 } ?? 1, y = page.height - 50, bar = UIBezierPath()
             bar.move(to: CGPoint(x: 36, y: y - 4)); bar.addLine(to: CGPoint(x: 36, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y)); bar.addLine(to: CGPoint(x: 36 + metres * k, y: y - 4))
@@ -191,7 +213,58 @@ enum PlanDrawing {
             row([("Portes et fenêtres", 36), ("largeur × hauteur", 280), ("bas au-dessus du sol", 400)], strong)
             for h in holes { row([(h.mark, 50), (h.kind.title, 80), (h.rooms.joined(separator: " / "), 140), ("\(Units.metres(h.width)) × \(Units.metres(h.height))", 280), (Units.metres(h.sill), 400)], body) }
         }
+        if !plan.routes.isEmpty {
+            if y > 700 { y = .infinity } else { y += 8 }
+            row([("Câbles et tuyaux", 36), ("à l'horizontale", 280), ("montées", 370), ("total", 440)], strong)
+            for r in plan.routes { let l = plan.run(of: r); row([(plan.title(route: r) + (r.note.isEmpty ? "" : ", \(r.note)"), 50), (Units.metres(l.flat), 280), (Units.metres(l.vertical), 370), (Units.metres(l.total), 440)], body) }
+            for x in plan.supplies { row([("\(x.kind.title), en tout", 50), (Units.metres(x.length), 440), ("avec 10 % de chutes : \(Units.metres(x.ordered))", 36 + 250)], strong) }
+        }
+        if !pins.isEmpty { notes("Notes · \(b.name)", pins, note, where: { p in plan.room(of: p)?.name }, picture: picture) }
         fronts(plan, "Murs vus de face · \(b.name)", note)
+        UIGraphicsEndPDFContext()
+        return data as Data
+    }
+}
+
+extension PlanDrawing {
+    /// Une fiche par note, avec son texte et ses photos. Le contexte PDF doit être ouvert.
+    static func notes(_ title: String, _ pins: [Pin], _ foot: String, where place: (Pin) -> String?, picture: (UUID) -> UIImage?) {
+        let head = UIFont.systemFont(ofSize: 16, weight: .bold), strong = UIFont.systemFont(ofSize: 11, weight: .semibold), body = UIFont.systemFont(ofSize: 9.5), small = UIFont.systemFont(ofSize: 7.5)
+        func put(_ s: String, _ f: UIFont, _ p: CGPoint, _ c: UIColor = .black) { s.draw(at: p, withAttributes: [.font: f, .foregroundColor: c]) }
+        var y = CGFloat.infinity
+        /// Une page de plus s'il ne reste pas assez de place.
+        func need(_ h: CGFloat) {
+            guard y + h > 800 else { return }
+            UIGraphicsBeginPDFPageWithInfo(CGRect(x: 0, y: 0, width: 595, height: 842), nil)
+            put(title, head, CGPoint(x: 36, y: 30)); put(foot, small, CGPoint(x: 36, y: 815), .darkGray)
+            y = 64
+        }
+        for (i, p) in pins.enumerated() {
+            let text = p.note as NSString, size = text.boundingRect(with: CGSize(width: 500, height: 640), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: [.font: body], context: nil).size
+            need(min(220, 34 + size.height))
+            badge(i + 1, at: CGPoint(x: 46, y: y + 8), side: 9)
+            put(p.name(i + 1), strong, CGPoint(x: 64, y: y))
+            let voice = p.memos.isEmpty ? nil : "\(p.memos.count) mémo\(p.memos.count > 1 ? "s" : "") vocal\(p.memos.count > 1 ? "aux" : "")"
+            put([place(p), p.date.formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year().hour().minute()), voice].compactMap(\.self).joined(separator: " · "), small, CGPoint(x: 64, y: y + 15), .darkGray)
+            y += 30
+            if !p.note.isEmpty { need(size.height); text.draw(with: CGRect(x: 64, y: y, width: 500, height: size.height + 2), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: [.font: body], context: nil); y += size.height + 8 }
+            var x: CGFloat = 64
+            for id in p.photos {
+                guard let image = picture(id), image.size.width > 0, image.size.height > 0 else { continue }
+                let k = min(240 / image.size.width, 180 / image.size.height), w = image.size.width * k, h = image.size.height * k
+                if x + w > 564 { x = 64; y += 188 }
+                if x == 64 { need(188) }
+                image.draw(in: CGRect(x: x, y: y, width: w, height: h))
+                x += w + 10
+            }
+            y += x > 64 ? 198 : 10
+        }
+    }
+    /// Notes d'un scan 3D : rien d'autre à dessiner.
+    static func notes(of c: Capture, _ pins: [Pin], picture: (UUID) -> UIImage?) -> Data {
+        let data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, .zero, nil)
+        notes("Notes · \(c.name)", pins, "Notes épinglées sur un scan 3D.", where: { _ in nil }, picture: picture)
         UIGraphicsEndPDFContext()
         return data as Data
     }
@@ -203,14 +276,16 @@ struct PlanCanvas: View {
     var style = PlanDrawing.Style.screen
     /// Vue figée pendant une retouche : le plan ne glisse pas sous le doigt.
     var view: (centre: V2, perMetre: CGFloat, offset: CGSize)?
+    /// Notes numérotées.
+    var pins: [Pin] = []
     var body: some View {
         Canvas { g, size in
             g.withCGContext { c in
                 UIGraphicsPushContext(c)
                 defer { UIGraphicsPopContext() }
                 let area = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
-                if let view { return PlanDrawing.draw(plan, storey: storey, in: area.offsetBy(dx: view.offset.width, dy: view.offset.height), perMetre: view.perMetre, style: style, selected: selected, around: view.centre) }
-                PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: style, selected: selected)
+                if let view { return PlanDrawing.draw(plan, storey: storey, in: area.offsetBy(dx: view.offset.width, dy: view.offset.height), perMetre: view.perMetre, style: style, selected: selected, around: view.centre, pins: pins) }
+                PlanDrawing.draw(plan, storey: storey, in: area, perMetre: PlanDrawing.fit(plan, storey, in: area.size), style: style, selected: selected, pins: pins)
             }
         }
         .accessibilityElement().accessibilityLabel("Plan du niveau \(storey + 1)")

@@ -16,6 +16,7 @@ private struct SettingsForm: View {
     @Bindable var settings: SettingsRecord
     @State private var hasPrevious = PreviousData.isPresent
     @State private var isErasing = false
+    @AppStorage(Faces.key) private var hidesFaces = false
 
     var body: some View {
         List {
@@ -31,6 +32,9 @@ private struct SettingsForm: View {
             Section {
                 Stepper("Historique du radar : \(settings.retentionDays) jours", value: $settings.retentionDays, in: 7...365, step: 7).cyberRow()
             } footer: { Text("Les plans, les mesures, la carte et les trajets sont gardés tant que vous ne les supprimez pas.") }
+            Section {
+                Toggle("Flouter les visages", isOn: $hidesFaces).cyberRow()
+            } header: { Text("Photos") } footer: { Text("Pour les prochains scans 3D et les photos ajoutées à une note. Le flou est définitif. L'iPhone peut manquer un visage : regardez les photos avant de les partager.") }
             BackupSection()
             Section("Apple Watch") {
                 LabeledContent("App installée", value: app.watch.link.isCounterpartInstalled ? "Oui" : "Non").cyberRow()

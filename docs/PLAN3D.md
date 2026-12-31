@@ -18,6 +18,9 @@ Ouvrez un plan, touchez **Modifier le plan**.
 - **Mur** : touchez-le, puis tirez-le au doigt, ou déplacez-le de 1 ou 10 cm. Les pièces, portes et cotes suivent. Entre deux pièces, le mur bouge d'un bloc et son épaisseur est mesurée.
 - **Portes, fenêtres, passages** : ajoutez, déplacez, changez les dimensions. L'autre côté du mur suit.
 - **Équipements** : prises, interrupteurs, lampes, radiateurs, arrivées d'eau, etc., avec leur hauteur et une note.
+- **Cloisons** : **Ajouter** › **Cloison**, touchez le mur de départ, les angles, puis le mur d'arrivée. La pièce se coupe en deux, et la plus grande partie garde son nom. Une cloison peut s'arrêter en route. Épaisseur de départ : 7,2 cm, à régler.
+- **Enlever un mur** entre deux pièces : touchez-le, puis **Enlever ce mur**. Il se remet depuis **Choisir** › **Murs enlevés**. L'app ne sait pas si un mur porte le plafond : faites-le vérifier avant de démolir.
+- **Câbles et tuyaux** : **Ajouter** › **Câble ou tuyau**, touchez le départ, chaque coin, puis l'arrivée. La longueur compte les descentes jusqu'aux équipements ; ajoutez 10 % de chutes. C'est le trajet que vous dessinez, pas celui d'un câble déjà dans le mur.
 
 Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un mur déplacé porte la mention « modifié », car la marge du scan n'y vaut plus.
 
@@ -30,6 +33,27 @@ Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un
 - Dans un plan, **Aller dans** change de pièce ou d'étage.
 
 Dans un scan, on ne marche que là où le sol a été relevé : un trou de plus de 1,50 m arrête la visite. Les parties noires sont celles que le scan n'a pas vues. Essayé sur trois vraies pièces scannées : dans les huit directions, la visite reste sur le sol relevé, à 3 cm près en hauteur.
+
+## Notes, photos et mémos vocaux
+
+**Notes et photos**, sous un plan, ou **Notes**, en haut d'un scan 3D : touchez l'endroit, puis écrivez, photographiez ou dictez. Chaque note porte un numéro sur le plan ou le scan, et part dans le PDF avec ses photos.
+
+- Les photos sont réduites à 2 400 points et perdent la position GPS qu'elles portaient. Un mémo dure 10 minutes au plus et n'est pas dans le PDF.
+- Une copie retouchée garde les notes de ce qu'elle montre encore. La sauvegarde les contient toutes.
+
+## Flouter les visages
+
+Dans un scan 3D, **Plus** › **Flouter les visages** cache les visages des photos, puis refait l'habillage. Réglages › **Flouter les visages** le fait tout seul pour les prochains scans et les photos des notes.
+
+Le flou remplace la photo : il est définitif. L'iPhone peut manquer un visage de profil, petit ou flou : regardez les photos avant de les partager. Personne n'est reconnu, et rien ne sort de l'iPhone.
+
+## Réunir deux scans
+
+Dans un scan 3D, **Plus** › **Réunir avec un autre scan**. Touchez deux endroits visibles dans les deux scans, dans le même ordre ; l'app ajuste ensuite les surfaces communes et donne l'écart habituel entre elles. Le résultat est un nouveau scan, avec les photos et les notes des deux.
+
+- Il faut une vraie partie commune, avec des murs dans deux sens. Si elle peut avoir glissé, l'app le dit.
+- L'écart ne vaut que pour la partie commune. Une petite erreur d'angle grandit avec la distance.
+- Essayé sur des surfaces calculées, pas encore sur deux vrais scans.
 
 ## Scan 3D libre
 
@@ -213,6 +237,7 @@ La conversion est comparée à PROJ sur sept lieux du monde (écart sous 1 mm). 
 | PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % ; puis les pièces, le métré, les portes et fenêtres, et chaque mur vu de face |
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
 | IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
+| SH3D | Sweet Home 3D, logiciel gratuit d'aménagement : étages, murs, pièces, portes, fenêtres, meubles, équipements et trajets, à modifier sur ordinateur |
 | GeoJSON, KML | plan posé sur la Terre, pour QGIS et Google Earth, si l'endroit est connu |
 | OBJ | logiciels 3D |
 | CSV | tableur : mesures, métré, portes et fenêtres |

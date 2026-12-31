@@ -150,7 +150,7 @@ final class SurveyModel {
         guard let old = capture(id) else { return false }
         let archive = archive
         do {
-            let c = try await Task.detached(priority: .userInitiated) { let c = try body(archive, old); try archive.save(c); return c }.value
+            let c = try await Task.detached(priority: .userInitiated) { let c = try body(archive, old); try archive.save(c); if c.shape != old.shape { try? archive.movePins(id, from: old.shape, to: c.shape) }; return c }.value
             guard let i = captures.firstIndex(where: { $0.id == id }) else { return false }
             captures[i] = c
             return true
@@ -174,6 +174,16 @@ final class SurveyModel {
     }
     /// Un nouveau scan a besoin de tout l'iPhone. Le calcul reprendra à l'ouverture de l'ancien.
     func holdStraightening() { straightening?.task.cancel() }
+    /// Garde la réunion de deux scans comme un scan de plus. Les originaux ne sont pas touchés.
+    func join(_ a: Capture, _ b: Capture, _ m: Joiner.Match, _ skin: Skin) async -> Bool {
+        let c = Capture(name: String("\(a.name.prefix(28)) + \(b.name.prefix(28))"), skin: skin, voxel: max(a.voxel, b.voxel), place: a.place), archive = archive
+        do { try await Task.detached(priority: .userInitiated) { try archive.save(c, skin, joining: a, b, m.motion) }.value }
+        catch { try? archive.deleteCapture(c.id); report("Le scan réuni n'a pas pu être gardé : \(error.localizedDescription)"); return false }
+        if let t = SkinScene.thumbnail(skin) { try? archive.save(thumbnail: t, for: c.id) }
+        captures.insert(c, at: 0)
+        if archive.awaitsPainting(c.id) { await dress(c, skin) }
+        return true
+    }
     func deleteCapture(_ id: UUID) { services.attempt { try archive.deleteCapture(id); captures.removeAll { $0.id == id } } }
 
     // MARK: Mesures
@@ -190,6 +200,10 @@ final class SurveyModel {
     private func set(_ m: [KeptMeasure]) { services.attempt { try archive.save(m); measures = m } }
 
     func export(_ name: String, _ data: @autoclosure () throws -> Data) -> ExportFile? { services.attempt { try ExportFile(name: name, data: data()) } }
+    func exportSweetHome(_ b: Building) -> ExportFile? {
+        let safe = String(b.name.map { $0.isLetter || $0.isNumber || "._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: "\(safe).sh3d")
+        return services.attempt { try b.writeSweetHome(to: url); return ExportFile(url: url) }
+    }
     /// Modèle d'Apple, tel que RoomPlan l'a écrit.
     func exportModel(_ b: Building) -> ExportFile? { services.attempt { try ExportFile(name: "\(b.name).usdz", data: Data(contentsOf: archive.model(b.id))) } }
     /// Points du LiDAR et murs, sans aucune photo.

@@ -135,6 +135,7 @@ struct BuildingView: View {
     @State private var isDeleting = false
     @State private var isEditing = false
     @State private var isPlacing = false
+    @State private var notes = 0
 
     var body: some View {
         if let b = app.survey.building(id) { content(b) } else { ContentUnavailableView("Plan supprimé", systemImage: "square.dashed").background(CW.background) }
@@ -151,6 +152,7 @@ struct BuildingView: View {
             actions(b).cyberRow()
         }
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
+        .onAppear { notes = app.survey.archive.pins(on: .plan(id)).count }
         .sheet(item: $file) { ShareSheet(file: $0) }
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
         .fullScreenCover(isPresented: $isVisiting) { NavigationStack { PlanWalkView(plan: b.plan, storey: storey) } }
@@ -187,6 +189,7 @@ struct BuildingView: View {
             }
             NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
             NavigationLink { TakeoffView(plan: p) } label: { fact("Métré", Units.squareMetres(p.takeoffs.reduce(0) { $0 + $1.walls }) + " de murs", "peinture, sol, plinthes, ouvertures") }
+            NavigationLink { PlanNotesView(building: id, storey: storey) } label: { Label("Notes et photos", systemImage: "mappin.and.ellipse").badge(notes) }
             NavigationLink { FitView(plan: p, storey: storey) } label: { Label("Ce meuble passe-t-il ?", systemImage: "sofa") }
             ForEach(p.checks) { c in
                 check(p, c)
@@ -235,9 +238,13 @@ struct BuildingView: View {
     }
     private func sharing(_ b: Building) -> some View {
         Section("Partager") {
-            export("Plan coté (PDF)", "doc.richtext") { app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b)) }
+            export("Plan coté (PDF)", "doc.richtext") {
+                let board = PinBoard(app.survey.archive, .plan(id))
+                return app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b, pins: board.pins, picture: board.picture))
+            }
             export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
             export("Maquette d'architecte (IFC)", "building.2") { app.survey.export("\(b.name).ifc", b.ifc) }
+            export("Sweet Home 3D (SH3D)", "house") { app.survey.exportSweetHome(b) }
             if b.plan.place != nil {
                 export("Carte (GeoJSON)", "map") { app.survey.export("\(b.name).geojson", b.plan.geojson(name: b.name) ?? Data()) }
                 export("Google Earth (KML)", "globe.europe.africa") { app.survey.export("\(b.name).kml", b.plan.kml(name: b.name) ?? Data()) }

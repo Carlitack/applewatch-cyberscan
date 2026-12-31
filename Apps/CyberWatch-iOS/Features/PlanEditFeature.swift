@@ -5,7 +5,12 @@ import SwiftUI
 /// Copie du plan en cours de modification. Rien n'est gardé avant « Enregistrer ».
 @Observable
 final class PlanEditModel {
-    enum Choice: Equatable { case wall(UUID), opening(UUID), fixture(UUID), item(UUID) }
+    enum Choice: Equatable { case wall(UUID), opening(UUID), fixture(UUID), item(UUID), route(UUID) }
+    /// Ligne dessinée point par point.
+    enum Line: Equatable {
+        case partition, route(FloorPlan.Route.Kind)
+        var title: String { switch self { case .partition: "Cloison"; case .route(let k): k.title } }
+    }
 
     private(set) var plan: FloorPlan
     private let original: FloorPlan.Edits
@@ -15,6 +20,9 @@ final class PlanEditModel {
     var choice: Choice? { didSet { if choice != oldValue { problem = nil } } }
     /// Équipement à poser au prochain toucher.
     var adding: FloorPlan.Fixture.Kind?
+    /// Cloison ou trajet en cours, et ses points déjà posés.
+    private(set) var line: Line?
+    private(set) var path: [V2] = []
     /// Un mur entre deux pièces bouge d'un bloc, ou seulement cette face.
     var isWhole = true
 
@@ -23,7 +31,7 @@ final class PlanEditModel {
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !future.isEmpty }
     var isChanged: Bool { plan.edits != original }
-    var selected: UUID? { switch choice { case .wall(let i), .opening(let i), .fixture(let i), .item(let i): i; case nil: nil } }
+    var selected: UUID? { switch choice { case .wall(let i), .opening(let i), .fixture(let i), .item(let i), .route(let i): i; case nil: nil } }
 
     /// Une retouche de plus, ou un message si elle est impossible.
     func apply(_ body: (inout FloorPlan) throws -> Void) {
@@ -42,15 +50,43 @@ final class PlanEditModel {
         problem = nil
         // Ce qui était choisi n'existe peut-être plus.
         switch choice {
+        case .wall(let i) where !plan.walls.contains { $0.id == i }, .route(let i) where !plan.routes.contains { $0.id == i }: choice = nil
         case .opening(let i) where !plan.openings.contains { $0.id == i }, .fixture(let i) where !plan.fixtures.contains { $0.id == i }, .item(let i) where !plan.items.contains { $0.id == i }: choice = nil
         default: break
         }
     }
     func remove() {
         guard let id = selected else { return }
-        apply { $0.remove(id) }
+        if case .route = choice { apply { $0.remove(route: id) } } else { apply { $0.remove(id) } }
         choice = nil
     }
+
+    // MARK: Cloisons et trajets
+
+    func draw(_ l: Line) { line = l; path = []; choice = nil; adding = nil; problem = nil }
+    func stopDrawing() { line = nil; path = []; problem = nil }
+    func undoPoint() { _ = path.popLast(); problem = nil }
+    /// Une cloison qui ne tient pas laisse ses points : on corrige le dernier au lieu de tout refaire.
+    func endLine(storey: Int) {
+        guard let line, path.count > 1 else { return }
+        let p = path
+        var made: Choice?
+        switch line {
+        case .partition:
+            apply { plan in
+                let id = try plan.build(p, storey: storey)
+                if let w = plan.walls.first(where: { plan.work(of: $0.id)?.id == id }) { made = .wall(w.id) }
+            }
+        case .route(let k): apply { plan in if let id = plan.lay(k, along: p, storey: storey) { made = .route(id) } }
+        }
+        guard problem == nil else { return }
+        guard let made else { problem = "Ajoutez un point plus loin."; return }
+        stopDrawing()
+        choice = made
+    }
+    /// Retire une cloison ajoutée, ou remet un mur enlevé.
+    func demolish(_ work: UUID) { apply { $0.demolish(work) }; choice = nil }
+    func open(_ wall: UUID, on back: UUID) { apply { try $0.open(wall, on: back) }; if problem == nil { choice = nil } }
 
     // MARK: Au doigt
 
@@ -63,12 +99,19 @@ final class PlanEditModel {
         if let f = plan.fixtures.filter({ $0.storey == storey }).min(by: { gap($0.position, $0.position) < gap($1.position, $1.position) }), gap(f.position, f.position) < reach { return .fixture(f.id) }
         if let o = plan.openings.filter({ $0.storey == storey }).min(by: { gap($0.start, $0.end) < gap($1.start, $1.end) }), gap(o.start, o.end) < reach * 0.8 { return .opening(o.id) }
         if let w = plan.walls.filter({ $0.storey == storey && !$0.isCurved }).min(by: { gap($0.start, $0.end) < gap($1.start, $1.end) }), gap(w.start, w.end) < reach { return .wall(w.id) }
+        if let r = plan.route(at: p, storey: storey, reach: reach * 0.8) { return .route(r) }
         return plan.items.first { i in
             let d = p - i.center, u = V2(cos(i.angle), sin(i.angle)), v = V2(-sin(i.angle), cos(i.angle))
             return i.storey == storey && abs((d * u).sum()) < i.size.x / 2 && abs((d * v).sum()) < i.size.y / 2
         }.map { .item($0.id) }
     }
     func touch(_ p: V2, storey: Int, reach: Double) {
+        if line != nil {
+            // Le même endroit touché deux fois ne fait qu'un point.
+            if let q = path.last, ((q - p) * (q - p)).sum() < 0.0025 { return }
+            path.append(p); problem = nil
+            return
+        }
         guard let kind = adding else { choice = find(p, storey: storey, reach: reach); return }
         var made: UUID?
         apply { made = $0.add(kind, at: p, storey: storey) }
@@ -86,7 +129,7 @@ final class PlanEditModel {
         case .wall(let i): drag = (plan.edits, p, plan.walls.first { $0.id == i }, nil, 0)
         case .opening(let i): let h = plan.hole(i); drag = (plan.edits, p, plan.walls.first { $0.id == h?.wall }, h, 0)
         case .fixture: drag = (plan.edits, p, nil, nil, 0)
-        case .item: return false
+        case .item, .route: return false
         }
         return true
     }
@@ -174,6 +217,7 @@ struct PlanEditView: View {
         let k = max(1, min((size.width - 70) / max(extent.x, 0.5), (size.height - 110) / max(extent.y, 0.5))) * zoom, reach = Double(24 / k)
         func place(_ p: CGPoint) -> V2 { centre + V2(Double((p.x - size.width / 2 - offset.width) / k), Double((p.y - size.height / 2 - offset.height) / k)) }
         return PlanCanvas(plan: model.plan, storey: storey, selected: model.selected, view: (centre, k, offset))
+            .overlay { if model.line != nil { sketch { CGPoint(x: size.width / 2 + offset.width + ($0.x - centre.x) * k, y: size.height / 2 + offset.height + ($0.y - centre.y) * k) } } }
             .contentShape(.rect)
             .gesture(SpatialTapGesture().onEnded { field = nil; model.touch(place($0.location), storey: storey, reach: reach) })
             .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { d in
@@ -192,12 +236,24 @@ struct PlanEditView: View {
             }.onEnded { _ in base = nil })
     }
 
+    /// Points déjà posés d'une cloison ou d'un trajet.
+    private func sketch(_ at: @escaping (V2) -> CGPoint) -> some View {
+        let points = model.path
+        return Canvas { g, _ in
+            var line = Path()
+            line.addLines(points.map(at))
+            g.stroke(line, with: .color(CW.orange), style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
+            for p in points { let c = at(p); g.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(CW.orange)) }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     // MARK: Réglages
 
     @ViewBuilder private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let p = model.problem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange) }
-            if let kind = model.adding {
+            if let line = model.line { drawing(line) }
+            else if let kind = model.adding {
                 HStack { Text(kind.isFree ? "Touchez l'endroit : \(kind.title.lowercased())." : "Touchez le mur : \(kind.title.lowercased())."); Spacer(); Button("Annuler") { model.adding = nil } }
             } else {
                 switch model.choice {
@@ -205,12 +261,17 @@ struct PlanEditView: View {
                 case .opening(let id): if let h = model.plan.hole(id) { opening(id, h) }
                 case .fixture(let id): if let f = model.plan.fixtures.first(where: { $0.id == id }) { fixture(f) }
                 case .item(let id): if let i = model.plan.items.first(where: { $0.id == id }) { title(i.kind.title, Units.metres(i.size.x) + " × " + Units.metres(i.size.y)) }
+                case .route(let id): if let r = model.plan.routes.first(where: { $0.id == id }) { route(r) }
                 case nil: Text("Touchez un mur, une porte ou un meuble pour le modifier. Écartez deux doigts pour agrandir.").font(.callout).foregroundStyle(CW.secondary)
                 }
                 HStack {
                     Menu("Choisir", systemImage: "list.bullet") { list }
                     Spacer()
-                    Menu("Équipement", systemImage: "plus") { ForEach(FloorPlan.Fixture.Kind.allCases, id: \.self) { k in Button(k.title) { model.adding = k } } }
+                    Menu("Ajouter", systemImage: "plus") {
+                        Button("Cloison", systemImage: "square.split.2x1") { model.draw(.partition) }
+                        Menu("Câble ou tuyau", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { ForEach(FloorPlan.Route.Kind.allCases, id: \.self) { k in Button(k.title) { model.draw(.route(k)) } } }
+                        Menu("Équipement", systemImage: "powerplug") { ForEach(FloorPlan.Fixture.Kind.allCases, id: \.self) { k in Button(k.title) { model.adding = k } } }
+                    }
                     if case .wall = model.choice {} else if model.choice != nil { Spacer(); Button("Effacer", systemImage: "trash", role: .destructive) { model.remove() } }
                 }.buttonStyle(.bordered)
             }
@@ -228,6 +289,29 @@ struct PlanEditView: View {
                 ForEach(p.items.filter { $0.room == r.id }) { i in Button("\(i.kind.title), \(r.name)") { model.choice = .item(i.id) } }
             }
         }
+        let own = p.routes.filter { $0.storey == storey }, opened = p.works.filter { $0.partition == nil }
+        if !own.isEmpty { Menu("Câbles et tuyaux") { ForEach(own) { r in Button("\(p.title(route: r)), \(Units.metres(p.run(of: r).total))") { model.choice = .route(r.id) } } } }
+        // Un mur enlevé ne se touche plus : c'est ici qu'on le remet.
+        if !opened.isEmpty { Menu("Murs enlevés") { ForEach(opened) { w in Button("Remettre : \(w.title)", systemImage: "arrow.uturn.backward") { model.demolish(w.id) } } } }
+    }
+    @ViewBuilder private func drawing(_ line: PlanEditModel.Line) -> some View {
+        Text(line == .partition ? "Touchez le mur de départ, puis chaque angle, jusqu'au mur d'arrivée. Une cloison peut aussi s'arrêter en route." : "\(line.title) : touchez le départ, chaque coin, puis l'arrivée. Le trajet s'accroche aux équipements qu'il touche.").font(.callout)
+        HStack {
+            Button("Annuler") { model.stopDrawing() }
+            Button("Dernier point", systemImage: "arrow.uturn.backward") { model.undoPoint() }.disabled(model.path.isEmpty)
+            Spacer()
+            Button("Terminer") { model.endLine(storey: storey) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(model.path.count < 2)
+        }.buttonStyle(.bordered)
+    }
+    @ViewBuilder private func route(_ r: FloorPlan.Route) -> some View {
+        let l = model.plan.run(of: r)
+        title(model.plan.title(route: r), Units.metres(l.total))
+        Text("\(Units.metres(l.flat)) à l'horizontale, \(Units.metres(l.vertical)) de montées et descentes. Prévoyez \(Units.metres(l.total * 1.1)) avec les chutes.").font(.caption).foregroundStyle(CW.secondary)
+        Picker("Type", selection: Binding(get: { r.kind }, set: { k in model.apply { $0.set(route: r.id, kind: k) } })) { ForEach(FloorPlan.Route.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }
+        LengthRow(title: "Hauteur du passage", value: r.height, field: $field) { v in model.apply { $0.set(route: r.id, height: v) } }
+        TextField("Note, par exemple Gaine de 20 mm", text: $note).textFieldStyle(.roundedBorder).focused($field, equals: "note").submitLabel(.done)
+            .onAppear { note = r.note }.onChange(of: r.id) { note = r.note }
+            .onChange(of: field) { old, _ in if old == "note", note != r.note { model.apply { $0.set(route: r.id, note: note) } } }
     }
     private func title(_ t: String, _ value: String) -> some View { HStack { Text(t).font(.headline); Spacer(); Text(value).font(.headline.monospacedDigit()).foregroundStyle(CW.green) }.accessibilityElement(children: .combine) }
 
@@ -239,7 +323,7 @@ struct PlanEditView: View {
                     .accessibilityLabel(c > 0 ? "Agrandir la pièce de \(c) centimètre\(c > 1 ? "s" : "")" : "Réduire la pièce de \(-c) centimètre\(c < -1 ? "s" : "")")
             }
         }.buttonStyle(.bordered)
-        if model.plan.faces(of: w.id).count > 1 { Toggle("Déplacer aussi l'autre côté", isOn: Bindable(model).isWhole) }
+        if model.plan.faces(of: w.id).count > 1, model.plan.work(of: w.id) == nil { Toggle("Déplacer aussi l'autre côté", isOn: Bindable(model).isWhole) }
         if let t = model.plan.thickness(of: w.id) {
             LengthRow(title: "Épaisseur", value: t, field: $field) { v in model.apply { try $0.setThickness(w.id, v) } }
         } else {
@@ -248,6 +332,11 @@ struct PlanEditView: View {
         HStack {
             add("Porte", w, 0.83, 0, 2.04, .door); add("Fenêtre", w, 1.2, 0.95, 1.15, .window); add("Passage", w, 0.9, 0, 2.1, .opening)
         }.buttonStyle(.bordered)
+        if let work = model.plan.work(of: w.id) {
+            Button("Retirer cette cloison", systemImage: "trash", role: .destructive) { model.demolish(work.id) }.buttonStyle(.bordered)
+        } else {
+            ForEach(model.plan.neighbours(of: w.id)) { n in Button("Enlever ce mur, ouvrir sur \(n.room.name)", systemImage: "rectangle.portrait.and.arrow.right") { model.open(w.id, on: n.wall) }.buttonStyle(.bordered) }
+        }
     }
     /// Pose une ouverture courante dans le premier espace libre, à partir du milieu.
     private func add(_ name: String, _ w: FloorPlan.Wall, _ width: Double, _ sill: Double, _ height: Double, _ kind: FloorPlan.Opening.Kind) -> some View {

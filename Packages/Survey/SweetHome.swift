@@ -3,7 +3,7 @@ import Foundation
 /// Plan au format de Sweet Home 3D, logiciel libre d'aménagement : murs, pièces, portes, fenêtres, meubles, équipements et trajets.
 /// Écrit d'après la définition publique du format. Unité : le centimètre, y vers le bas comme ici, un mur est donné par son axe.
 struct SweetHome {
-    /// Mur dont l'autre face n'a pas été scannée : épaisseur supposée, la même que dans le fichier IFC.
+    /// Mur dont l'autre face n'a pas été scannée : épaisseur supposée, celle d'un mur extérieur courant.
     static let assumed = 0.2
     private var out = "", wallCount = 0
 

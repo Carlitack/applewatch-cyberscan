@@ -142,6 +142,11 @@ public struct Skin: Sendable, Equatable {
         // Les faces se regardent, et les deux points sont presque l'un devant l'autre.
         return d > 0 && d > norm(way) * 0.94 ? d : nil
     }
+    /// Vrai s'il y a de la surface tout près de ce point.
+    public func isNear(_ p: V3, within r: Double) -> Bool {
+        let o = F3(Float(p.x), Float(p.y), Float(p.z)), most = Float(r * r)
+        return positions.contains { let e = $0 - o; return dotted(e, e) < most }
+    }
     /// Ne garde que ce qui est dans la boîte.
     public func cropped(low: F3, high: F3) -> Skin { kept { let p = positions[$0]; return all(low .<= p) && all(p .<= high) } }
     /// Efface tout autour d'un point.
