@@ -21,7 +21,7 @@ final class PinBoard {
     func remove(_ p: Pin) { store(pins.filter { $0.id != p.id }) }
     /// Efface ce qu'une note abandonnée a laissé.
     func tidy() { store(pins) }
-    private func store(_ p: [Pin]) { do { try archive.save(p, on: shelf); pins = p } catch { problem = error.localizedDescription } }
+    private func store(_ p: [Pin]) { do { try archive.save(p, on: shelf); pins = p; problem = nil } catch { problem = error.localizedDescription } }
 
     func url(photo: UUID) -> URL { archive.attachment(photo, .photo, on: shelf) }
     func url(memo: UUID) -> URL { archive.attachment(memo, .memo, on: shelf) }
