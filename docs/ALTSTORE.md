@@ -23,7 +23,7 @@ L'outil d'installation a changé l'identifiant de l'app iPhone sans changer celu
 
 - **AltStore-Watch**, qui corrige les deux et transfère l'app sur la montre.
 - **[Sidelight](https://github.com/second-light/sidelight)**, sur un ordinateur (essayé avec la 1.5.0) : `sidelight-cli account login`, puis `sidelight-cli sign -p CyberWatch.ipa --apple-id --register-and-install`. Il corrige les deux identifiants ; l'arrivée de l'app sur la montre n'a pas été vérifiée.
-- **Sans la montre** : `zip -d CyberWatch.ipa "Payload/CyberWatch.app/Watch/*"`, accepté par tous ces outils.
+- **Sans la montre** : `zip -d CyberWatch.ipa "Payload/CyberWatch.app/Watch/*"` retire la partie en cause (pas encore essayé sur un iPhone).
 
 ## Fréquence cardiaque
 
