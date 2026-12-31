@@ -13,8 +13,8 @@ public struct RoomScan: Codable, Sendable {
         }
     }
     public struct Object: Codable, Sendable {
-        public var kind: FloorPlan.Item.Kind, pose: Pose, size: V3
-        public init(kind: FloorPlan.Item.Kind, pose: Pose, size: V3) { self.kind = kind; self.pose = pose; self.size = size }
+        public var kind: FloorPlan.Item.Kind, pose: Pose, size: V3, style: FloorPlan.Item.Style?
+        public init(kind: FloorPlan.Item.Kind, pose: Pose, size: V3, style: FloorPlan.Item.Style? = nil) { self.kind = kind; self.pose = pose; self.size = size; self.style = style }
     }
     public var id: UUID, name: String?, surfaces: [Surface], objects: [Object]
     /// Altitude relative donnée par le baromètre au début du scan.
@@ -53,7 +53,10 @@ public struct FloorPlan: Codable, Sendable, Equatable {
                 }
             }
         }
+        /// Ce que l'iPhone précise parfois : fauteuil, canapé d'angle, table ronde…
+        public enum Style: String, Codable, Sendable, CaseIterable { case stool, swivel, armchair, cornerSofa, singleSofa, shelf, cabinet, roundTable, cornerTable, coffee }
         public var id: UUID, room: UUID, kind: Kind, center: V2, size: V2, angle: Double, base: Double, height: Double, storey: Int
+        public var style: Style? = nil
         public var corners: [V2] {
             let u = V2(cos(angle), sin(angle)) * size.x / 2, v = V2(-sin(angle), cos(angle)) * size.y / 2
             return [center - u - v, center + u - v, center + u + v, center - u + v]
@@ -179,7 +182,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             shape.walls += own
             for o in scan.objects {
                 let a = flat(o.pose.x)
-                shape.items.append(Item(id: UUID(), room: scan.id, kind: o.kind, center: flat(o.pose.center), size: V2(o.size.x, o.size.z), angle: atan2(a.y, a.x), base: o.pose.center.y - o.size.y / 2, height: o.size.y, storey: storey))
+                shape.items.append(Item(id: UUID(), room: scan.id, kind: o.kind, center: flat(o.pose.center), size: V2(o.size.x, o.size.z), angle: atan2(a.y, a.x), base: o.pose.center.y - o.size.y / 2, height: o.size.y, storey: storey, style: o.style))
             }
         }
         // Origine dans le coin haut gauche du bâtiment, sol du premier niveau à zéro.
@@ -420,8 +423,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         }
     }
     /// Plafonds, trois points par triangle, vus d'en dessous : avec leurs pentes là où elles ont été relevées.
-    public var ceilingTriangles: [V3] {
-        rooms.flatMap { r -> [V3] in
+    public var ceilingTriangles: [V3] { ceilingTriangles(storey: nil) }
+    func ceilingTriangles(storey: Int?) -> [V3] {
+        rooms.filter { storey == nil || $0.storey == storey }.flatMap { r -> [V3] in
             if headroom(of: r.id) != nil, let c = traces.covers[r.id] { return c.ceiling.sheet(in: r.outline, scale: c.scale).map { V3($0.x, $0.y + r.base, $0.z) } }
             return Polygon.triangles(r.outline).flatMap { a, b, c -> [V3] in
                 let isDown = cross(b - a, c - a) > 0

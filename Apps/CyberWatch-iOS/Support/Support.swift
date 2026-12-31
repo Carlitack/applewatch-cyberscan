@@ -57,7 +57,7 @@ struct NavigationRow<Destination: View>: View {
         NavigationLink(destination: destination) {
             Label {
                 VStack(alignment: .leading) { Text(title).font(.headline); Text(detail).font(.caption).foregroundStyle(CW.secondary) }
-            } icon: { Image(systemName: symbol).foregroundStyle(CW.green) }
+            } icon: { Image(systemName: symbol).foregroundStyle(CW.tint) }
         }.cyberRow()
     }
 }

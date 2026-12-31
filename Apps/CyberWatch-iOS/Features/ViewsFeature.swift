@@ -165,7 +165,7 @@ struct ViewsView: View {
                     ForEach(model.scales, id: \.self) { Text("1/\(Units.number($0, 0))").tag(Double?.some($0)) }
                 }
                 Spacer()
-                if let p = model.paper { Text("1/\(Units.number(p.scale, 0)) sur une feuille \(p.name)").font(.callout).foregroundStyle(CW.green) } else { Text("Trop grand pour un A0").font(.callout).foregroundStyle(CW.orange) }
+                if let p = model.paper { Text("1/\(Units.number(p.scale, 0)) sur une feuille \(p.name)").font(.callout).foregroundStyle(CW.ink) } else { Text("Trop grand pour un A0").font(.callout).foregroundStyle(CW.orange) }
             }
         }.padding().frame(maxWidth: .infinity, alignment: .leading).background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }

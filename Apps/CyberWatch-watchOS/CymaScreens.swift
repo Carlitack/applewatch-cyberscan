@@ -78,9 +78,9 @@ struct CymaScreen: View {
     private func corner(_ symbol: String, _ label: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 38, height: 38)
-                .background(on ? AnyShapeStyle(CW.green) : AnyShapeStyle(.ultraThinMaterial), in: Circle()).contentShape(Circle())
+                .background(on ? AnyShapeStyle(CW.tint) : AnyShapeStyle(.ultraThinMaterial), in: Circle()).contentShape(Circle())
         }
-        .buttonStyle(.plain).foregroundStyle(on ? .black : CW.green).accessibilityLabel(label)
+        .buttonStyle(.plain).foregroundStyle(on ? .black : CW.tint).accessibilityLabel(label)
     }
 }
 
@@ -121,7 +121,7 @@ private struct CymaMenu: View {
         }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
-    @ViewBuilder private func check(_ on: Bool) -> some View { if on { Image(systemName: "checkmark").foregroundStyle(CW.green) } }
+    @ViewBuilder private func check(_ on: Bool) -> some View { if on { Image(systemName: "checkmark").foregroundStyle(CW.tint) } }
 }
 
 private struct CymaChord: View {
@@ -139,7 +139,7 @@ private struct CymaChord: View {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 0) {
                             Text(n.share.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
-                            if let c = n.confidence { Text("sûre \(c)/\(rose.trials)").font(.caption2).foregroundStyle(c >= 10 ? CW.green : c >= 6 ? CW.secondary : CW.orange) }
+                            if let c = n.confidence { Text("sûre \(c)/\(rose.trials)").font(.caption2).foregroundStyle(c >= 10 ? CW.tint : c >= 6 ? CW.secondary : CW.orange) }
                         }
                     }
                 }

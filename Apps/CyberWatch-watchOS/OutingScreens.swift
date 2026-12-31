@@ -26,7 +26,7 @@ private struct OutingStart: View {
             if let m = model.message { Text(m).font(.caption).foregroundStyle(CW.orange).listRowBackground(Color.clear) }
             if let target { Label("Vers \(target.name)", systemImage: "flag.checkered").font(.caption).foregroundStyle(CW.orange).listRowBackground(Color.clear) }
             ForEach(Outing.Activity.allCases) { a in
-                Button { model.start(a, heart: wantsHeart, to: target) } label: { Label(a.title, systemImage: a.symbol).foregroundStyle(CW.green) }
+                Button { model.start(a, heart: wantsHeart, to: target) } label: { Label(a.title, systemImage: a.symbol).foregroundStyle(CW.tint) }
             }
             Toggle("Mesurer le cœur", systemImage: "heart.fill", isOn: $wantsHeart).font(.caption)
             Section("Mes sorties") {
@@ -71,7 +71,7 @@ private struct OutingMap: View {
                     UserAnnotation()
                     if model.route.count > 1 { MapPolyline(coordinates: model.route.map(\.coordinate)).stroke(.blue, lineWidth: 6) }
                     TrackLines(lines: model.lines)
-                    if let s = model.lines.first?.first { Marker("Départ", systemImage: "figure.walk.departure", coordinate: s.coordinate).tint(CW.green) }
+                    if let s = model.lines.first?.first { Marker("Départ", systemImage: "figure.walk.departure", coordinate: s.coordinate).tint(CW.tint) }
                     if let t = model.target { Marker(t.name, systemImage: "flag.checkered", coordinate: t.point.coordinate).tint(CW.red) }
                 }
                 .mapStyle(.standard(elevation: .flat))
@@ -86,7 +86,7 @@ private struct OutingMap: View {
                     MapButton("location.fill", "Me suivre") { camera = .userLocation(followsHeading: true, fallback: .automatic); recentering += 1 }
                 }
                 GridRow {
-                    MapButton(isPaused ? "play.fill" : "pause.fill", isPaused ? "Reprendre" : "Pause", color: isPaused ? CW.green : CW.orange) { model.togglePause() }
+                    MapButton(isPaused ? "play.fill" : "pause.fill", isPaused ? "Reprendre" : "Pause", color: isPaused ? CW.tint : CW.orange) { model.togglePause() }
                     MapButton("list.bullet", "Mesures") { showsStats = true }
                 }
             }.padding(8)
@@ -143,7 +143,7 @@ private struct OutingStats: View {
                         if model.heart.isMeasuring { row("Cœur", model.heart.stats.isLive(at: c.date) ? "\(Int(model.heart.stats.samples.last?.bpm ?? 0)) bpm" : "—") }
                         else { Text(model.heart.status).font(.caption2).foregroundStyle(CW.orange) }
                     }
-                    Text(model.status).font(.caption2).foregroundStyle(model.status.hasPrefix("Actif") ? CW.green : CW.orange)
+                    Text(model.status).font(.caption2).foregroundStyle(model.status.hasPrefix("Actif") ? CW.tint : CW.orange)
                     Section {
                         if let t = model.target { Button("Arrêter le guidage vers \(t.name)", systemImage: "xmark") { model.forgetTarget() } }
                         else if let s = o.track.fixes.first { Button("Retour au départ", systemImage: "arrow.uturn.backward") { model.go(to: .init(name: "Départ", point: s.point)); dismiss() } }

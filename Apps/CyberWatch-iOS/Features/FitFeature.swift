@@ -33,7 +33,7 @@ struct FitView: View {
                 LengthRow(title: "Largeur", value: load.width, field: $field) { load.width = $0 }
                 LengthRow(title: "Profondeur", value: load.depth, field: $field) { load.depth = $0 }
                 LengthRow(title: "Hauteur", value: load.height, field: $field) { load.height = $0 }
-                Toggle("Doit rester debout", isOn: $load.staysUpright).tint(CW.green)
+                Toggle("Doit rester debout", isOn: $load.staysUpright).tint(CW.tint)
             } header: { Text("Le meuble") } footer: { Text("Mesurez-le emballé s'il arrive dans son carton.") }.cyberRow()
             Section {
                 Picker("Depuis", selection: $origin) {
@@ -67,7 +67,7 @@ struct FitView: View {
             Text("En vert, une place possible contre un mur. En orange, le trajet. Le meuble est porté à plat : en l'inclinant, un canapé passe parfois là où l'app dit non. L'app retire 4 cm pour une porte ouverte, ignore les chaises et suppose qu'il y a la place de tourner devant l'entrée. Elle ne vérifie pas l'escalier.")
         }.cyberRow()
     }
-    private func colour(_ v: Fit.Verdict) -> Color { switch v { case .passes: CW.green; case .tight: CW.orange; case .blocked: CW.red } }
+    private func colour(_ v: Fit.Verdict) -> Color { switch v { case .passes: CW.tint; case .tight: CW.orange; case .blocked: CW.red } }
     private func symbol(_ v: Fit.Verdict) -> String { switch v { case .passes: "checkmark.circle.fill"; case .tight: "ruler"; case .blocked: "xmark.circle.fill" } }
     private func check() {
         field = nil
@@ -110,8 +110,8 @@ private struct FitCanvas: View {
                 }
                 if let s = fit.spot {
                     let p = shape(s, V2(load.width, load.depth))
-                    UIColor(CW.green).withAlphaComponent(0.35).setFill(); p.fill()
-                    UIColor(CW.green).setStroke(); p.lineWidth = 2; p.stroke()
+                    UIColor(CW.tint).withAlphaComponent(0.35).setFill(); p.fill()
+                    UIColor(CW.tint).setStroke(); p.lineWidth = 2; p.stroke()
                 }
             }
         }

@@ -12,9 +12,9 @@ enum PlanDrawing {
         var fixture = UIColor.systemYellow
         /// Fond de la feuille, sous les cotes.
         var halo = UIColor(CW.surface)
-        static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 3.5, text: 11)
+        static let screen = Style(floor: UIColor(white: 0.11, alpha: 1), wall: .white, ink: UIColor(CW.secondary), item: UIColor(white: 0.36, alpha: 1), solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.tint), window: .systemCyan, line: 3.5, text: 11)
         /// Vignette : la forme seule, un texte y serait illisible.
-        static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.green), window: .systemCyan, line: 1.8, text: 0)
+        static let thumbnail = Style(floor: UIColor(white: 0.16, alpha: 1), wall: .white, ink: .clear, item: .clear, solid: UIColor(white: 0.45, alpha: 1), door: UIColor(CW.tint), window: .systemCyan, line: 1.8, text: 0)
         static let print = Style(floor: UIColor(white: 0.965, alpha: 1), wall: .black, ink: UIColor(white: 0.25, alpha: 1), item: UIColor(white: 0.62, alpha: 1), solid: UIColor(white: 0.55, alpha: 1), door: UIColor(red: 0, green: 0.45, blue: 0.15, alpha: 1), window: UIColor(red: 0, green: 0.35, blue: 0.75, alpha: 1), line: 2, text: 7.5, fixture: UIColor(red: 0.65, green: 0.2, blue: 0, alpha: 1), halo: .white)
     }
 
@@ -343,7 +343,7 @@ struct PlanScene: UIViewRepresentable {
         let m = SCNMaterial(), look: (UIColor, CGFloat) = switch part {
         case .floors: (UIColor(white: 0.32, alpha: 1), 1)
         case .walls: (.white, isInside ? 1 : 0.5)
-        case .doors: (UIColor(CW.green), 0.65)
+        case .doors: (UIColor(CW.tint), 0.65)
         case .windows: (.systemCyan, 0.5)
         case .items: (UIColor(CW.orange), 0.85)
         }

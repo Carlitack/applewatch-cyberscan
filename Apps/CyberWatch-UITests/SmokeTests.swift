@@ -289,7 +289,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Reprendre ce scan"].tap()
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 30)); sleep(1); shot("89c-scan3d-repris")
         app.buttons["Reprendre"].tap()
-        XCTAssertTrue(app.staticTexts["Vert : bien relevé. Orange : à revoir de plus près. Sans couleur : pas encore vu."].waitForExistence(timeout: 90), "la suite ne retrouve pas sa place"); shot("89d-scan3d-place")
+        XCTAssertTrue(app.staticTexts["Sombre : pas encore vu. Clair : relevé. Avec le quadrillage : relevé avec précision."].waitForExistence(timeout: 90), "la suite ne retrouve pas sa place"); shot("89d-scan3d-place")
         app.buttons["Terminer"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
         app.navigationBars.buttons.firstMatch.tap()

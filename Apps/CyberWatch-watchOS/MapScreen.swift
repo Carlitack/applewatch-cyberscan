@@ -14,7 +14,7 @@ private extension PhoneSnapshot.PlaceItem {
     // Une valeur inconnue vient d'une app iPhone plus récente : repère vert.
     var symbol: String { (Place.Icon(rawValue: icon) ?? .pin).symbol }
     var color: Color {
-        switch Place.Tint(rawValue: tint) ?? .green { case .green: CW.green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
+        switch Place.Tint(rawValue: tint) ?? .green { case .green: .green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
     }
 }
 
@@ -69,7 +69,7 @@ struct MapScreen: View {
 /// Bouton posé sur une carte. Une barre d'outils en bas glisserait sous la carte plein écran et ne répondrait pas au doigt.
 struct MapButton: View {
     private let symbol: String, label: String, color: Color, action: () -> Void
-    init(_ symbol: String, _ label: String, color: Color = CW.green, action: @escaping () -> Void) { self.symbol = symbol; self.label = label; self.color = color; self.action = action }
+    init(_ symbol: String, _ label: String, color: Color = CW.tint, action: @escaping () -> Void) { self.symbol = symbol; self.label = label; self.color = color; self.action = action }
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 38, height: 38)
@@ -142,7 +142,7 @@ struct AerialMap: View {
                         // Un bord sombre garde le tracé lisible sur les toits clairs.
                         path(trip.lines, v, g.size).stroke(.black.opacity(0.6), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                         path(trip.lines, v, g.size).stroke(CW.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                        if let s = trip.start { flag("figure.walk.departure", CW.green, "Départ", v.offset(of: s)) }
+                        if let s = trip.start { flag("figure.walk.departure", CW.tint, "Départ", v.offset(of: s)) }
                         if let t = trip.target { flag("flag.checkered", CW.red, "Arrivée", v.offset(of: t)) }
                     }
                     ForEach(places) { p in

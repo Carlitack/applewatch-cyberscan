@@ -10,7 +10,7 @@ struct CyberWatchWatchApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack { HomeScreen() }
-                .environment(model).environment(radar).environment(router).tint(CW.green)
+                .environment(model).environment(radar).environment(router).tint(CW.tint)
                 .task {
                     _ = ToolTrace.previous
                     model.start()

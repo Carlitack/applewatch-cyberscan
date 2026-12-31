@@ -13,7 +13,7 @@ struct ReliefCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(notes, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(CW.orange) }
-            if notes.isEmpty { Label("Aucun défaut de 1 cm ou plus", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(CW.green) }
+            if notes.isEmpty { Label("Aucun défaut de 1 cm ou plus", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(CW.tint) }
             Canvas(rendersAsynchronously: true) { g, size in draw(g, size) }
                 .aspectRatio(CGFloat(relief.columns) / CGFloat(max(relief.rows, 1)), contentMode: .fit).frame(maxHeight: 260).frame(maxWidth: .infinity)
                 .accessibilityElement().accessibilityLabel(isFloor ? "Relief du sol" : "Relief du mur").accessibilityValue(spoken)
@@ -64,7 +64,7 @@ struct ReliefCard: View {
         } }
         for h in holes {
             let b = box(h.low, h.high)
-            g.fill(Path(b), with: .color(CW.background)); g.stroke(Path(b), with: .color(h.kind == .window ? .cyan : CW.green), lineWidth: 1.5)
+            g.fill(Path(b), with: .color(CW.background)); g.stroke(Path(b), with: .color(h.kind == .window ? .cyan : CW.tint), lineWidth: 1.5)
         }
         for d in relief.defects().prefix(3) {
             let t = g.resolve(Text((d.depth > 0 ? "+" : "−") + Units.millimetres(abs(d.depth))).font(.caption2.monospacedDigit().bold()).foregroundStyle(.white)), z = t.measure(in: size)
@@ -87,7 +87,7 @@ struct PrecisionSheet: View {
                         Text(f.title)
                         Spacer()
                         VStack(alignment: .trailing) {
-                            Text(f.value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                            Text(f.value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink)
                             Text(f.detail).font(.caption2).foregroundStyle(CW.secondary).multilineTextAlignment(.trailing)
                         }
                     }.accessibilityElement(children: .combine)

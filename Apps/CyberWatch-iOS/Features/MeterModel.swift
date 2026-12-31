@@ -171,13 +171,13 @@ final class MeterModel: SurveyStation {
 
     private func draw(target: V3?) {
         drawing.childNodes.forEach { $0.removeFromParentNode() }
-        let green = UIColor(CW.green), p = shots.map(\.position)
-        for q in p { drawing.addChildNode(Self.ball(q, green)) }
-        for (a, b) in zip(p, p.dropFirst()) { drawing.addChildNode(Self.rod(a, b, green)) }
+        let line = UIColor.white, p = shots.map(\.position)
+        for q in p { drawing.addChildNode(Self.ball(q, line)) }
+        for (a, b) in zip(p, p.dropFirst()) { drawing.addChildNode(Self.rod(a, b, line)) }
         if let target {
-            drawing.addChildNode(Self.ball(target, .white))
-            if let l = p.last { drawing.addChildNode(Self.rod(l, target, .white)) }
-        } else if [.area, .volume].contains(kind), p.count > 2, let a = p.first, let b = kind == .volume && isFull ? p.dropLast().last : p.last { drawing.addChildNode(Self.rod(a, b, green)) }
+            drawing.addChildNode(Self.ball(target, UIColor(white: 1, alpha: 0.6)))
+            if let l = p.last { drawing.addChildNode(Self.rod(l, target, UIColor(white: 1, alpha: 0.6))) }
+        } else if [.area, .volume].contains(kind), p.count > 2, let a = p.first, let b = kind == .volume && isFull ? p.dropLast().last : p.last { drawing.addChildNode(Self.rod(a, b, line)) }
     }
     private static func material(_ c: UIColor) -> SCNMaterial {
         let m = SCNMaterial()

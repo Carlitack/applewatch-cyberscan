@@ -14,7 +14,7 @@ extension GeoPoint {
 }
 extension Place.Tint {
     var color: Color {
-        switch self { case .green: CW.green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
+        switch self { case .green: .green; case .blue: .blue; case .purple: .purple; case .yellow: .yellow; case .orange: CW.orange; case .red: CW.red }
     }
 }
 

@@ -26,7 +26,7 @@ struct TakeoffView: View {
             }.cyberRow()
             Section {
                 ForEach(works.supplies(chosen)) { s in
-                    LabeledContent { Text(s.value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green) } label: { Text(s.title); Text(s.detail) }
+                    LabeledContent { Text(s.value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink) } label: { Text(s.title); Text(s.detail) }
                 }
             } header: { Text("À prévoir") }.cyberRow()
             Section {
@@ -41,7 +41,7 @@ struct TakeoffView: View {
                     ForEach(holes) { h in
                         LabeledContent {
                             VStack(alignment: .trailing) {
-                                Text("\(Units.metres(h.width)) × \(Units.metres(h.height))").monospacedDigit().foregroundStyle(CW.green)
+                                Text("\(Units.metres(h.width)) × \(Units.metres(h.height))").monospacedDigit().foregroundStyle(CW.ink)
                                 if h.kind == .window { Text("à \(Units.metres(h.sill)) du sol").font(.caption).foregroundStyle(CW.secondary) }
                             }
                         } label: { Text("\(h.mark) · \(h.kind.title)"); Text(h.rooms.joined(separator: " / ")) }
@@ -51,7 +51,7 @@ struct TakeoffView: View {
         }.navigationTitle("Métré").navigationBarTitleDisplayMode(.inline).cyberScreen()
     }
     private func sum(_ t: [Takeoff], _ k: KeyPath<Takeoff, Double>) -> Double { t.reduce(0) { $0 + $1[keyPath: k] } }
-    private func line(_ title: String, _ value: String) -> some View { LabeledContent(title) { Text(value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green) } }
+    private func line(_ title: String, _ value: String) -> some View { LabeledContent(title) { Text(value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink) } }
     private func setting<V>(_ k: WritableKeyPath<Works, V>) -> Binding<V> {
         Binding { works[keyPath: k] } set: { v in
             var w = works

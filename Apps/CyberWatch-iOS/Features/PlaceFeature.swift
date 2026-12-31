@@ -181,7 +181,7 @@ private struct PlaceShapes: MapContent {
     let footprint: Footprint, place: Georeference
     var body: some MapContent {
         ForEach(footprint.shapes.indices, id: \.self) { i in
-            MapPolygon(coordinates: footprint.shapes[i].map(at)).foregroundStyle(CW.green.opacity(0.35)).stroke(CW.green, lineWidth: 2)
+            MapPolygon(coordinates: footprint.shapes[i].map(at)).foregroundStyle(CW.tint.opacity(0.35)).stroke(CW.tint, lineWidth: 2)
         }
         if let r = place.accuracy { MapCircle(center: at(place.spot), radius: r).foregroundStyle(.clear).stroke(.white.opacity(0.7), lineWidth: 1) }
     }
@@ -225,7 +225,7 @@ struct GeoEditor: View {
     }
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(place?.summary ?? "Pas encore posé").font(.headline).foregroundStyle(CW.green)
+            Text(place?.summary ?? "Pas encore posé").font(.headline).foregroundStyle(CW.ink)
             Text("Touchez la carte là où se trouve le milieu du plan, puis tournez-le pour qu'il suive les murs du bâtiment.").font(.callout).foregroundStyle(CW.secondary)
             if place != nil {
                 HStack {

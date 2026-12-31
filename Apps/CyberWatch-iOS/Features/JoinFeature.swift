@@ -100,12 +100,12 @@ struct JoinView: View {
             Button("Retour") { model.back() }.buttonStyle(.bordered)
             Text("\(s.points.count) sur 2").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary)
             Spacer()
-            Button(isFirst ? "Suivant" : "Réunir") { Task { await model.next() } }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(s.points.count < 2)
+            Button(isFirst ? "Suivant" : "Réunir") { Task { await model.next() } }.buttonStyle(.borderedProminent).disabled(s.points.count < 2)
         }
     }
     @ViewBuilder private func result(_ m: Joiner.Match) -> some View {
         HStack {
-            Text("Écart habituel : \(Units.number(m.gap * 1000, 0)) mm").font(.headline).foregroundStyle(CW.green)
+            Text("Écart habituel : \(Units.number(m.gap * 1000, 0)) mm").font(.headline).foregroundStyle(CW.ink)
             Spacer()
             Text("\(Units.squareMetres(m.common)) en commun").font(.caption).foregroundStyle(CW.secondary)
         }
@@ -114,7 +114,7 @@ struct JoinView: View {
         HStack {
             Button("Recommencer") { model.back() }.buttonStyle(.bordered).disabled(model.isKeeping)
             Spacer()
-            Button { Task { if await model.keep(app.survey) { dismiss() } } } label: { if model.isKeeping { HStack { ProgressView(); Text("Enregistrement…") } } else { Text("Garder") } }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(model.isKeeping)
+            Button { Task { if await model.keep(app.survey) { dismiss() } } } label: { if model.isKeeping { HStack { ProgressView(); Text("Enregistrement…") } } else { Text("Garder") } }.buttonStyle(.borderedProminent).disabled(model.isKeeping)
         }
     }
 }

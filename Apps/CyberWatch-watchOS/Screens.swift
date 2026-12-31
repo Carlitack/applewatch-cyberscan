@@ -14,18 +14,18 @@ struct HomeScreen: View {
         @Bindable var router = router
         List {
             // En haut pendant un scan : c'est ce qu'on cherche du doigt à ce moment-là.
-            if let v = model.survey, v.stage != .closed { NavigationLink { SurveyScreen() } label: { Label("Plan 3D en cours", systemImage: "cube.transparent").foregroundStyle(CW.green) } }
+            if let v = model.survey, v.stage != .closed { NavigationLink { SurveyScreen() } label: { Label("Plan 3D en cours", systemImage: "cube.transparent").foregroundStyle(CW.tint) } }
             Section {
                 NavigationLink { SurveyScreen() } label: { Label("Plan 3D", systemImage: "viewfinder") }
                 NavigationLink { PlansScreen() } label: {
                     HStack {
                         Label("Mes plans", systemImage: "square.stack.3d.up")
                         Spacer()
-                        if !model.snapshot.plans.isEmpty { Text("\(model.snapshot.plans.count)").font(.body.monospaced().bold()).foregroundStyle(CW.green) }
+                        if !model.snapshot.plans.isEmpty { Text("\(model.snapshot.plans.count)").font(.body.monospaced().bold()).foregroundStyle(CW.ink) }
                     }
                 }
             } header: {
-                Text(model.link.isReachable ? "iPhone connecté" : "iPhone absent").foregroundStyle(model.link.isReachable ? CW.green : CW.orange)
+                Text(model.link.isReachable ? "iPhone connecté" : "iPhone absent").foregroundStyle(model.link.isReachable ? CW.tint : CW.orange)
             }
             Section("Sur la montre") {
                 NavigationLink { MapScreen() } label: { Label("Carte", systemImage: "map.fill") }
@@ -68,7 +68,7 @@ struct PlansScreen: View {
             ForEach(model.snapshot.plans) { p in
                 VStack(alignment: .leading) {
                     Text(p.name).font(.headline).lineLimit(2)
-                    Text(p.detail).font(.caption2.monospacedDigit()).foregroundStyle(CW.green)
+                    Text(p.detail).font(.caption2.monospacedDigit()).foregroundStyle(CW.ink)
                 }
             }
         }.navigationTitle("Mes plans")
@@ -95,7 +95,7 @@ struct RadarScreen: View {
                             if p.notice != nil { Image(systemName: "exclamationmark.triangle").foregroundStyle(CW.orange).accessibilityLabel("À regarder") }
                             Text(p.displayName).font(.caption).lineLimit(1)
                             Spacer()
-                            Text("\(Int(p.smoothedRSSI))").font(.caption.monospaced()).foregroundStyle(CW.green)
+                            Text("\(Int(p.smoothedRSSI))").font(.caption.monospaced()).foregroundStyle(CW.ink)
                         }
                     }
                 }
@@ -115,7 +115,7 @@ struct FinderScreen: View {
             let p = radar.device(id), heard = p?.isRecent(at: t.date) == true, s = heard ? p?.strength ?? 0 : 0
             VStack(spacing: 6) {
                 Gauge(value: s) { Text("Signal") } currentValueLabel: { Text(heard ? "\(Int(s * 100))" : "—") }
-                    .gaugeStyle(.accessoryCircular).tint(CW.green).scaleEffect(1.5).padding(18)
+                    .gaugeStyle(.accessoryCircular).tint(CW.tint).scaleEffect(1.5).padding(18)
                 Text(!heard ? "Signal perdu" : s > 0.75 ? "Très proche" : s > 0.5 ? "Vous chauffez" : "Encore loin").font(.headline)
                 if let n = p?.notice { Text(n).font(.system(size: 10)).foregroundStyle(CW.orange).multilineTextAlignment(.center) }
             }.frame(maxWidth: .infinity)

@@ -25,7 +25,7 @@ struct SurveyScreen: View {
                 .background(s.isUrgent ? CW.orange : .clear, in: .rect(cornerRadius: 12))
         }
         if let h = s.heading { Image(systemName: "arrow.up").font(.system(size: 40, weight: .heavy)).foregroundStyle(CW.orange).rotationEffect(.degrees(h)).animation(.snappy, value: h).accessibilityHidden(true) }
-        Text(s.title).font(.system(.title2, design: .rounded).bold().monospacedDigit()).foregroundStyle(s.stage == .closed ? .white : CW.green).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+        Text(s.title).font(.system(.title2, design: .rounded).bold().monospacedDigit()).foregroundStyle(s.stage == .closed ? .white : CW.tint).multilineTextAlignment(.center).minimumScaleFactor(0.6)
         Text(s.detail).font(.footnote).foregroundStyle(CW.secondary).multilineTextAlignment(.center)
         if s.stage == .working { ProgressView() }
         ForEach(s.commands, id: \.self) { button($0, isMain: $0 == s.commands.first) }
@@ -41,7 +41,7 @@ struct SurveyScreen: View {
     @ViewBuilder private func button(_ c: SurveyCommand, isMain: Bool) -> some View {
         let b = Button { model.ask(c) } label: { Label(c.title, systemImage: c.symbol).frame(maxWidth: .infinity) }.disabled(model.isAsking)
         // Double toucher des doigts : l'autre main tient l'iPhone.
-        if isMain { b.buttonStyle(.borderedProminent).foregroundStyle(.black).handGestureShortcut(.primaryAction, isEnabled: c.isReversible) } else { b.buttonStyle(.bordered) }
+        if isMain { b.buttonStyle(.borderedProminent).handGestureShortcut(.primaryAction, isEnabled: c.isReversible) } else { b.buttonStyle(.bordered) }
     }
 }
 
@@ -51,9 +51,9 @@ private struct NoteSheet: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Label("Endroit retenu", systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(CW.green)
+                Label("Endroit retenu", systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(CW.tint)
                 TextFieldLink(prompt: Text("Votre note")) { Label("Dicter", systemImage: "mic.fill").frame(maxWidth: .infinity) } onSubmit: { model.note($0) }
-                    .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    .buttonStyle(.borderedProminent)
                 ForEach(SurveyNote.usual, id: \.self) { t in Button { model.note(t) } label: { Text(t).frame(maxWidth: .infinity) }.buttonStyle(.bordered) }
             }
         }

@@ -107,7 +107,7 @@ struct MapView: View {
         let m = app.map
         if m.isGuiding {
             HStack(spacing: 12) {
-                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title).foregroundStyle(CW.green)
+                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title).foregroundStyle(CW.tint)
                 VStack(alignment: .leading) {
                     if let p = m.position { Text(Measure.distance(p.distanceToNext)).font(.title2.bold()) }
                     Text(m.instruction ?? "Recherche de la position…").font(.subheadline)
@@ -127,14 +127,14 @@ struct MapView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip("À découvrir", "sparkles", tint: .purple) { if acceptsWikipedia { Task { await m.discover() } } else { asksWikipedia = true } }
-                    ForEach(NearbyKind.allCases) { k in chip(k.title, k.symbol, tint: CW.green) { Task { await m.nearby(k) } } }
+                    ForEach(NearbyKind.allCases) { k in chip(k.title, k.symbol, tint: CW.tint) { Task { await m.nearby(k) } } }
                 }.padding(.horizontal, 10).padding(.vertical, 6)
             }
         }
     }
     private func chip(_ title: String, _ symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label { Text(title).foregroundStyle(.white) } icon: { Image(systemName: symbol).foregroundStyle(tint) }
+            Label { Text(title).foregroundStyle(CW.ink) } icon: { Image(systemName: symbol).foregroundStyle(tint) }
                 .font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8).background(.regularMaterial, in: .capsule)
         }.buttonStyle(.plain).disabled(app.map.isBusy)
     }
@@ -156,12 +156,12 @@ struct MapView: View {
             Button { m.locate() } label: { round("location.fill") }.accessibilityLabel("Me localiser")
             Button { m.beginPlacing() } label: { round("plus") }.accessibilityLabel("Ajouter un point")
             Button { m.sheet = .places } label: { round("list.star") }.accessibilityLabel("Mes points et trajets")
-            Button { m.track == nil ? m.startTrack() : m.stopTrack() } label: { round(m.track == nil ? "record.circle" : "stop.circle.fill", m.track == nil ? CW.green : CW.red) }
+            Button { m.track == nil ? m.startTrack() : m.stopTrack() } label: { round(m.track == nil ? "record.circle" : "stop.circle.fill", m.track == nil ? CW.tint : CW.red) }
                 .accessibilityLabel(m.track == nil ? "Enregistrer mon trajet" : "Arrêter l'enregistrement")
             if !m.results.isEmpty || !m.discoveries.isEmpty || m.shown != nil { Button { m.clearResults() } label: { round("xmark") }.accessibilityLabel("Effacer les résultats") }
         }.padding(.trailing, 10)
     }
-    private func round(_ symbol: String, _ color: Color = CW.green) -> some View {
+    private func round(_ symbol: String, _ color: Color = CW.tint) -> some View {
         Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(color).frame(width: 46, height: 46).background(.regularMaterial, in: .circle)
     }
 
@@ -209,14 +209,14 @@ private struct RouteCard: View {
                 ForEach(Array(m.routes.prefix(3).enumerated()), id: \.offset) { i, r in
                     Button { m.chosen = i } label: {
                         HStack {
-                            Image(systemName: i == m.chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(i == m.chosen ? CW.green : CW.secondary)
+                            Image(systemName: i == m.chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(i == m.chosen ? CW.tint : CW.secondary)
                             Text(Measure.duration(r.expectedTravelTime)).bold()
                             Text(Measure.distance(r.distance) + (r.name.isEmpty ? "" : " · \(r.name)")).foregroundStyle(CW.secondary).lineLimit(1)
                         }.font(.subheadline)
                     }.buttonStyle(.plain)
                 }
                 HStack {
-                    if m.route != nil { Button("Démarrer", systemImage: "location.north.line.fill") { m.startGuiding() }.buttonStyle(.borderedProminent).foregroundStyle(.black) }
+                    if m.route != nil { Button("Démarrer", systemImage: "location.north.line.fill") { m.startGuiding() }.buttonStyle(.borderedProminent) }
                     else { Button("Recalculer", systemImage: "arrow.clockwise") { Task { await m.computeRoutes() } }.buttonStyle(.bordered).disabled(m.isBusy) }
                     Spacer()
                     Menu("Plans", systemImage: "arrow.up.forward.app") {

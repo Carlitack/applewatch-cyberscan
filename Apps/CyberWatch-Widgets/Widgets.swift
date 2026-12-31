@@ -27,7 +27,7 @@ struct StatusView: View {
                 Image(systemName: "viewfinder").font(.title2).widgetLabel("\(count) plan(s) 3D")
             case .accessoryRectangular:
                 VStack(alignment: .leading) {
-                    Label("CYBER WATCH", systemImage: "viewfinder").font(.headline).foregroundStyle(CW.green)
+                    Label("CYBER WATCH", systemImage: "viewfinder").font(.headline).foregroundStyle(CW.tint)
                     if let p = entry.snapshot?.plans.first { Text(p.name).lineLimit(1); Text(p.detail).foregroundStyle(.secondary) } else { Text("Scannez sur l'iPhone") }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             default: Text("\(count) plan(s) 3D")

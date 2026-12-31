@@ -87,18 +87,18 @@ struct PrintView: View {
         HStack {
             Text(model.scaleText).font(.callout).foregroundStyle(CW.secondary)
             Spacer()
-            Button { Task { await model.prepare() } } label: { if model.isWorking { HStack { ProgressView(); Text("Préparation…") } } else { Text("Préparer") } }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(model.isWorking)
+            Button { Task { await model.prepare() } } label: { if model.isWorking { HStack { ProgressView(); Text("Préparation…") } } else { Text("Préparer") } }.buttonStyle(.borderedProminent).disabled(model.isWorking)
         }
     }
     @ViewBuilder private func ready(_ m: Solid) -> some View {
         let p = m.printed(model.ratio), grams = m.volume * pow(model.ratio * 100, 3)
-        Text("\(Units.number(p.x / 10, 1)) × \(Units.number(p.y / 10, 1)) × \(Units.number(p.z / 10, 1)) cm").font(.headline.monospacedDigit()).foregroundStyle(CW.green)
-        Label(m.isClosed ? "Volume fermé, sans aucun trou" : "Il reste un trou : le logiciel de l'imprimante devra le réparer", systemImage: m.isClosed ? "checkmark.seal" : "exclamationmark.triangle").font(.callout).foregroundStyle(m.isClosed ? CW.green : CW.orange)
+        Text("\(Units.number(p.x / 10, 1)) × \(Units.number(p.y / 10, 1)) × \(Units.number(p.z / 10, 1)) cm").font(.headline.monospacedDigit()).foregroundStyle(CW.ink)
+        Label(m.isClosed ? "Volume fermé, sans aucun trou" : "Il reste un trou : le logiciel de l'imprimante devra le réparer", systemImage: m.isClosed ? "checkmark.seal" : "exclamationmark.triangle").font(.callout).foregroundStyle(m.isClosed ? CW.tint : CW.orange)
         Text("\(Units.number(grams, 0)) cm³ si la pièce est pleine. \(model.scaleText)." + (m.bridged > 0 ? " Trous refermés jusqu'à \(Units.centimetres(m.bridged)) de large sur le vrai objet." : "")).font(.caption).foregroundStyle(CW.secondary)
         HStack {
             Button("Changer les réglages") { model.back() }.buttonStyle(.bordered)
             Spacer()
-            if isWriting { ProgressView() } else { Button("Fichier 3MF") { write3MF(m) }.buttonStyle(.borderedProminent).foregroundStyle(.black) }
+            if isWriting { ProgressView() } else { Button("Fichier 3MF") { write3MF(m) }.buttonStyle(.borderedProminent) }
         }
     }
     private func share(_ m: Solid) -> some View {

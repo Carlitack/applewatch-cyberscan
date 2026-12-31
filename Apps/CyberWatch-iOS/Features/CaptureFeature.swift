@@ -57,7 +57,7 @@ private struct FreeScanScreen: View {
                 }.padding().overCamera(.rect(cornerRadius: 22)).padding()
             }.animation(.snappy, value: model.advice?.text)
         }
-        .navigationTitle("Scan 3D").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
+        .navigationTitle("Scan 3D").navigationBarTitleDisplayMode(.inline).cameraScreen()
         .navigationBarBackButtonHidden(model.hasStarted)
         .toolbar { if model.hasStarted, model.phase == .scanning || model.phase == .paused { ToolbarItem(placement: .topBarLeading) { Button("Quitter") { model.pause(); isLeaving = true } } } }
         .confirmationDialog(model.isCompletion ? "Le scan d'origine est gardé dans tous les cas." : "Quitter ce scan ?", isPresented: $isLeaving, titleVisibility: .visible) {
@@ -91,14 +91,14 @@ private struct FreeScanScreen: View {
             main("Commencer", "viewfinder") { if model.survey.draft != nil { isReplacing = true } else { Task { await model.start() } } }
         case .scanning:
             progress
-            Text(model.isPlacing ? "Je cherche l'endroit exact dans le scan déjà fait. Rien ne s'ajoute avant d'être sûr." : "Vert : bien relevé. Orange : à revoir de plus près. Sans couleur : pas encore vu.").font(.caption).foregroundStyle(CW.secondary)
+            Text(model.isPlacing ? "Je cherche l'endroit exact dans le scan déjà fait. Rien ne s'ajoute avant d'être sûr." : "Sombre : pas encore vu. Clair : relevé. Avec le quadrillage : relevé avec précision.").font(.caption).foregroundStyle(CW.secondary)
             HStack {
                 side("Pause", "pause.fill") { model.pause() }
                 main("Terminer", "checkmark") { Task { await model.finish() } }
             }
         case .paused:
             progress
-            if let m = model.map, m.missing >= 1, !model.isPlacing { Label("Environ \(Units.number(m.missing, 0)) m sans mur vu, en rouge sur le plan : un mur oublié, ou un passage.", systemImage: "square.dashed").font(.caption).foregroundStyle(CW.secondary) }
+            if let m = model.map, m.missing >= 1, !model.isPlacing { Label("Environ \(Units.number(m.missing, 0)) m sans mur vu, en orange sur le plan : un mur oublié, ou un passage.", systemImage: "square.dashed").font(.caption).foregroundStyle(CW.secondary) }
             if model.isPlacing { Text("Pour continuer, revenez là où le scan a déjà été fait, avec la même lumière.").font(.caption).foregroundStyle(CW.secondary) }
             HStack {
                 side("Reprendre", "play.fill") { Task { await model.start() } }
@@ -119,14 +119,14 @@ private struct FreeScanScreen: View {
         }
     }
     private func main(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black)
+        Button(action: action) { Label(title, systemImage: symbol).fontWeight(.semibold).frame(maxWidth: .infinity) }.cameraButton()
     }
     private func side(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.bordered).controlSize(.large)
     }
 }
 
-/// Petit plan vu du dessus : gris le sol, vert les murs vus, orange ceux vus en partie, rouge là où aucun mur n'a encore été vu.
+/// Petit plan vu du dessus : gris le sol, blanc les murs vus, plus pâles ceux vus en partie, orange là où aucun mur n'a encore été vu.
 private struct CoverageView: View {
     let model: FreeScanModel
     var body: some View {
@@ -143,7 +143,7 @@ private struct CoverageView: View {
             var paths = [Path](repeating: Path(), count: 5)
             // Un rien plus grand que le carreau : aucun filet entre deux voisins.
             for i in used { paths[Int(map.tiles[i].rawValue)].addRect(CGRect(x: left + CGFloat(i % map.columns - low.x) * side, y: top + CGFloat(i / map.columns - low.y) * side, width: side + 0.3, height: side + 0.3)) }
-            for (t, colour) in [(CoverageMap.Tile.floor, Color.white.opacity(0.25)), (.partial, CW.orange), (.wall, CW.green), (.missing, CW.red)] { c.fill(paths[Int(t.rawValue)], with: .color(colour)) }
+            for (t, colour) in [(CoverageMap.Tile.floor, Color.white.opacity(0.25)), (.partial, Color.white.opacity(0.55)), (.wall, Color.white), (.missing, Color.orange)] { c.fill(paths[Int(t.rawValue)], with: .color(colour)) }
             let p = (eye - map.origin) / CoverageMap.pitch, at = CGPoint(x: left + (p.x - Double(low.x)) * side, y: top + (p.y - Double(low.y)) * side)
             var arrow = Path()
             arrow.move(to: CGPoint(x: 0, y: -8)); arrow.addLine(to: CGPoint(x: 5.5, y: 6)); arrow.addLine(to: CGPoint(x: 0, y: 3)); arrow.addLine(to: CGPoint(x: -5.5, y: 6)); arrow.closeSubpath()
@@ -167,11 +167,11 @@ struct CaptureRow: View {
         HStack(spacing: 14) {
             Group {
                 if let i = UIImage(contentsOfFile: thumbnail.path) { Image(uiImage: i).resizable().scaledToFill() }
-                else { Image(systemName: "cube.transparent").font(.title).foregroundStyle(CW.green) }
+                else { Image(systemName: "cube.transparent").font(.title).foregroundStyle(CW.tint) }
             }.frame(width: 76, height: 76).background(CW.background).clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(capture.name).font(.headline).lineLimit(2)
-                Text(capture.dimensions).font(.subheadline.monospacedDigit()).foregroundStyle(CW.green)
+                Text(capture.dimensions).font(.subheadline.monospacedDigit()).foregroundStyle(CW.ink)
                 Text(capture.createdAt.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(CW.secondary)
             }
         }
@@ -348,12 +348,12 @@ struct CaptureView: View {
             if isPinning { HStack { Label("Touchez l'endroit où épingler la note.", systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(CW.orange); Spacer(); Button("Annuler") { isPinning = false } } }
             HStack(alignment: .firstTextBaseline) {
                 if let m = scene.measure {
-                    Text(m.text).font(.title.monospacedDigit().bold()).foregroundStyle(CW.green)
+                    Text(m.text).font(.title.monospacedDigit().bold()).foregroundStyle(CW.ink)
                     Text(m.marginText).font(.subheadline).foregroundStyle(CW.secondary)
                     Spacer()
                     Button("Garder") { name = ""; isKeeping = true }
                 } else {
-                    if scene.points.isEmpty { Text(c.dimensions).font(.headline.monospacedDigit()).foregroundStyle(CW.green) }
+                    if scene.points.isEmpty { Text(c.dimensions).font(.headline.monospacedDigit()).foregroundStyle(CW.ink) }
                     Spacer()
                     Text(scene.hint).font(.caption).foregroundStyle(CW.secondary).multilineTextAlignment(.trailing)
                 }
@@ -730,12 +730,12 @@ final class SkinScene {
     private func mark() {
         length = kind == .distance || kind == .height ? measure.flatMap { m in skin?.span(points[0], points[1]) ?? m.value } : nil
         marks.childNodes.forEach { $0.removeFromParentNode() }
-        let green = UIColor(CW.green)
-        for p in points { marks.addChildNode(MeterModel.ball(p, green)) }
-        for (a, b) in zip(points, points.dropFirst()) { marks.addChildNode(MeterModel.rod(a, b, green)) }
+        let blue = UIColor(CW.tint)
+        for p in points { marks.addChildNode(MeterModel.ball(p, blue)) }
+        for (a, b) in zip(points, points.dropFirst()) { marks.addChildNode(MeterModel.rod(a, b, blue)) }
         // Le contour se ferme ; le dernier point d'un volume est au-dessus de la base.
         let ring = kind == .volume && measure != nil ? Array(points.dropLast()) : points
-        if kind == .area || kind == .volume, ring.count > 2 { marks.addChildNode(MeterModel.rod(ring[0], ring[ring.count - 1], green)) }
+        if kind == .area || kind == .volume, ring.count > 2 { marks.addChildNode(MeterModel.rod(ring[0], ring[ring.count - 1], blue)) }
     }
 
     // MARK: Aspect
@@ -768,7 +768,7 @@ final class SkinScene {
     static func source(_ d: Data, _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
         SCNGeometrySource(data: d, semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: s == .color ? 4 : 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
     }
-    static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.green); case .fair: UIColor(CW.orange); case .weak: UIColor(CW.red) } }
+    static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.tint); case .fair: UIColor(CW.orange); case .weak: UIColor(CW.red) } }
     static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil, isShaded: Bool = false) -> SCNGeometry {
         let n = s.positions.count
         var sources = [source(s.positions.withUnsafeBytes { Data($0) }, .vertex, n)]
@@ -843,7 +843,7 @@ final class SkinScene {
     }
     private static func image(_ g: SCNGeometry, _ b: (min: F3, max: F3), _ side: CGFloat) -> UIImage {
         let (scene, camera, _) = stage(b, SCNNode(geometry: g)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        scene.background.contents = UIColor(CW.background)
+        scene.background.contents = UIColor(white: 0.11, alpha: 1)
         r.scene = scene
         r.pointOfView = camera
         return r.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)

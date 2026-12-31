@@ -132,7 +132,7 @@ struct BluetoothView: View {
                 ForEach(named) { p in
                     NavigationLink { PeripheralView(id: p.id) } label: { PeripheralRow(p: p) }
                         .cyberRow()
-                        .swipeActions { Button("Repérer", systemImage: "scope") { selected = p.id }.tint(CW.green) }
+                        .swipeActions { Button("Repérer", systemImage: "scope") { selected = p.id }.tint(CW.tint) }
                 }
             }
             if !anonymous.isEmpty {
@@ -169,7 +169,7 @@ struct PeripheralRow: View {
             }
             Spacer()
             VStack(alignment: .trailing) {
-                Text("\(Int(p.smoothedRSSI)) dBm").font(.callout.monospaced()).foregroundStyle(p.proximity == .near ? CW.green : p.proximity == .medium ? CW.orange : CW.secondary)
+                Text("\(Int(p.smoothedRSSI)) dBm").font(.callout.monospaced()).foregroundStyle(p.proximity == .near ? CW.tint : p.proximity == .medium ? CW.orange : CW.secondary)
                 Text(p.lastSeen, format: .dateTime.hour().minute().second()).font(.caption2).foregroundStyle(CW.secondary)
             }
         }
@@ -195,7 +195,7 @@ struct PeripheralView: View {
                 }
                 Section("Signal") {
                     Chart(p.history, id: \.date) { LineMark(x: .value("Heure", $0.date), y: .value("RSSI", $0.rssi)) }
-                        .chartYScale(domain: -105 ... -25).chartYAxisLabel("dBm").foregroundStyle(CW.green).frame(height: 180).cyberRow()
+                        .chartYScale(domain: -105 ... -25).chartYAxisLabel("dBm").foregroundStyle(CW.tint).frame(height: 180).cyberRow()
                 }
                 Section("Informations") {
                     LabeledContent("Constructeur (déclaré)", value: p.company ?? p.companyID.map { String(format: "Code 0x%04X", $0) } ?? "Non annoncé").cyberRow()
@@ -239,7 +239,7 @@ struct FinderView: View {
             VStack(spacing: 24) {
                 ZStack {
                     Circle().stroke(CW.stroke, lineWidth: 18)
-                    Circle().trim(from: 0, to: s).stroke(CW.green, style: .init(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut, value: s)
+                    Circle().trim(from: 0, to: s).stroke(CW.tint, style: .init(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut, value: s)
                     VStack {
                         Text(heard ? "\(Int(s * 100)) %" : "—").font(.system(size: 56, design: .monospaced).bold())
                         Text(heard ? "\(Int(p?.smoothedRSSI ?? 0)) dBm" : "Signal perdu").foregroundStyle(CW.secondary)

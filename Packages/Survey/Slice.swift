@@ -6,6 +6,7 @@ public struct Slice: Sendable {
     public enum Plane: Sendable, Equatable { case level(Double), front(Double), side(Double) }
     public struct Line: Sendable, Equatable {
         public var points: [V2], isClosed: Bool
+        public init(points: [V2], isClosed: Bool) { self.points = points; self.isClosed = isClosed }
         public var length: Double { zip(points, points.dropFirst()).reduce(0) { $0 + norm($1.1 - $1.0) } + (isClosed ? norm(points[0] - points[points.count - 1]) : 0) }
     }
     public let plane: Plane

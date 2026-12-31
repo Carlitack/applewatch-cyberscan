@@ -300,7 +300,7 @@ struct PlanEditView: View {
             Button("Annuler") { model.stopDrawing() }
             Button("Dernier point", systemImage: "arrow.uturn.backward") { model.undoPoint() }.disabled(model.path.isEmpty)
             Spacer()
-            Button("Terminer") { model.endLine(storey: storey) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(model.path.count < 2)
+            Button("Terminer") { model.endLine(storey: storey) }.buttonStyle(.borderedProminent).disabled(model.path.count < 2)
         }.buttonStyle(.bordered)
     }
     @ViewBuilder private func route(_ r: FloorPlan.Route) -> some View {
@@ -313,7 +313,7 @@ struct PlanEditView: View {
             .onAppear { note = r.note }.onChange(of: r.id) { note = r.note }
             .onChange(of: field) { old, _ in if old == "note", note != r.note { model.apply { $0.set(route: r.id, note: note) } } }
     }
-    private func title(_ t: String, _ value: String) -> some View { HStack { Text(t).font(.headline); Spacer(); Text(value).font(.headline.monospacedDigit()).foregroundStyle(CW.green) }.accessibilityElement(children: .combine) }
+    private func title(_ t: String, _ value: String) -> some View { HStack { Text(t).font(.headline); Spacer(); Text(value).font(.headline.monospacedDigit()).foregroundStyle(CW.ink) }.accessibilityElement(children: .combine) }
 
     @ViewBuilder private func wall(_ w: FloorPlan.Wall) -> some View {
         title(model.plan.title(of: w.id), Units.metres(w.length))
@@ -389,7 +389,7 @@ struct LengthRow: View {
         HStack {
             Text(title).font(.callout)
             Spacer()
-            TextField(title, text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().foregroundStyle(CW.green)
+            TextField(title, text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().foregroundStyle(CW.tint)
                 .frame(width: 64).focused(field, equals: title).accessibilityLabel(title).accessibilityValue(Units.metres(value))
             Text("m").foregroundStyle(CW.secondary).accessibilityHidden(true)
             Stepper(title, onIncrement: { set(value + 0.01) }, onDecrement: { set(value - 0.01) }).labelsHidden()

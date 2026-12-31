@@ -160,7 +160,7 @@ struct PinEditor: View {
                     HStack {
                         Label { Text(Duration.seconds(voice.seconds), format: .time(pattern: .minuteSecond)).monospacedDigit() } icon: { Image(systemName: "waveform").foregroundStyle(CW.red) }
                         Spacer()
-                        Button("Arrêter", action: endMemo).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        Button("Arrêter", action: endMemo).buttonStyle(.borderedProminent)
                     }
                 } else {
                     Button("Enregistrer un mémo", systemImage: "mic") { let id = UUID(); Task { await voice.start(id, at: board.url(memo: id)) } }
@@ -225,7 +225,7 @@ struct PinRow: View {
         HStack(spacing: 12) {
             Text("\(board.number(pin))").font(.caption.bold().monospacedDigit()).foregroundStyle(.black).frame(width: 26, height: 26).background(CW.orange, in: .circle)
             VStack(alignment: .leading, spacing: 2) {
-                Text(pin.name(board.number(pin))).foregroundStyle(.white).lineLimit(2)
+                Text(pin.name(board.number(pin))).foregroundStyle(CW.ink).lineLimit(2)
                 HStack(spacing: 8) {
                     if let place { Text(place) }
                     Text(pin.date.formatted(date: .abbreviated, time: .omitted))

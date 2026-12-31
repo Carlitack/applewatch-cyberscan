@@ -36,9 +36,9 @@ struct LockView: View {
     @State private var prompted = false
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "lock.fill").font(.system(size: 64)).foregroundStyle(CW.green)
-            Text("CYBER WATCH").font(.system(.title, design: .monospaced).bold())
-            Button("Déverrouiller") { Task { await app.unlock() } }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            Image(systemName: "lock.fill").font(.system(size: 52)).foregroundStyle(CW.ink)
+            Text("CYBER WATCH").font(.title.bold())
+            Button("Déverrouiller") { Task { await app.unlock() } }.buttonStyle(.borderedProminent)
             if let e = app.unlockError { Text(e).font(.caption).foregroundStyle(CW.orange).multilineTextAlignment(.center).padding(.horizontal) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(CW.background)

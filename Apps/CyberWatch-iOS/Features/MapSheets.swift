@@ -116,7 +116,7 @@ struct PlacesSheet: View {
                         Button { m.show(MapSpot(p)) } label: {
                             Label {
                                 VStack(alignment: .leading) {
-                                    Text(p.name).foregroundStyle(.white)
+                                    Text(p.name).foregroundStyle(CW.ink)
                                     if let l = m.here { Text(Measure.distance(GeoPoint(l.coordinate).distance(to: p.point))).font(.caption).foregroundStyle(CW.secondary) }
                                 }
                             } icon: { Image(systemName: p.icon.symbol).foregroundStyle(p.tint.color) }
@@ -128,10 +128,10 @@ struct PlacesSheet: View {
                         ForEach(m.atlas.tracks) { t in
                             Button { m.show(t) } label: {
                                 VStack(alignment: .leading) {
-                                    Text(t.name).foregroundStyle(.white)
+                                    Text(t.name).foregroundStyle(CW.ink)
                                     Text("\(Measure.distance(t.distance)) · \(Measure.duration(t.activeDuration)) · +\(Int(t.ascent)) m").font(.caption).foregroundStyle(CW.secondary)
                                     // À quelques mètres près : une idée de la taille, pas une limite de propriété.
-                                    if let a = t.enclosedText { Text("Terrain entouré : \(a)").font(.caption).foregroundStyle(CW.green) }
+                                    if let a = t.enclosedText { Text("Terrain entouré : \(a)").font(.caption).foregroundStyle(CW.ink) }
                                 }
                             }.cyberRow().swipeActions { Button("Supprimer", systemImage: "trash", role: .destructive) { m.delete(t) } }
                         }
@@ -165,7 +165,7 @@ struct DiscoveriesSheet: View {
                                 AsyncImage(url: d.image) { $0.resizable().scaledToFill() } placeholder: { Image(systemName: d.kind.symbol).foregroundStyle(.purple) }
                                     .frame(width: 72, height: 56).clipShape(.rect(cornerRadius: 8))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(d.title).font(.subheadline.bold()).foregroundStyle(.white)
+                                    Text(d.title).font(.subheadline.bold()).foregroundStyle(CW.ink)
                                     if let t = d.detail { Text(t).font(.caption).foregroundStyle(CW.secondary).lineLimit(2) }
                                 }
                             }
@@ -198,7 +198,7 @@ struct ResultsSheet: View {
             List(m.results) { s in
                 Button { m.show(s) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(.subheadline.bold()).foregroundStyle(.white)
+                        Text(s.name).font(.subheadline.bold()).foregroundStyle(CW.ink)
                         if let d = s.detail { Text(d).font(.caption).foregroundStyle(CW.secondary).lineLimit(2) }
                     }
                 }.cyberRow()

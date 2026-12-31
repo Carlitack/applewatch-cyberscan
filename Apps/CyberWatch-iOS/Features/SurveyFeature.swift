@@ -17,7 +17,7 @@ struct ProjectsView: View {
                 if s.buildings.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Aucun plan pour l'instant.").foregroundStyle(CW.secondary)
-                        Button("Scanner un bâtiment", systemImage: "viewfinder") { app.page = .scanner }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        Button("Scanner un bâtiment", systemImage: "viewfinder") { app.page = .scanner }.buttonStyle(.borderedProminent)
                     }.padding(.vertical, 6).cyberRow()
                 } else if found.isEmpty { Text("Aucun plan ne porte ce nom.").foregroundStyle(CW.secondary).cyberRow() }
             }
@@ -38,7 +38,7 @@ struct ProjectsView: View {
                     Label(m.name, systemImage: m.measure.kind.symbol)
                     Spacer()
                     VStack(alignment: .trailing) {
-                        Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                        Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink)
                         Text(m.measure.marginText).font(.caption2).foregroundStyle(CW.secondary)
                     }
                 }.accessibilityElement(children: .combine).cyberRow()
@@ -61,7 +61,7 @@ private struct ProjectRow: View {
                 .frame(width: 76, height: 76).background(CW.background, in: .rect(cornerRadius: 12)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(building.name).font(.headline).lineLimit(2)
-                Text(building.plan.summary).font(.subheadline.monospacedDigit()).foregroundStyle(CW.green)
+                Text(building.plan.summary).font(.subheadline.monospacedDigit()).foregroundStyle(CW.ink)
                 Text(building.createdAt.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(CW.secondary)
             }
         }
@@ -102,26 +102,26 @@ struct ScannerView: View {
             Text("\(Units.squareMetres(d.area)) relevés, commencé le \(d.startedAt.formatted(.dateTime.day().month().hour().minute())). Rien n'est perdu.").font(.subheadline).foregroundStyle(CW.secondary)
             HStack {
                 Button("Effacer", role: .destructive) { isErasing = true }.buttonStyle(.bordered)
-                Button { app.scannerPath.append(Door(.resume)) } label: { Text("Reprendre ce scan").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                Button { app.scannerPath.append(Door(.resume)) } label: { Text("Reprendre ce scan").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
             }.controlSize(.large)
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        .background(CW.surface, in: .rect(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(CW.orange.opacity(0.6)))
+        .background(CW.surface, in: .rect(cornerRadius: 22))
     }
     private func card(_ title: String, _ detail: String, _ symbol: String, _ kind: Door.Kind) -> some View {
         Button { app.scannerPath.append(Door(kind)) } label: {
             HStack(spacing: 18) {
-                Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(CW.green).frame(width: 52)
+                Image(systemName: symbol).font(.system(size: 30, weight: .medium)).foregroundStyle(CW.ink)
+                    .frame(width: 64, height: 64).background(CW.ink.opacity(0.07), in: .rect(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.title2.bold()).foregroundStyle(.white)
+                    Text(title).font(.title3.weight(.semibold)).foregroundStyle(CW.ink)
                     Text(detail).font(.subheadline).foregroundStyle(CW.secondary).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(CW.secondary)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(CW.secondary.opacity(0.6))
             }
-            .padding(20).frame(maxWidth: .infinity, minHeight: 116)
-            .background(LinearGradient(colors: [CW.green.opacity(0.16), CW.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(CW.stroke))
+            .padding(16).frame(maxWidth: .infinity, minHeight: 96)
+            .background(CW.surface, in: .rect(cornerRadius: 22))
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
@@ -207,10 +207,10 @@ struct BuildingView: View {
     }
     private func check(_ p: FloorPlan, _ c: FloorPlan.Check) -> some View {
         HStack {
-            Label(p.title(of: c.target), systemImage: c.isDoubtful ? "exclamationmark.triangle" : "checkmark.seal").foregroundStyle(c.isDoubtful ? CW.orange : .white)
+            Label(p.title(of: c.target), systemImage: c.isDoubtful ? "exclamationmark.triangle" : "checkmark.seal").foregroundStyle(c.isDoubtful ? CW.orange : CW.ink)
             Spacer()
             VStack(alignment: .trailing) {
-                Text(Units.metres(c.actual)).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                Text(Units.metres(c.actual)).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink)
                 Text(c.isDoubtful ? "contredit le reste : remesurez" : "scanné : \(Units.metres(c.measured))").font(.caption2).foregroundStyle(c.isDoubtful ? CW.orange : CW.secondary)
             }
         }.accessibilityElement(children: .combine)
@@ -229,7 +229,7 @@ struct BuildingView: View {
                             if !r.isComplete { Label("Contour incomplet", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(CW.orange) }
                         }
                         Spacer()
-                        Text(Units.squareMetres(r.area)).monospacedDigit().foregroundStyle(CW.green)
+                        Text(Units.squareMetres(r.area)).monospacedDigit().foregroundStyle(CW.ink)
                     }
                 }
             }
@@ -284,7 +284,7 @@ struct BuildingView: View {
             Text(title)
             Spacer()
             VStack(alignment: .trailing) {
-                Text(value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.green)
+                Text(value).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink)
                 Text(detail).font(.caption2).foregroundStyle(CW.secondary)
             }
         }.accessibilityElement(children: .combine)
@@ -329,15 +329,15 @@ struct RoomView: View {
                 ForEach(Array(p.walls(of: room).enumerated()), id: \.element.id) { i, w in
                     Button { selected = w.id } label: {
                         HStack {
-                            Text("Mur \(i + 1)").foregroundStyle(.white)
+                            Text("Mur \(i + 1)").foregroundStyle(CW.ink)
                             if let n = note(p, w) { Text(n).font(.caption).foregroundStyle(CW.orange) }
                             if let f = p.flaws(of: w.id).first { Text(f).font(.caption).foregroundStyle(CW.orange) }
-                            if p.checks.contains(where: { $0.target == w.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
+                            if p.checks.contains(where: { $0.target == w.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.tint).accessibilityLabel("vérifié") }
                             Spacer()
-                            Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.green)
+                            Text(Units.metres(w.length)).monospacedDigit().foregroundStyle(CW.ink)
                             Text(p.marginText(wall: w.id)).font(.caption).foregroundStyle(CW.secondary)
                         }
-                    }.listRowBackground(selected == w.id ? CW.green.opacity(0.15) : CW.surface)
+                    }.listRowBackground(selected == w.id ? CW.tint.opacity(0.15) : CW.surface)
                 }
                 if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let f = p.front(of: w.id) { FrontCard(front: f) }
                 if let w = p.walls.first(where: { $0.id == selected && $0.room == room }), let r = p.reliefs[w.id] { ReliefCard(relief: r, notes: p.flaws(of: w.id), holes: p.holes(in: w.id)) }
@@ -363,10 +363,10 @@ struct RoomView: View {
                     ForEach(holes) { o in
                         Button { ask(o.id) } label: {
                             HStack {
-                                Text(o.kind.title).foregroundStyle(.white)
-                                if p.checks.contains(where: { $0.target == o.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.green).accessibilityLabel("vérifié") }
+                                Text(o.kind.title).foregroundStyle(CW.ink)
+                                if p.checks.contains(where: { $0.target == o.id }) { Image(systemName: "checkmark.seal").foregroundStyle(CW.tint).accessibilityLabel("vérifié") }
                                 Spacer()
-                                Text("\(Units.metres(o.width)) × \(Units.metres(o.height))").monospacedDigit().foregroundStyle(CW.green)
+                                Text("\(Units.metres(o.width)) × \(Units.metres(o.height))").monospacedDigit().foregroundStyle(CW.ink)
                                 Text(p.marginText(opening: o)).font(.caption).foregroundStyle(CW.secondary)
                             }
                         }.accessibilityHint("Saisir sa vraie largeur")
@@ -419,7 +419,11 @@ struct Hosted<V: UIView>: UIViewRepresentable {
 /// Consigne en cours, au-dessus de l'image.
 /// L'image derrière est souvent un mur blanc éclairé : les textes restent lisibles dessus.
 extension View {
-    func overCamera(_ shape: some Shape) -> some View { background(.black.opacity(0.72), in: shape).background(.ultraThinMaterial, in: shape) }
+    func overCamera(_ shape: some Shape) -> some View { background(.black.opacity(0.62), in: shape).background(.ultraThinMaterial, in: shape).environment(\.colorScheme, .dark) }
+    /// Bouton principal posé sur l'image : blanc, comme dans les apps Appareil photo et Mesures.
+    func cameraButton() -> some View { buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black) }
+    /// Écran de caméra : barre du haut lisible sur l'image, quel que soit le réglage clair ou sombre.
+    func cameraScreen() -> some View { toolbarColorScheme(.dark, for: .navigationBar).toolbar(.hidden, for: .tabBar) }
 }
 struct TopShade: View {
     var body: some View {
@@ -434,7 +438,7 @@ struct AdviceBanner: View {
         if let text {
             Label(text, systemImage: isUrgent ? "exclamationmark.triangle.fill" : "info.circle.fill")
                 .font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
-                .foregroundStyle(isUrgent ? .black : .white).background(isUrgent ? CW.orange : .black.opacity(0.78), in: .capsule)
+                .foregroundStyle(isUrgent ? .black : .white).background(isUrgent ? .yellow : .black.opacity(0.7), in: .capsule)
                 .padding(.horizontal).transition(.move(edge: .top).combined(with: .opacity))
         }
     }
@@ -464,9 +468,8 @@ struct ScanView: View {
                 panel
             }.animation(.snappy, value: model.advice?.text)
         }
-        .navigationTitle("Pièce \(model.rooms.count + 1)").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Pièce \(model.rooms.count + 1)").navigationBarTitleDisplayMode(.inline).cameraScreen()
         .navigationBarBackButtonHidden(isWorking)
-        .toolbar(.hidden, for: .tabBar)
         .onAppear { model.appear() }
         .onDisappear { model.disappear(); voice.stop() }
         .onChange(of: model.advice) { _, a in voice.say(a) }
@@ -504,7 +507,7 @@ struct ScanView: View {
         .padding().overCamera(.rect(cornerRadius: 22)).padding()
     }
     private func main(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black)
+        Button(action: action) { Label(title, systemImage: symbol).fontWeight(.semibold).frame(maxWidth: .infinity) }.cameraButton()
     }
 }
 
@@ -538,7 +541,7 @@ struct MeterView: View {
                 panel
             }
         }
-        .navigationTitle("Mesurer").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
+        .navigationTitle("Mesurer").navigationBarTitleDisplayMode(.inline).cameraScreen()
         .task {
             await model.appear()
             #if DEBUG
@@ -561,7 +564,7 @@ struct MeterView: View {
     }
     private var ring: Color {
         guard isReady else { return Color.white.opacity(0.5) }
-        return model.isOnEdge ? CW.orange : CW.green
+        return model.isOnEdge ? CW.orange : .white
     }
     private var crosshair: some View {
         ZStack {
@@ -583,7 +586,7 @@ struct MeterView: View {
         return Button { model.kind = k } label: {
             Label(k.title, systemImage: k.symbol).font(.callout).padding(.horizontal, 12).padding(.vertical, 8)
                 .foregroundStyle(isOn ? Color.black : Color.white)
-                .background(isOn ? CW.green : .black.opacity(0.72), in: .capsule)
+                .background(isOn ? .white : .black.opacity(0.62), in: .capsule)
         }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
     }
     private func taken(at distance: Double) -> String {
@@ -593,12 +596,12 @@ struct MeterView: View {
     private var trigger: some View {
         let isFull = model.isFull, isBlocked = !isFull && (!isReady || model.isTaking)
         return Button { if isFull { model.reset() } else { model.take() } } label: {
-            Image(systemName: isFull ? "arrow.counterclockwise" : "plus").font(.title.bold()).foregroundStyle(.black).frame(width: 76, height: 76).background(CW.green, in: .circle)
+            Image(systemName: isFull ? "arrow.counterclockwise" : "plus").font(.title.bold()).foregroundStyle(.black).frame(width: 76, height: 76).background(.white, in: .circle)
         }.disabled(isBlocked).opacity(isBlocked ? 0.4 : 1).accessibilityLabel(isFull ? "Nouvelle mesure" : "Prendre le point")
     }
     private var panel: some View {
-        // En vert : la mesure faite. En blanc : ce qu'elle serait si l'on prenait le point visé.
-        let color: Color = model.preview == nil ? CW.green : .white
+        // Plus pâle : ce que serait la mesure si l'on prenait le point visé.
+        let color: Color = model.preview == nil ? .white : .white.opacity(0.7)
         return VStack(spacing: 12) {
             if let shown = model.preview ?? model.result {
                 Text(shown.text).font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)

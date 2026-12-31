@@ -20,7 +20,7 @@ struct CyberWatchApp: App {
                 }
             }
             .preferredColorScheme(.dark)
-            .tint(CW.green)
+            .tint(CW.tint)
         }
         .onChange(of: phase) { _, new in
             guard case .ready(let app) = launch.state else { return }

@@ -142,13 +142,13 @@ struct CompareView: View {
             Button("Retour") { model.back() }.buttonStyle(.bordered)
             Text("\(s.points.count) sur 2").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary)
             Spacer()
-            Button(isFirst ? "Suivant" : "Comparer") { Task { await model.next() } }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(s.points.count < 2)
+            Button(isFirst ? "Suivant" : "Comparer") { Task { await model.next() } }.buttonStyle(.borderedProminent).disabled(s.points.count < 2)
         }
     }
     @ViewBuilder private func result(_ r: Comparison) -> some View {
         Picker("Vue", selection: $model.side) { ForEach(CompareModel.Side.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
         if model.side == .changes { legend }
-        if r.changes.isEmpty { Text("Aucun changement au-dessus de la marge.").font(.headline).foregroundStyle(CW.green) }
+        if r.changes.isEmpty { Text("Aucun changement au-dessus de la marge.").font(.headline).foregroundStyle(CW.ink) }
         else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {

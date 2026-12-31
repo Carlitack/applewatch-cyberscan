@@ -81,7 +81,7 @@ struct TerrainView: View {
                         Spacer()
                         if model.isWorking { ProgressView() }
                         else if s.points.isEmpty { Button("Tout le scan") { Task { await model.compute(isWhole: true) } }.buttonStyle(.bordered) }
-                        else { Button("Calculer") { Task { await model.compute(isWhole: false) } }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(s.points.count < 3) }
+                        else { Button("Calculer") { Task { await model.compute(isWhole: false) } }.buttonStyle(.borderedProminent).disabled(s.points.count < 3) }
                     }
                 }.padding().frame(maxWidth: .infinity, alignment: .leading).background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
             }
@@ -92,7 +92,7 @@ struct TerrainView: View {
             Section { TerrainMap(terrain: t, picture: model.picture, lines: model.lines, step: model.step).frame(height: 300) } footer: { Text("Vu du dessus. Plus c'est clair, plus c'est haut. Courbes tous les \(Self.gap(model.step)), à partir du point le plus bas.") }.cyberRow()
             if let h = model.heap {
                 Section {
-                    LabeledContent(h.isHole ? "Volume du trou" : "Volume du tas") { Text("\(h.text) \(h.marginText)").foregroundStyle(h.isSure ? CW.green : CW.orange) }
+                    LabeledContent(h.isHole ? "Volume du trou" : "Volume du tas") { Text("\(h.text) \(h.marginText)").foregroundStyle(h.isSure ? CW.tint : CW.orange) }
                     if min(h.above, h.below) > h.margin { LabeledContent(h.isHole ? "Au-dessus du sol" : "En dessous du sol", value: Units.cubicMetres(min(h.above, h.below))) }
                     LabeledContent("Surface au sol", value: Units.squareMetres(h.area))
                     LabeledContent(h.isHole ? "Profondeur la plus grande" : "Hauteur la plus grande", value: Units.metres(h.isHole ? h.deepest : h.highest))
@@ -167,12 +167,17 @@ extension PlanDrawing {
             // Vers le bas de la pente.
             let c = CGPoint(x: area.maxX - 24, y: area.minY + 26), d = CGPoint(x: s.way.x * 14, y: s.way.y * 14), tip = CGPoint(x: c.x + d.x, y: c.y + d.y), arrow = UIBezierPath()
             arrow.move(to: CGPoint(x: c.x - d.x, y: c.y - d.y)); arrow.addLine(to: tip)
-            for turn in [2.6, -2.6] { arrow.move(to: tip); arrow.addLine(to: CGPoint(x: tip.x + (d.x * cos(turn) - d.y * sin(turn)) * 0.5, y: tip.y + (d.x * sin(turn) + d.y * cos(turn)) * 0.5)) }
+            for turn: CGFloat in [2.6, -2.6] {
+                let dx: CGFloat = d.x * cos(turn) - d.y * sin(turn), dy: CGFloat = d.x * sin(turn) + d.y * cos(turn)
+                arrow.move(to: tip); arrow.addLine(to: CGPoint(x: tip.x + dx * 0.5, y: tip.y + dy * 0.5))
+            }
             arrow.lineWidth = 2; arrow.lineCapStyle = .round; UIColor(CW.orange).setStroke(); arrow.stroke()
         }
-        let metres = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].last { $0 * k < area.width * 0.4 } ?? 0.1, y = area.maxY - 3, bar = UIBezierPath()
-        bar.move(to: CGPoint(x: area.minX + 4, y: y)); bar.addLine(to: CGPoint(x: area.minX + 4 + metres * k, y: y)); bar.lineWidth = 2; ink.setStroke(); bar.stroke()
-        write([(metres < 1 ? "\(Units.number(metres * 100, 0)) cm" : "\(Units.number(metres, 0)) m", .monospacedDigitSystemFont(ofSize: 9, weight: .regular), ink)], at: CGPoint(x: area.minX + 24 + metres * k, y: y - 4))
+        let steps: [Double] = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50], widest = Double(area.width) * 0.4 / Double(k)
+        let metres: Double = steps.last(where: { $0 < widest }) ?? 0.1, y = area.maxY - 3, left = area.minX + 4, right = left + CGFloat(metres) * k, bar = UIBezierPath()
+        bar.move(to: CGPoint(x: left, y: y)); bar.addLine(to: CGPoint(x: right, y: y)); bar.lineWidth = 2; ink.setStroke(); bar.stroke()
+        let label = metres < 1 ? "\(Units.number(metres * 100, 0)) cm" : "\(Units.number(metres, 0)) m"
+        write([(label, .monospacedDigitSystemFont(ofSize: 9, weight: .regular), ink)], at: CGPoint(x: right + 20, y: y - 4))
     }
     static func terrain(_ t: Terrain, _ h: Terrain.Heap, _ s: Terrain.Slope?, _ base: Terrain.Base, _ lines: [Terrain.Contour], _ step: Double, name: String, picture: UIImage?) -> Data {
         let head = UIFont.systemFont(ofSize: 16, weight: .bold), strong = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold), body = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), small = UIFont.systemFont(ofSize: 7.5)

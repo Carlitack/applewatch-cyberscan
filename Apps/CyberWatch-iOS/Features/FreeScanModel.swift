@@ -60,6 +60,9 @@ final class FreeScanModel: SurveyStation {
 
     @ObservationIgnored let view = ARSCNView(frame: .zero)
     @ObservationIgnored private let drawing = SCNNode()
+    @ObservationIgnored private let outline = SCNNode()
+    @ObservationIgnored private var traced: [Tracing.Edge] = []
+    @ObservationIgnored private var tracedAt = Date.distantPast
     @ObservationIgnored private var tiles: [SIMD3<Int32>: SCNNode] = [:]
     @ObservationIgnored private var builder: SkinBuilder?
     @ObservationIgnored private var building: Task<Void, Never>?
@@ -103,6 +106,7 @@ final class FreeScanModel: SurveyStation {
         album = PhotoAlbum(s.archive, views: resuming?.views ?? [])
         isDemonstration = s.isTesting && !Self.isSupported
         view.scene.rootNode.addChildNode(drawing)
+        view.scene.rootNode.addChildNode(outline)
         view.automaticallyUpdatesLighting = false
         view.session.delegate = watcher
         watcher.onInterruption = { [weak self] in self?.interrupted() }
@@ -158,6 +162,7 @@ final class FreeScanModel: SurveyStation {
         UIApplication.shared.isIdleTimerDisabled = true
         let c = ARWorldTrackingConfiguration()
         c.frameSemantics = .sceneDepth
+        c.planeDetection = [.horizontal, .vertical]
         c.initialWorldMap = landmarks
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
     }
@@ -322,6 +327,7 @@ final class FreeScanModel: SurveyStation {
             // La surface est à l'abri : la caméra et la mémoire du scan ne servent plus.
             view.session.pause()
             drawing.childNodes.forEach { $0.removeFromParentNode() }
+            draw([]); dusk.removeFromParentNode()
             tiles = [:]
             await builder.clear()
             let views = await album.views.map { $0.turned(turn) }
@@ -350,6 +356,7 @@ final class FreeScanModel: SurveyStation {
         last = (f.timestamp, p)
         let speed = before.map { b in let e = p - b.position; return (e * e).sum().squareRoot() / max(f.timestamp - b.time, 0.01) } ?? 0
         watchOver(f, speed)
+        shade(); trace(f)
         guard case .normal = f.camera.trackingState, !isFull else { return }
         if isPlacing {
             if !isBusy, f.timestamp - sightedAt > 0.2, let d = DepthFrame(f) { sightedAt = f.timestamp; place(d) }
@@ -465,25 +472,84 @@ final class FreeScanModel: SurveyStation {
 
     // MARK: Aperçu
 
-    /// Orange : à revoir de plus près. Vert : bien relevé. Rien : pas encore vu.
+    /// Un voile sombre couvre ce qui n'est pas encore vu. La surface relevée l'écarte : l'image y redevient claire, puis un fin quadrillage blanc
+    /// se pose là où le relevé est précis. Rien n'est teinté.
     private static let paint: SCNMaterial = {
         let m = SCNMaterial()
         m.lightingModel = .constant
         m.diffuse.contents = UIColor.white
-        m.transparency = 0.5
+        m.blendMode = .alpha
         return m
     }()
+    private static let ink: SCNMaterial = {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor(white: 1, alpha: 0.6)
+        m.writesToDepthBuffer = false
+        return m
+    }()
+    /// Lignes des murs : toujours visibles, comme dans le scan d'un plan.
+    private static let chalk: SCNMaterial = {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor.white
+        m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false
+        return m
+    }()
+    private let dusk: SCNNode = {
+        let g = SCNPlane(width: 400, height: 400), m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor(white: 0, alpha: 0.42)
+        m.writesToDepthBuffer = false
+        g.materials = [m]
+        let n = SCNNode(geometry: g)
+        n.position = SCNVector3(0, 0, -60); n.renderingOrder = 10
+        return n
+    }()
+    /// Les arêtes viennent des surfaces planes d'ARKit, dans son repère : elles suivent l'image sans attendre la surface.
+    private func trace(_ f: ARFrame) {
+        guard tracedAt.timeIntervalSinceNow < -0.3 else { return }
+        tracedAt = Date()
+        draw(Tracing.edges(f.anchors.compactMap { ($0 as? ARPlaneAnchor).flatMap(Panel.init) }))
+    }
+    private func draw(_ edges: [Tracing.Edge]) {
+        guard edges != traced else { return }
+        traced = edges
+        outline.childNodes.forEach { $0.removeFromParentNode() }
+        for e in edges {
+            let g = SCNCapsule(capRadius: 0.005, height: e.length + 0.01), n = SCNNode(geometry: g), m = (e.a + e.b) / 2
+            g.radialSegmentCount = 8; g.capSegmentCount = 4
+            g.materials = [Self.chalk]
+            n.position = SCNVector3(m.x, m.y, m.z)
+            n.look(at: SCNVector3(e.b.x, e.b.y, e.b.z), up: SCNVector3(0.31, 0.94, 0.13), localFront: SCNVector3(0, 1, 0))
+            n.renderingOrder = 20
+            outline.addChildNode(n)
+        }
+    }
+    /// Le voile suit la caméra, et n'apparaît que pendant le relevé.
+    private func shade() {
+        let isOn = phase == .scanning || phase == .paused
+        if isOn, dusk.parent !== view.pointOfView { dusk.removeFromParentNode(); view.pointOfView?.addChildNode(dusk) }
+        dusk.isHidden = !isOn
+        outline.isHidden = !isOn
+    }
     private func show(_ t: SkinTile) {
         let old = tiles[t.region]
         guard t.count > 0 else { old?.removeFromParentNode(); tiles[t.region] = nil; return }
         let g = SCNGeometry(sources: [SkinScene.source(t.positions, .vertex, t.vertices), SkinScene.source(t.colours, .color, t.vertices)],
                             elements: [SCNGeometryElement(data: t.triangles, primitiveType: .triangles, primitiveCount: t.count, bytesPerIndex: 4)])
         g.materials = [Self.paint]
-        if let old { old.geometry = g } else {
-            let n = SCNNode(geometry: g)
-            tiles[t.region] = n
-            drawing.addChildNode(n)
+        let n = old ?? SCNNode()
+        n.geometry = g
+        n.childNodes.forEach { $0.removeFromParentNode() }
+        if t.strokes > 0 {
+            let l = SCNGeometry(sources: [SkinScene.source(t.grid, .vertex, t.strokes * 2)], elements: [SCNGeometryElement(data: t.links, primitiveType: .line, primitiveCount: t.strokes, bytesPerIndex: 4)])
+            l.materials = [Self.ink]
+            let k = SCNNode(geometry: l)
+            k.renderingOrder = 5
+            n.addChildNode(k)
         }
+        if old == nil { tiles[t.region] = n; drawing.addChildNode(n) }
         #if DEBUG
         if isDemonstration, view.pointOfView?.name != "essai" {
             // Sans caméra, l'aperçu est regardé depuis un point fixe.
@@ -493,7 +559,9 @@ final class FreeScanModel: SurveyStation {
             view.scene.rootNode.addChildNode(n)
             view.pointOfView = n
         }
+        if isDemonstration { draw(Tracing.edges(ExampleRoom().panels)) }
         #endif
+        shade()
     }
 }
 
@@ -510,15 +578,39 @@ private nonisolated struct Landmarks: @unchecked Sendable {
     init(_ m: ARWorldMap?) { map = m }
 }
 
+extension Panel {
+    init?(_ a: ARPlaneAnchor) {
+        let t = a.transform, e = a.planeExtent, turn = e.rotationOnYAxis
+        func way(_ x: Float, _ z: Float) -> V3 { let v = t * SIMD4<Float>(x, 0, z, 0); return V3(Double(v.x), Double(v.y), Double(v.z)) }
+        let c = t * SIMD4<Float>(a.center, 1), kind: Kind
+        switch a.classification {
+        case .wall: kind = .wall
+        case .floor: kind = .floor
+        case .ceiling: kind = .ceiling
+        case .table: kind = .other
+        default:
+            guard a.alignment == .vertical else { return nil }
+            kind = .wall
+        }
+        self.init(kind, center: V3(Double(c.x), Double(c.y), Double(c.z)), x: way(cos(turn), -sin(turn)), z: way(sin(turn), cos(turn)), width: Double(e.width), depth: Double(e.height))
+    }
+}
+
 /// Morceau de surface prêt à dessiner.
 nonisolated struct SkinTile: Sendable {
     var region: SIMD3<Int32>, vertices: Int, count: Int, positions: Data, colours: Data, triangles: Data
+    /// Quadrillage : nombre de traits, leurs bouts, et leur ordre.
+    var strokes: Int, grid: Data, links: Data
     init(_ region: SIMD3<Int32>, _ s: Skin) {
         self.region = region; vertices = s.positions.count; count = s.triangles.count / 3
         positions = s.positions.withUnsafeBytes { Data($0) }
         triangles = s.triangles.withUnsafeBytes { Data($0) }
-        let weak = SIMD4<Float>(1, 0.3, 0.02, 1), good = SIMD4<Float>(0.04, 1, 0.22, 1)
-        colours = s.colours.map { c in let q = min(1, Float(c.w) / 160); return weak * (1 - q) + good * q }.withUnsafeBytes { Data($0) }
+        // Encore un peu voilé tant que l'endroit est vu de trop loin ou trop peu.
+        colours = s.colours.map { c in SIMD4<Float>(0, 0, 0, 0.26 * (1 - min(1, Float(c.w) / 120))) }.withUnsafeBytes { Data($0) }
+        let g = Tracing.grid(s)
+        strokes = g.count / 2
+        grid = g.withUnsafeBytes { Data($0) }
+        links = (0..<UInt32(g.count)).map { $0 }.withUnsafeBytes { Data($0) }
     }
 }
 
