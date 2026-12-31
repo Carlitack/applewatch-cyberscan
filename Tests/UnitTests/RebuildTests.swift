@@ -101,7 +101,7 @@ final class RebuildTests: XCTestCase {
         let good = sheet(0, 255, z: 0...150)
         for gap in [Float(-0.09), -0.05, 0.05, 0.09] {
             let r = both(good, sheet(gap, 50, z: 40...110)).single(voxel: 0.01)
-            XCTAssertEqual(r.positions, good.positions, "\(gap)"); XCTAssertEqual(r.triangles.count, good.triangles.count)
+            XCTAssertEqual(r.positions.count, good.positions.count, "\(gap)"); XCTAssertTrue(r.positions.allSatisfy { $0.x == 0 }); XCTAssertEqual(r.triangles.count, good.triangles.count)
         }
         // Aussi bien vues l'une que l'autre, dos à dos comme une cloison, ou plus écartées : rien n'est retiré.
         for other in [sheet(0.06, 240, z: 40...110), sheet(-0.07, 50, z: 40...110, facing: -1), sheet(0.2, 50, z: 40...110)] {

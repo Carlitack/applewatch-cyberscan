@@ -182,7 +182,11 @@ private struct Sheet {
     /// Agrandit une zone d'un carreau, ou la réduit.
     private func grown(_ m: [Bool], _ grows: Bool) -> [Bool] {
         var out = m
-        for i in m.indices where m[i] != grows { if beside(i).contains(where: { m[$0] == grows }) { out[i] = grows } }
+        for i in m.indices where m[i] != grows {
+            // Au bord de la feuille, il n'y a rien autour : la zone y recule aussi.
+            let near = beside(i)
+            if near.contains(where: { m[$0] == grows }) || (!grows && near.count < 4) { out[i] = grows }
+        }
         return out
     }
     /// Un mur n'existe qu'entre le sol et le plafond.
