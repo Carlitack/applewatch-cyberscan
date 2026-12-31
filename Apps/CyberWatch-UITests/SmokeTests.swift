@@ -71,6 +71,23 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<15 where !isDrawn { sleep(2); isDrawn = isPainted(volume) }
         shot("62-3d")
         XCTAssertTrue(isDrawn, "la vue 3D est vide")
+
+        // Maquette plein écran : cotes, meuble ajouté puis annulé.
+        app.buttons["Ouvrir la maquette"].tap()
+        XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 20)); sleep(4); shot("62a-maquette")
+        app.buttons["Toutes les cotes"].tap(); sleep(2); shot("62a-cotes")
+        app.buttons["Toutes les cotes"].tap()
+        app.buttons["Ajouter un meuble"].tap()
+        let sofa = app.staticTexts["Canapé"]
+        XCTAssertTrue(sofa.waitForExistence(timeout: 10)); shot("62a-meubles"); sofa.tap()
+        XCTAssertTrue(app.staticTexts["Profondeur"].waitForExistence(timeout: 15), "le canapé ajouté n'est pas choisi"); sleep(3); shot("62a-canape")
+        app.buttons["Modifier"].tap()
+        XCTAssertTrue(app.textFields["Largeur"].waitForExistence(timeout: 10)); shot("62a-dimensions"); app.buttons["OK"].firstMatch.tap()
+        app.buttons["Annuler la retouche"].tap()
+        XCTAssertTrue(app.staticTexts["Profondeur"].waitForNonExistence(timeout: 10), "l'annulation laisse le canapé")
+        app.buttons["Vue de dessus"].tap(); sleep(2); shot("62a-dessus")
+        app.buttons["Fermer"].tap()
+
         app.buttons["Visiter"].firstMatch.tap()
         walk("62b-visite-plan")
         app.buttons["Plan"].tap()

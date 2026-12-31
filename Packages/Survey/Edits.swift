@@ -62,9 +62,11 @@ extension FloorPlan {
         var works: [Work] = [], names: [UUID: String] = [:]
         /// Trajets de câbles et de tuyaux.
         var routes: [Route] = []
+        /// Meubles ajoutés ou corrigés.
+        var placed: [UUID: Placing] = [:]
         public init() {}
 
-        private enum CodingKeys: String, CodingKey { case pushes, holes, removed, fixtures, thickness, works, names, routes }
+        private enum CodingKeys: String, CodingKey { case pushes, holes, removed, fixtures, thickness, works, names, routes, placed }
         /// Un plan gardé par une version plus ancienne n'a pas tout.
         public init(from d: any Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
@@ -76,6 +78,7 @@ extension FloorPlan {
             works = try c.decodeIfPresent([Work].self, forKey: .works) ?? []
             names = try c.decodeIfPresent([UUID: String].self, forKey: .names) ?? [:]
             routes = try c.decodeIfPresent([Route].self, forKey: .routes) ?? []
+            placed = try c.decodeIfPresent([UUID: Placing].self, forKey: .placed) ?? [:]
         }
         public var isEmpty: Bool { self == Edits() }
     }
@@ -183,7 +186,7 @@ extension FloorPlan {
     /// Efface une ouverture et son autre côté, ou un meuble.
     public mutating func remove(_ id: UUID) {
         let ids = [id, counterpart(of: id)].compactMap { $0 }
-        try? change { e, _ in for i in ids { e.holes[i] = nil; e.removed.insert(i) }; e.fixtures.removeAll { $0.id == id } }
+        try? change { e, _ in for i in ids { e.holes[i] = nil; e.placed[i] = nil; e.removed.insert(i) }; e.fixtures.removeAll { $0.id == id } }
     }
 
     // MARK: Équipements

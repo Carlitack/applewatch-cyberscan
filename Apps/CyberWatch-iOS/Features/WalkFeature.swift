@@ -27,6 +27,7 @@ final class WalkModel {
         ground = g; skin = s; view = v; walk = w; outside = v.pointOfView
         let lens = SCNCamera()
         lens.zNear = 0.05; lens.zFar = 200; lens.fieldOfView = 75
+        lens.screenSpaceAmbientOcclusionIntensity = 0.9; lens.screenSpaceAmbientOcclusionRadius = 0.3
         camera.camera = lens
         v.scene?.rootNode.addChildNode(camera)
         v.allowsCameraControl = false
@@ -138,12 +139,13 @@ struct PlanWalkView: View {
         .onChange(of: model.isWalking) { _, on in if !on { dismiss() } }
     }
     private func open() async {
-        let scene = SCNScene()
-        for (part, t) in Mesh(plan, through: true).triangles { scene.rootNode.addChildNode(PlanScene.node(part, t, isInside: true)) }
-        scene.rootNode.addChildNode(PlanScene.node(.walls, plan.ceilingTriangles, isInside: true))
+        let p = plan
+        await HouseLook.prepare()
+        let house = await Task.detached(priority: .userInitiated) { Dollhouse(p, storey: nil) }.value, scene = HouseModel.scene()
+        // Portes ouvertes : on passe d'une pièce à l'autre.
+        for piece in house.pieces where piece.layer != .leaves { scene.rootNode.addChildNode(HouseModel.node(piece)) }
         view.scene = scene
-        view.backgroundColor = UIColor(white: 0.08, alpha: 1)
-        view.autoenablesDefaultLighting = true
+        view.backgroundColor = UIColor(red: 0.8, green: 0.88, blue: 0.95, alpha: 1)
         view.antialiasingMode = .multisampling4X
         await model.start(in: view, Skin(walking: plan), near: plan.rooms.filter { $0.storey == storey }.max { $0.area < $1.area }.map { plan.middle(of: $0) })
     }

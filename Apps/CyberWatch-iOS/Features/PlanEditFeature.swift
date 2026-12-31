@@ -20,6 +20,8 @@ final class PlanEditModel {
     var choice: Choice? { didSet { if choice != oldValue { problem = nil } } }
     /// Équipement à poser au prochain toucher.
     var adding: FloorPlan.Fixture.Kind?
+    /// Meuble à poser au prochain toucher.
+    var placing: FloorPlan.Model?
     /// Cloison ou trajet en cours, et ses points déjà posés.
     private(set) var line: Line?
     private(set) var path: [V2] = []
@@ -63,7 +65,7 @@ final class PlanEditModel {
 
     // MARK: Cloisons et trajets
 
-    func draw(_ l: Line) { line = l; path = []; choice = nil; adding = nil; problem = nil }
+    func draw(_ l: Line) { line = l; path = []; choice = nil; adding = nil; placing = nil; problem = nil }
     func stopDrawing() { line = nil; path = []; problem = nil }
     func undoPoint() { _ = path.popLast(); problem = nil }
     /// Une cloison qui ne tient pas laisse ses points : on corrige le dernier au lieu de tout refaire.
@@ -112,6 +114,13 @@ final class PlanEditModel {
             path.append(p); problem = nil
             return
         }
+        if let m = placing {
+            var made: UUID?
+            apply { made = $0.add(m, at: p, storey: storey) }
+            placing = nil
+            if let made { choice = .item(made) } else { problem = "Touchez l'intérieur d'une pièce." }
+            return
+        }
         guard let kind = adding else { choice = find(p, storey: storey, reach: reach); return }
         var made: UUID?
         apply { made = $0.add(kind, at: p, storey: storey) }
@@ -129,13 +138,15 @@ final class PlanEditModel {
         case .wall(let i): drag = (plan.edits, p, plan.walls.first { $0.id == i }, nil, 0)
         case .opening(let i): let h = plan.hole(i); drag = (plan.edits, p, plan.walls.first { $0.id == h?.wall }, h, 0)
         case .fixture: drag = (plan.edits, p, nil, nil, 0)
-        case .item, .route: return false
+        case .item: drag = (plan.edits, p, nil, nil, 0)
+        case .route: return false
         }
         return true
     }
     func pull(to p: V2) {
         guard var d = drag, let id = selected else { return }
         if case .fixture = choice { return attempt { $0.move(id, to: p) } }
+        if case .item = choice { return attempt { $0.move(item: id, to: p) } }
         guard let w = d.wall, w.length > 0 else { return }
         let u = (w.end - w.start) / w.length, move = p - d.from
         // Au centimètre : c'est ce qu'on lit sur un mètre.
@@ -255,12 +266,14 @@ struct PlanEditView: View {
             if let line = model.line { drawing(line) }
             else if let kind = model.adding {
                 HStack { Text(kind.isFree ? "Touchez l'endroit : \(kind.title.lowercased())." : "Touchez le mur : \(kind.title.lowercased())."); Spacer(); Button("Annuler") { model.adding = nil } }
+            } else if let m = model.placing {
+                HStack { Text("Touchez l'endroit : \(m.title.lowercased())."); Spacer(); Button("Annuler") { model.placing = nil } }
             } else {
                 switch model.choice {
                 case .wall(let id): if let w = model.plan.walls.first(where: { $0.id == id }) { wall(w) }
                 case .opening(let id): if let h = model.plan.hole(id) { opening(id, h) }
                 case .fixture(let id): if let f = model.plan.fixtures.first(where: { $0.id == id }) { fixture(f) }
-                case .item(let id): if let i = model.plan.items.first(where: { $0.id == id }) { title(i.kind.title, Units.metres(i.size.x) + " × " + Units.metres(i.size.y)) }
+                case .item(let id): if let i = model.plan.items.first(where: { $0.id == id }) { furniture(i) }
                 case .route(let id): if let r = model.plan.routes.first(where: { $0.id == id }) { route(r) }
                 case nil: Text("Touchez un mur, une porte ou un meuble pour le modifier. Écartez deux doigts pour agrandir.").font(.callout).foregroundStyle(CW.secondary)
                 }
@@ -268,6 +281,7 @@ struct PlanEditView: View {
                     Menu("Choisir", systemImage: "list.bullet") { list }
                     Spacer()
                     Menu("Ajouter", systemImage: "plus") {
+                        Menu("Meuble", systemImage: "sofa") { ForEach(FloorPlan.Model.Family.allCases, id: \.self) { f in Menu(f.rawValue) { ForEach(FloorPlan.Model.all.filter { $0.family == f }) { m in Button(m.title) { model.placing = m } } } } }
                         Button("Cloison", systemImage: "square.split.2x1") { model.draw(.partition) }
                         Menu("Câble ou tuyau", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { ForEach(FloorPlan.Route.Kind.allCases, id: \.self) { k in Button(k.title) { model.draw(.route(k)) } } }
                         Menu("Équipement", systemImage: "powerplug") { ForEach(FloorPlan.Fixture.Kind.allCases, id: \.self) { k in Button(k.title) { model.adding = k } } }
@@ -315,6 +329,17 @@ struct PlanEditView: View {
     }
     private func title(_ t: String, _ value: String) -> some View { HStack { Text(t).font(.headline); Spacer(); Text(value).font(.headline.monospacedDigit()).foregroundStyle(CW.ink) }.accessibilityElement(children: .combine) }
 
+    @ViewBuilder private func furniture(_ i: FloorPlan.Item) -> some View {
+        let d = model.plan.dimensions(of: i)
+        title(model.plan.title(of: i), "h. " + Units.metres(d.height))
+        LengthRow(title: "Largeur", value: d.width, field: $field) { v in model.apply { try $0.resize(item: i.id, width: v) } }
+        LengthRow(title: "Profondeur", value: d.depth, field: $field) { v in model.apply { try $0.resize(item: i.id, depth: v) } }
+        HStack {
+            Button("Tourner", systemImage: "rotate.right") { model.apply { $0.turn(item: i.id, by: .pi / 2) } }
+            Spacer()
+            Menu("Remplacer", systemImage: "arrow.triangle.2.circlepath") { ForEach(FloorPlan.Model.Family.allCases, id: \.self) { f in Menu(f.rawValue) { ForEach(FloorPlan.Model.all.filter { $0.family == f }) { m in Button(m.title) { model.apply { $0.replace(item: i.id, with: m) } } } } } }
+        }.buttonStyle(.bordered)
+    }
     @ViewBuilder private func wall(_ w: FloorPlan.Wall) -> some View {
         title(model.plan.title(of: w.id), Units.metres(w.length))
         HStack(spacing: 8) {

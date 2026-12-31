@@ -145,6 +145,7 @@ struct Site {
         shape.openings.removeAll { e.removed.contains($0.id) }
         shape.items.removeAll { e.removed.contains($0.id) }
         run()
+        Self.furnish(&shape, e, scale: scale)
     }
     private mutating func run() {
         for k in 0...edits.works.count {

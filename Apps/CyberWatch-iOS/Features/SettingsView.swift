@@ -17,9 +17,13 @@ private struct SettingsForm: View {
     @State private var hasPrevious = PreviousData.isPresent
     @State private var isErasing = false
     @AppStorage(Faces.key) private var hidesFaces = false
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
 
     var body: some View {
         List {
+            Section("Apparence") {
+                Picker("Apparence", selection: $appearance) { ForEach(Appearance.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.segmented).cyberRow()
+            }
             Section("Sécurité") {
                 Toggle("Verrouiller avec Face ID", isOn: Binding(get: { settings.appLock }, set: { on in
                     // Vérifier l'identité avant tout changement évite de s'enfermer dehors, ou de désactiver le verrou à la volée.

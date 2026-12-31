@@ -45,4 +45,15 @@ import Testing
         func jump(_ a: Int, _ b: Int) -> Int { (0..<n).reduce(0) { $0 + abs(Int(p[($1 * n + a) * 4]) - Int(p[($1 * n + b) * 4])) } / n }
         #expect(jump(0, n - 1) <= (0..<n - 1).map { jump($0, $0 + 1) }.max()! + 2)
     }
+    @Test func filesHoldEverything() throws {
+        let house = Dollhouse(plan, storey: nil), jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9]), images: [Dollhouse.Matter: Data] = [.planks: jpeg, .oak: jpeg]
+        let count = house.pieces.filter { $0.layer != .ceilings }.reduce(0) { $0 + $1.triangles.count / 3 }
+        let obj = house.obj(images), text = try String(decoding: obj[0].data(), as: UTF8.self), notes = try String(decoding: obj[1].data(), as: UTF8.self)
+        #expect(obj.map(\.name) == ["maquette.obj", "maquette.mtl", "planks.jpg", "oak.jpg"])
+        #expect(text.split(separator: "\n").count { $0.hasPrefix("f ") } == count)
+        #expect(notes.contains("newmtl planks\nKd 1.0 1.0 1.0") && notes.contains("map_Kd planks.jpg"))
+        let usd = try String(decoding: house.usdz(images)[0].data(), as: UTF8.self)
+        #expect(usd.count { $0 == "{" } == usd.count { $0 == "}" } && usd.count { $0 == "[" } == usd.count { $0 == "]" })
+        #expect(usd.contains("@planks.jpg@") && usd.contains("def Material \"glass\""))
+    }
 }

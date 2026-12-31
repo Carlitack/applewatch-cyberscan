@@ -362,7 +362,7 @@ private nonisolated extension CapturedRoom {
         return RoomScan(id: identifier, name: names.isEmpty ? nil : names.joined(separator: " et "),
                         surfaces: walls.map { Self.surface($0, .wall) } + floors.map { Self.surface($0, .floor) } + doors.map { Self.surface($0, .opening(.door)) }
                             + windows.map { Self.surface($0, .opening(.window)) } + openings.map { Self.surface($0, .opening(.opening)) },
-                        objects: objects.map { .init(kind: Self.kind($0.category), pose: Pose($0.transform), size: V3(Double($0.dimensions.x), Double($0.dimensions.y), Double($0.dimensions.z))) },
+                        objects: objects.map { .init(kind: Self.kind($0.category), pose: Pose($0.transform), size: V3(Double($0.dimensions.x), Double($0.dimensions.y), Double($0.dimensions.z)), style: Self.style($0)) },
                         altitude: altitude)
     }
     static func surface(_ s: Surface, _ k: RoomScan.Surface.Kind) -> RoomScan.Surface {
@@ -374,6 +374,18 @@ private nonisolated extension CapturedRoom {
         case .bathroom: "Salle de bains"; case .bedroom: "Chambre"; case .diningRoom: "Salle à manger"; case .kitchen: "Cuisine"; case .livingRoom: "Salon"
         default: nil
         }
+    }
+    /// Forme reconnue par Apple : elle choisit le dessin du meuble, ses dimensions restent celles du scan.
+    static func style(_ o: Object) -> FloorPlan.Item.Style? {
+        var found: FloorPlan.Item.Style?
+        for a in o.attributes {
+            if let t = a as? ChairType { if t == .stool { found = .stool } else if t == .swivel { found = .swivel } }
+            if let t = a as? SofaType { if t == .lShaped || t == .lShapedExtension { found = .cornerSofa } else if t == .singleSeat { found = .singleSofa } }
+            if let t = a as? StorageType { found = t == .shelf ? .shelf : .cabinet }
+            if let t = a as? TableShapeType { if t == .circularElliptic { found = .roundTable } else if t == .lShaped { found = .cornerTable } }
+            if let t = a as? TableType, t == .coffee, found == nil { found = .coffee }
+        }
+        return found
     }
     static func kind(_ c: Object.Category) -> FloorPlan.Item.Kind {
         switch c {

@@ -7,6 +7,7 @@ import SwiftUI
 struct CyberWatchApp: App {
     @State private var launch = Launch()
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
 
     var body: some Scene {
         WindowGroup {
@@ -19,7 +20,7 @@ struct CyberWatchApp: App {
                     ContentUnavailableView("Base de données inaccessible", systemImage: "externaldrive.badge.xmark", description: Text(reason))
                 }
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
             .tint(CW.tint)
         }
         .onChange(of: phase) { _, new in
@@ -27,6 +28,14 @@ struct CyberWatchApp: App {
             app.scenePhaseChanged(to: new)
         }
     }
+}
+
+/// Clair ou sombre : comme l'iPhone, sauf si l'on préfère fixer l'un des deux.
+enum Appearance: String, CaseIterable {
+    static let key = "appearance"
+    case system, light, dark
+    var title: String { switch self { case .system: "Automatique"; case .light: "Clair"; case .dark: "Sombre" } }
+    var scheme: ColorScheme? { switch self { case .system: nil; case .light: .light; case .dark: .dark } }
 }
 
 @Observable

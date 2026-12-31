@@ -1,0 +1,428 @@
+import CyberDesign
+import SceneKit
+import Survey
+import SwiftUI
+import UIKit
+
+/// Matières de la maquette. Les motifs se calculent une fois, puis restent en mémoire.
+enum HouseLook {
+    private static var made: [Dollhouse.Matter: SCNMaterial] = [:]
+    private static var pictures: [Dollhouse.Matter: CGImage] = [:]
+
+    static func prepare() async {
+        guard made.isEmpty else { return }
+        let pixels = await withTaskGroup(of: (Dollhouse.Matter, [UInt8]?).self) { g in
+            for m in Dollhouse.Matter.allCases { g.addTask(priority: .userInitiated) { (m, Grain.pixels(m)) } }
+            var out: [Dollhouse.Matter: [UInt8]] = [:]
+            for await r in g { if let p = r.1 { out[r.0] = p } }
+            return out
+        }
+        for m in Dollhouse.Matter.allCases {
+            if let p = pixels[m], let i = image(p) { pictures[m] = i }
+            made[m] = material(m)
+        }
+    }
+    static func look(_ m: Dollhouse.Matter) -> SCNMaterial { made[m] ?? material(m) }
+    private static func material(_ m: Dollhouse.Matter) -> SCNMaterial {
+        let g = Grain(m), s = SCNMaterial()
+        s.lightingModel = .physicallyBased
+        s.roughness.contents = NSNumber(value: g.roughness)
+        s.metalness.contents = NSNumber(value: g.metalness)
+        if let i = pictures[m] {
+            let k = Float(1 / g.span)
+            s.diffuse.contents = i
+            s.diffuse.contentsTransform = SCNMatrix4MakeScale(k, k, 1)
+            s.diffuse.wrapS = .repeat; s.diffuse.wrapT = .repeat
+            s.diffuse.mipFilter = .linear; s.diffuse.maxAnisotropy = 8
+        } else { s.diffuse.contents = UIColor(red: g.colour.x, green: g.colour.y, blue: g.colour.z, alpha: 1) }
+        if g.opacity < 1 { s.transparency = g.opacity; s.writesToDepthBuffer = false; s.isDoubleSided = true }
+        return s
+    }
+    private static func image(_ p: [UInt8]) -> CGImage? {
+        let n = Int(Double(p.count / 4).squareRoot())
+        guard let d = CGDataProvider(data: Data(p) as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: n * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: d, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+    /// Un JPEG par motif, pour les fichiers partagés.
+    static func files() async -> [Dollhouse.Matter: Data] {
+        await prepare()
+        return pictures.compactMapValues { UIImage(cgImage: $0).jpegData(compressionQuality: 0.88) }
+    }
+
+    /// Lumière du jour : plafond clair, horizon plus doux, sol chaud, et deux fenêtres pour les reflets.
+    static let sky: UIImage = {
+        let size = CGSize(width: 512, height: 256), f = UIGraphicsImageRendererFormat()
+        f.scale = 1; f.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: f).image { c in
+            let colours = [UIColor(white: 1, alpha: 1), UIColor(white: 0.88, alpha: 1), UIColor(white: 0.66, alpha: 1), UIColor(red: 0.56, green: 0.53, blue: 0.5, alpha: 1)].map(\.cgColor)
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colours as CFArray, locations: [0, 0.4, 0.55, 1]) { c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: 256), options: []) }
+            UIColor.white.setFill()
+            for x in [70, 320] { c.fill(CGRect(x: x, y: 62, width: 90, height: 52)) }
+        }
+    }()
+}
+
+/// Suit la caméra sur le fil du rendu : un mur extérieur s'efface quand il cache l'intérieur, une cote garde sa taille à l'écran.
+nonisolated final class HouseWatch: NSObject, SCNSceneRendererDelegate, @unchecked Sendable {
+    struct Wall { var node: SCNNode, at: F3, out: F3 }
+    private let lock = NSLock()
+    private var walls: [Wall] = [], labels: [SCNNode] = []
+    func follow(walls w: [Wall]) { lock.withLock { walls = w } }
+    func follow(labels l: [SCNNode]) { lock.withLock { labels = l } }
+    func renderer(_ renderer: any SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        guard let eye = renderer.pointOfView else { return }
+        let c = eye.presentation.simdWorldPosition
+        lock.withLock {
+            for w in walls {
+                let away = simd_dot(simd_normalize(c - w.at), w.out), goal: CGFloat = away > 0.12 ? 0 : 1, now = w.node.opacity
+                guard now != goal else { continue }
+                let next = now + (goal - now) * 0.22
+                w.node.opacity = abs(goal - next) < 0.03 ? goal : next
+            }
+            for l in labels { l.simdScale = SIMD3(repeating: max(0.02, simd_distance(c, l.simdWorldPosition) * 0.026)) }
+        }
+    }
+}
+
+/// La maquette à l'écran : ce qu'on montre, ce qu'on touche, ce qu'on mesure.
+@Observable
+final class HouseModel: NSObject, UIGestureRecognizerDelegate {
+    enum Choice: Equatable { case item(UUID), room(UUID), walls([UUID]) }
+
+    let view = SCNView()
+    private(set) var isReady = false
+    private(set) var plan: FloorPlan?
+    private(set) var storey: Int?
+    var showsFurniture = true { didSet { layer() } }
+    var showsDoors = true { didSet { layer() } }
+    var showsCeilings = false { didSet { layer() } }
+    var showsWalls = true { didSet { layer() } }
+    var showsSizes = false { didSet { if !showsSizes, case .walls = choice { choice = nil }; measure() } }
+    var isMeasuring = false { didSet { if isMeasuring { choice = nil } else { ruler = Ruler() } } }
+    private(set) var ruler = Ruler() { didSet { trace() } }
+    var choice: Choice? { didSet { if choice != oldValue { light(); measure() } } }
+    /// Meuble glissé jusqu'à sa nouvelle place.
+    @ObservationIgnored var onMove: ((UUID, V2) -> Void)?
+
+    @ObservationIgnored private let watch = HouseWatch()
+    @ObservationIgnored private var content = SCNNode()
+    @ObservationIgnored private let sizes = SCNNode()
+    @ObservationIgnored private let lines = SCNNode()
+    @ObservationIgnored private var nodes: [(node: SCNNode, layer: Dollhouse.Layer)] = []
+    @ObservationIgnored private var furniture: [UUID: SCNNode] = [:]
+    @ObservationIgnored private var bounds: (min: F3, max: F3) = (.zero, F3(1, 1, 1))
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private lazy var mover = UIPanGestureRecognizer(target: self, action: #selector(slide))
+    @ObservationIgnored private var drag: (id: UUID, from: F3, centre: V2)?
+
+    override init() {
+        super.init()
+        view.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 1) : UIColor(white: 0.945, alpha: 1) }
+        view.antialiasingMode = .multisampling4X
+        view.delegate = watch
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "Vue 3D du bâtiment"
+        view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+    }
+
+    /// Montre le plan, ou sa nouvelle version sans bouger la caméra.
+    func show(_ p: FloorPlan, storey s: Int?) async {
+        turn += 1
+        let mine = turn, isFirst = view.scene == nil || s != storey
+        async let house = Task.detached(priority: .userInitiated) { Dollhouse(p, storey: s) }.value
+        await HouseLook.prepare()
+        let h = await house
+        guard mine == turn else { return }
+        plan = p; storey = s
+        let scene = view.scene ?? Self.scene()
+        content.removeFromParentNode()
+        content = SCNNode()
+        nodes = []; furniture = [:]
+        var walls: [HouseWatch.Wall] = []
+        for piece in h.pieces {
+            let n = Self.node(piece)
+            nodes.append((n, piece.layer))
+            if piece.layer == .furniture, let id = piece.owner {
+                let home = furniture[id] ?? { let g = SCNNode(); g.name = "meuble \(id.uuidString)"; furniture[id] = g; content.addChildNode(g); return g }()
+                home.addChildNode(n)
+            } else { content.addChildNode(n) }
+            if let out = piece.outward, let f = piece.positions.first { walls.append(.init(node: n, at: f, out: F3(Float(out.x), Float(out.y), Float(out.z)))) }
+        }
+        bounds = h.bounds
+        scene.rootNode.addChildNode(content)
+        for n in [sizes, lines] where n.parent == nil { scene.rootNode.addChildNode(n) }
+        watch.follow(walls: walls)
+        if view.scene == nil {
+            view.scene = scene
+            view.allowsCameraControl = true
+            let c = view.defaultCameraController
+            c.interactionMode = .orbitTurntable; c.inertiaEnabled = true; c.maximumVerticalAngle = 89; c.minimumVerticalAngle = 4
+            mover.maximumNumberOfTouches = 1; mover.delegate = self
+            for g in view.gestureRecognizers ?? [] where g !== mover { if !(g is UITapGestureRecognizer) { g.require(toFail: mover) } }
+            view.addGestureRecognizer(mover)
+        }
+        if isFirst { aim(fromAbove: false, animated: false) }
+        // Un meuble effacé ailleurs n'est plus choisi.
+        if case .item(let id) = choice, furniture[id] == nil { choice = nil }
+        layer(); light(); measure()
+        isReady = true
+    }
+
+    // MARK: Scène
+
+    static func scene() -> SCNScene {
+        let s = SCNScene()
+        s.lightingEnvironment.contents = HouseLook.sky
+        s.lightingEnvironment.intensity = 0.85
+        let sun = SCNNode(), l = SCNLight()
+        l.type = .directional; l.intensity = 620; l.temperature = 5600
+        l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 5
+        l.shadowColor = UIColor(white: 0, alpha: 0.42); l.automaticallyAdjustsShadowProjection = true; l.maximumShadowDistance = 60
+        sun.light = l
+        sun.simdPosition = F3(-3.5, 9, 2.5)
+        sun.look(at: SCNVector3(0, 0, 0))
+        s.rootNode.addChildNode(sun)
+        return s
+    }
+    static func camera() -> SCNNode {
+        let n = SCNNode(), c = SCNCamera()
+        c.fieldOfView = 38; c.zNear = 0.05; c.zFar = 400
+        // Les coins et le dessous des meubles s'assombrissent légèrement, comme en vrai.
+        c.screenSpaceAmbientOcclusionIntensity = 1.1; c.screenSpaceAmbientOcclusionRadius = 0.35; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.3
+        n.camera = c
+        return n
+    }
+    static func node(_ p: Dollhouse.Piece) -> SCNNode {
+        func source(_ d: Data, _ s: SCNGeometrySource.Semantic, _ n: Int, _ stride: Int) -> SCNGeometrySource {
+            SCNGeometrySource(data: d, semantic: s, vectorCount: p.positions.count, usesFloatComponents: true, componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: stride)
+        }
+        let points = p.positions.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }, normals = p.normals.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }
+        let spots = p.uvs.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }, corners = p.triangles.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }
+        let g = SCNGeometry(sources: [source(points, .vertex, 3, MemoryLayout<F3>.stride), source(normals, .normal, 3, MemoryLayout<F3>.stride), source(spots, .texcoord, 2, MemoryLayout<SIMD2<Float>>.stride)],
+                            elements: [SCNGeometryElement(data: corners, primitiveType: .triangles, primitiveCount: p.triangles.count / 3, bytesPerIndex: 4)])
+        g.materials = [HouseLook.look(p.matter)]
+        let n = SCNNode(geometry: g)
+        n.castsShadow = p.matter != .glass && p.layer != .ceilings
+        if p.matter == .glass { n.renderingOrder = 1 }
+        return n
+    }
+
+    // MARK: Vue
+
+    private func layer() {
+        for (n, l) in nodes {
+            n.isHidden = switch l {
+            case .furniture: !showsFurniture
+            case .leaves: !showsDoors || !showsWalls
+            case .ceilings: !showsCeilings
+            case .walls, .frames: !showsWalls
+            case .floors: false
+            }
+        }
+    }
+    /// Vue d'ensemble, en perspective ou de dessus.
+    func aim(fromAbove: Bool, animated: Bool = true) {
+        let m = (bounds.min + bounds.max) / 2, size = bounds.max - bounds.min
+        let ratio = view.bounds.height > 1 ? Float(view.bounds.width / view.bounds.height) : 0.8, half = tan(Float(38) / 2 * .pi / 180)
+        // Assez loin pour que tout tienne, en hauteur comme en largeur.
+        let wide = size.x + 0.6, deep = size.z + 0.6, far = max(deep / 2, wide / 2 / ratio) / half
+        let eye = view.pointOfView ?? Self.camera()
+        if eye.parent == nil { view.scene?.rootNode.addChildNode(eye) }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? 0.6 : 0
+        if fromAbove {
+            eye.simdPosition = F3(m.x, bounds.max.y + far, m.z)
+            eye.simdOrientation = simd_quatf(angle: -.pi / 2, axis: F3(1, 0, 0))
+        } else {
+            let d = far * 1.12 + size.y / 2, way = simd_normalize(F3(0.34, 1.15, 0.8))
+            eye.simdPosition = F3(m.x, bounds.min.y + size.y * 0.3, m.z) + way * d
+            eye.simdLook(at: F3(m.x, bounds.min.y + size.y * 0.3, m.z), up: F3(0, 1, 0), localFront: F3(0, 0, -1))
+        }
+        SCNTransaction.commit()
+        view.pointOfView = eye
+        view.defaultCameraController.target = SCNVector3(m.x, bounds.min.y, m.z)
+    }
+    func picture() -> UIImage { view.snapshot() }
+    /// Point du sol au milieu de l'image, pour poser un meuble là où l'on regarde.
+    func lookedAt() -> V2? {
+        guard let plan else { return nil }
+        let base = plan.rooms.filter { storey == nil || $0.storey == storey }.map(\.base).min() ?? 0
+        return ground(CGPoint(x: view.bounds.midX, y: view.bounds.midY), base).map { V2(Double($0.x), Double($0.z)) }
+    }
+    private func ground(_ p: CGPoint, _ y: Double) -> F3? {
+        let a = view.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 0)), b = view.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 1)), o = F3(a.x, a.y, a.z), d = F3(b.x, b.y, b.z) - o
+        guard abs(d.y) > 1e-6 else { return nil }
+        let t = (Float(y) - o.y) / d.y
+        return t > 0 ? o + d * t : nil
+    }
+
+    // MARK: Toucher
+
+    private func found(_ p: CGPoint) -> (node: SCNNode, at: F3, up: Float)? {
+        view.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true, .backFaceCulling: true]).first { $0.node.opacity > 0.5 && $0.node.geometry != nil && $0.node.name != "trait" }
+            .map { ($0.node, F3($0.worldCoordinates.x, $0.worldCoordinates.y, $0.worldCoordinates.z), abs($0.worldNormal.y)) }
+    }
+    private func item(_ n: SCNNode) -> UUID? {
+        var n: SCNNode? = n
+        while let x = n { if let s = x.name, s.hasPrefix("meuble ") { return UUID(uuidString: String(s.dropFirst(7))) }; n = x.parent }
+        return nil
+    }
+    @objc private func tap(_ g: UITapGestureRecognizer) {
+        guard let plan else { return }
+        let p = g.location(in: view)
+        // Une cote se touche mieux que le mur derrière elle.
+        if !isMeasuring, let l = view.hitTest(p, options: [.rootNode: sizes, .searchMode: SCNHitTestSearchMode.closest.rawValue]).first?.node.name, l.hasPrefix("cote "), let id = UUID(uuidString: String(l.dropFirst(5))) { return add(wall: id) }
+        guard let h = found(p) else { if !isMeasuring { choice = nil }; return }
+        let at = V3(Double(h.at.x), Double(h.at.y), Double(h.at.z))
+        if isMeasuring { return ruler.add(snapped(p, at)) }
+        if let id = item(h.node) { choice = choice == .item(id) ? nil : .item(id); return }
+        if h.up > 0.7, let r = plan.room(at: h.at) { choice = choice == .room(r.id) ? nil : .room(r.id); return }
+        if let w = plan.wall(near: at, storey: storey) { if showsSizes { add(wall: w.id) } else { choice = choice == .walls([w.id]) ? nil : .walls([w.id]) } } else { choice = nil }
+    }
+    /// Plusieurs murs touchés s'additionnent.
+    private func add(wall id: UUID) {
+        guard case .walls(var w) = choice else { choice = .walls([id]); return }
+        if let i = w.firstIndex(of: id) { w.remove(at: i) } else { w.append(id) }
+        choice = w.isEmpty ? nil : .walls(w)
+    }
+    /// Le coin le plus proche sous le doigt, sinon l'endroit touché. Le premier point referme la mesure.
+    private func snapped(_ p: CGPoint, _ at: V3) -> V3 {
+        guard let plan else { return at }
+        var best = at, least = 26.0
+        for c in ruler.points.prefix(1) + plan.corners(storey: storey) {
+            let d = c - at
+            guard (d * d).sum() < 0.36 else { continue }
+            let q = view.projectPoint(SCNVector3(Float(c.x), Float(c.y), Float(c.z))), r = hypot(Double(q.x) - p.x, Double(q.y) - p.y)
+            if r < least { least = r; best = c }
+        }
+        return best
+    }
+    func undoPoint() { ruler.undo() }
+    func closeRuler() { ruler.close() }
+    func clearRuler() { ruler = Ruler() }
+
+    // MARK: Glisser un meuble
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g === mover else { return true }
+        guard !isMeasuring, onMove != nil, case .item(let id) = choice, let h = found(g.location(in: view)), item(h.node) == id else { return false }
+        return true
+    }
+    @objc private func slide(_ g: UIPanGestureRecognizer) {
+        guard let plan else { return }
+        switch g.state {
+        case .began:
+            guard case .item(let id) = choice, let i = plan.items.first(where: { $0.id == id }), let p = ground(g.location(in: view), i.base) else { return }
+            drag = (id, p, i.center)
+        case .changed:
+            guard let d = drag, let i = plan.items.first(where: { $0.id == d.id }), let p = ground(g.location(in: view), i.base) else { return }
+            furniture[d.id]?.simdPosition = F3(p.x - d.from.x, 0, p.z - d.from.z)
+        case .ended:
+            guard let d = drag, let n = furniture[d.id] else { return }
+            drag = nil
+            onMove?(d.id, d.centre + V2(Double(n.simdPosition.x), Double(n.simdPosition.z)))
+        default:
+            if let d = drag { furniture[d.id]?.simdPosition = .zero }
+            drag = nil
+        }
+    }
+
+    // MARK: Traits et cotes
+
+    /// Le meuble choisi se teinte.
+    private func light() {
+        for (id, n) in furniture {
+            let isOn = choice == .item(id)
+            for c in n.childNodes {
+                guard let g = c.geometry, let m = g.firstMaterial else { continue }
+                if isOn {
+                    guard let s = m.copy() as? SCNMaterial else { continue }
+                    s.emission.contents = UIColor(CW.tint); s.emission.intensity = 0.28
+                    g.materials = [s]
+                } else if m.emission.intensity == 0.28 { m.emission.intensity = 0; m.emission.contents = UIColor.black }
+            }
+        }
+    }
+    private func measure() {
+        sizes.childNodes.forEach { $0.removeFromParentNode() }
+        var labels: [SCNNode] = []
+        defer { watch.follow(labels: labels + lines.childNodes.filter { $0.name == "valeur" }) }
+        guard let plan else { return }
+        var picked: Set<UUID> = []
+        if case .walls(let w) = choice { picked = Set(w) }
+        for w in plan.walls where (storey == nil || w.storey == storey) && w.length > 0.25 && (showsSizes || picked.contains(w.id)) {
+            // Chaque pièce a ses cotes, juste à l'intérieur de ses murs.
+            let inside = (plan.outward(of: w.id) ?? .zero) * -0.035, y = w.base + w.height + 0.015, a = w.start + inside, b = w.end + inside, isOn = picked.contains(w.id)
+            sizes.addChildNode(Self.bar(V3(a.x, y, a.y), V3(b.x, y, b.y), isOn ? 0.022 : 0.009, isOn ? UIColor(CW.tint) : UIColor.label))
+            let n = Self.label(Units.metres(w.length), isOn: isOn)
+            n.simdPosition = F3(Float((a.x + b.x) / 2), Float(y + 0.05), Float((a.y + b.y) / 2))
+            n.name = "cote \(w.id.uuidString)"
+            sizes.addChildNode(n); labels.append(n)
+        }
+    }
+    private func trace() {
+        lines.childNodes.forEach { $0.removeFromParentNode() }
+        for p in ruler.points {
+            let s = SCNSphere(radius: 0.028), n = SCNNode(geometry: s)
+            s.materials = [Self.flat(UIColor(CW.tint))]
+            n.simdPosition = F3(Float(p.x), Float(p.y), Float(p.z)); n.name = "trait"; n.renderingOrder = 90; n.castsShadow = false
+            lines.addChildNode(n)
+        }
+        for l in ruler.legs {
+            lines.addChildNode(Self.bar(l.from, l.to, 0.012, UIColor(CW.tint)))
+            let n = Self.label(Units.metres(l.length), isOn: true), m = (l.from + l.to) / 2
+            n.simdPosition = F3(Float(m.x), Float(m.y + 0.06), Float(m.z)); n.name = "valeur"
+            lines.addChildNode(n)
+        }
+        watch.follow(labels: sizes.childNodes.filter { $0.name?.hasPrefix("cote ") == true } + lines.childNodes.filter { $0.name == "valeur" })
+    }
+    private static func flat(_ c: UIColor) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .constant; m.diffuse.contents = c; m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false
+        return m
+    }
+    private static func bar(_ a: V3, _ b: V3, _ r: Double, _ c: UIColor) -> SCNNode {
+        let p = F3(Float(a.x), Float(a.y), Float(a.z)), q = F3(Float(b.x), Float(b.y), Float(b.z)), l = simd_distance(p, q), g = SCNCylinder(radius: r, height: CGFloat(l)), n = SCNNode(geometry: g)
+        g.radialSegmentCount = 10; g.materials = [flat(c)]
+        n.simdPosition = (p + q) / 2
+        if l > 1e-4 { n.simdOrientation = simd_quatf(from: F3(0, 1, 0), to: (q - p) / l) }
+        n.name = "trait"; n.renderingOrder = 80; n.castsShadow = false
+        return n
+    }
+    /// Pastille d'une cote, toujours face à l'écran.
+    private static func label(_ text: String, isOn: Bool) -> SCNNode {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 40, weight: .semibold), t = text as NSString, z = t.size(withAttributes: [.font: font]), size = CGSize(width: z.width + 40, height: 64)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            (isOn ? UIColor(CW.tint) : UIColor.white).setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 32).fill()
+            t.draw(at: CGPoint(x: 20, y: (64 - z.height) / 2), withAttributes: [.font: font, .foregroundColor: isOn ? UIColor.white : UIColor.black])
+        }
+        let g = SCNPlane(width: size.width / size.height, height: 1), m = flat(.white)
+        m.diffuse.contents = image; m.isDoubleSided = true
+        g.materials = [m]
+        let n = SCNNode(geometry: g)
+        n.constraints = [SCNBillboardConstraint()]
+        n.renderingOrder = 100; n.castsShadow = false
+        return n
+    }
+}
+
+extension Dollhouse {
+    /// Maquette de tout le plan, en fichiers.
+    static func file(_ plan: FloorPlan, as kind: HouseFile, name: String) async throws -> ExportFile {
+        let images = await HouseLook.files(), safe = String(name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + kind.ending)
+        try await Task.detached(priority: .userInitiated) {
+            let h = Dollhouse(plan, storey: nil)
+            switch kind {
+            case .usdz: try Zip.write(h.usdz(images), to: url, align: 64)
+            case .obj: try Zip.write(h.obj(images), to: url)
+            }
+        }.value
+        return ExportFile(url: url)
+    }
+}
+nonisolated enum HouseFile: Sendable {
+    case usdz, obj
+    var ending: String { switch self { case .usdz: ".usdz"; case .obj: "-maquette-obj.zip" } }
+}

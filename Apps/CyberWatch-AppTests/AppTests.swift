@@ -262,13 +262,18 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(second, "Rien à ajouter : tout est déjà sur cet iPhone.")
     }
 
-    func testSceneShowsTheBuilding() throws {
-        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), (scene, camera, _) = PlanScene.scene(.example, nil), r = SCNRenderer(device: gpu)
-        r.scene = scene; r.pointOfView = camera; r.autoenablesDefaultLighting = true
+    func testSceneShowsTheBuilding() async throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), house = HouseModel(), r = SCNRenderer(device: gpu)
+        house.view.frame = CGRect(x: 0, y: 0, width: 480, height: 340)
+        for (name, plan, above) in [("appartement.png", FloorPlan.home, false), ("appartement-dessus.png", FloorPlan.home, true), ("volume.png", FloorPlan.example, false)] {
+            await house.show(plan, storey: nil)
+            house.aim(fromAbove: above, animated: false)
+            r.scene = house.view.scene; r.pointOfView = house.view.pointOfView
+            let large = XCTAttachment(image: r.snapshot(atTime: 0, with: CGSize(width: 1440, height: 1020), antialiasingMode: .multisampling4X))
+            large.name = name; large.lifetime = .keepAlways
+            add(large)
+        }
         let image = r.snapshot(atTime: 0, with: CGSize(width: 480, height: 340), antialiasingMode: .none)
-        let a = XCTAttachment(image: image)
-        a.name = "volume.png"; a.lifetime = .keepAlways
-        add(a)
         let w = 48, h = 34, source = try XCTUnwrap(image.cgImage)
         var p = [UInt8](repeating: 0, count: w * h * 4)
         p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h)) }

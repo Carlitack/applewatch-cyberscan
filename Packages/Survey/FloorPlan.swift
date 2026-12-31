@@ -57,6 +57,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         public enum Style: String, Codable, Sendable, CaseIterable { case stool, swivel, armchair, cornerSofa, singleSofa, shelf, cabinet, roundTable, cornerTable, coffee }
         public var id: UUID, room: UUID, kind: Kind, center: V2, size: V2, angle: Double, base: Double, height: Double, storey: Int
         public var style: Style? = nil
+        /// Posé à la main : son avant est celui qu'on lui a donné.
+        public internal(set) var isPlaced: Bool? = nil
         public var corners: [V2] {
             let u = V2(cos(angle), sin(angle)) * size.x / 2, v = V2(-sin(angle), cos(angle)) * size.y / 2
             return [center - u - v, center + u - v, center + u + v, center - u + v]

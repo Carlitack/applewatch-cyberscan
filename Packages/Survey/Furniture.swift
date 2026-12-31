@@ -7,6 +7,15 @@ struct Furniture {
     private var w: Double, d: Double, h: Double, y: Double, center: V2, angle: Double
     private var q = Shaper()
 
+    /// Le même meuble, l'avant vers +z et le dos au mur : le point de départ d'une correction à la main.
+    static func settled(_ i: FloorPlan.Item, _ plan: FloorPlan) -> FloorPlan.Item {
+        guard i.isPlaced != true else { return i }
+        let (turn, shift) = front(of: i, plan, plan.items.filter { $0.id != i.id && $0.room == i.room })
+        var s = i
+        s.angle += Double(turn) * .pi / 2; s.center += shift
+        if turn % 2 == 1 { s.size = V2(i.size.y, i.size.x) }
+        return s
+    }
     init(_ i: FloorPlan.Item, _ plan: FloorPlan, among all: [FloorPlan.Item]) {
         item = i
         floor = plan.rooms.first { $0.id == i.room }?.base ?? i.base
@@ -16,7 +25,7 @@ struct Furniture {
         // Un meuble qui touche presque le sol y est posé.
         let isLow = i.base - floor < 0.15 && i.base - floor > -0.25
         y = isLow ? floor : i.base; h = max(0.02, i.base + i.height - y)
-        let (turn, shift) = Self.front(of: i, plan, others)
+        let (turn, shift) = i.isPlaced == true ? (0, V2.zero) : Self.front(of: i, plan, others)
         angle = i.angle + Double(turn) * .pi / 2; center = i.center + shift
         w = turn % 2 == 0 ? i.size.x : i.size.y; d = turn % 2 == 0 ? i.size.y : i.size.x
     }

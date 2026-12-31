@@ -136,6 +136,7 @@ struct BuildingView: View {
     @State private var storey = 0
     @State private var is3D = false
     @State private var isVisiting = false
+    @State private var isExploring = false
     @State private var file: ExportFile?
     @State private var preview: URL?
     @State private var name = ""
@@ -163,6 +164,7 @@ struct BuildingView: View {
         .onAppear { notes = app.survey.archive.pins(on: .plan(id)).count }
         .sheet(item: $file) { ShareSheet(file: $0) }
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
+        .fullScreenCover(isPresented: $isExploring) { NavigationStack { HouseView(building: b.id, storey: b.plan.storeys.count > 1 ? storey : nil) } }
         .fullScreenCover(isPresented: $isVisiting) { NavigationStack { PlanWalkView(plan: b.plan, storey: storey) } }
         .fullScreenCover(isPresented: $isPlacing) {
             NavigationStack { GeoEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
@@ -181,7 +183,8 @@ struct BuildingView: View {
         Section {
             Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
             if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
-            Group { if is3D { PlanScene(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
+            Group { if is3D { HouseCard(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
+            Button { isExploring = true } label: { Label("Ouvrir la maquette", systemImage: "cube").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).listRowSeparator(.hidden)
             HStack {
                 Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }
                 Button { isVisiting = true } label: { Label("Visiter", systemImage: "figure.walk").frame(maxWidth: .infinity) }
@@ -244,6 +247,9 @@ struct BuildingView: View {
             Button(b.plan.place == nil ? "Poser le plan sur la carte" : "Corriger l'endroit", systemImage: "map") { isPlacing = true }
         } header: { Text("Endroit") } footer: { if b.plan.place != nil { Text("L'IFC, le GeoJSON et le KML portent cet endroit : ils disent où se trouve le bâtiment.") } }
     }
+    private func model(_ b: Building, _ k: HouseFile) {
+        Task { do { file = try await Dollhouse.file(b.plan, as: k, name: b.name) } catch { app.survey.report(error.localizedDescription) } }
+    }
     private func sharing(_ b: Building) -> some View {
         Section("Partager") {
             export("Plan coté (PDF)", "doc.richtext") {
@@ -258,7 +264,9 @@ struct BuildingView: View {
                 export("Google Earth (KML)", "globe.europe.africa") { app.survey.export("\(b.name).kml", b.plan.kml(name: b.name) ?? Data()) }
             }
             export("Tableau des mesures (CSV)", "tablecells") { app.survey.export("\(b.name).csv", Data("\u{FEFF}\(b.plan.csv)".utf8)) }
-            export("Volume 3D (OBJ)", "cube") { app.survey.export("\(b.name).obj", Data(Mesh(b.plan).obj.utf8)) }
+            export("Plan en image (PNG)", "photo") { PlanDrawing.picture(b.plan, storey: storey, name: b.name).flatMap { d in app.survey.export("\(b.name)-niveau-\(storey + 1).png", d) } }
+            Button("Maquette meublée (OBJ)", systemImage: "cube") { model(b, .obj) }
+            Button("Maquette meublée (USDZ)", systemImage: "cube.transparent") { model(b, .usdz) }
             if app.survey.archive.hasRecording(id) { export("Relevé brut du LiDAR (sans photo)", "point.3.connected.trianglepath.dotted") { app.survey.exportRecording(b) } }
             if app.survey.archive.hasModel(id) {
                 export("Modèle 3D d'Apple (USDZ)", "cube.transparent") { app.survey.exportModel(b) }
