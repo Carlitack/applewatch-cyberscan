@@ -32,6 +32,10 @@ final class FreeScanModel: SurveyStation {
 
     var fineness = Fineness.room
     /// Sans photos, le scan garde ses couleurs relevées, moins nettes.
+    /// Plan du dessus de ce qui est déjà vu, place de l'iPhone et direction visée, en radians depuis -z vers x.
+    private(set) var map: CoverageMap?
+    private(set) var eye = V2.zero
+    private(set) var aim = 0.0
     var keepsPhotos = UserDefaults.standard.object(forKey: "cwScanPhotos") as? Bool ?? true { didSet { UserDefaults.standard.set(keepsPhotos, forKey: "cwScanPhotos") } }
     private(set) var phase = Phase.ready { didSet { if phase != oldValue { survey.statusChanged() } } }
     /// Surface relevée, en mètres carrés.
@@ -327,6 +331,7 @@ final class FreeScanModel: SurveyStation {
         guard !isBusy, let d = DepthFrame(f) else { return }
         feed(d, at: f.timestamp)
     }
+    private func watch(_ p: Pose) { eye = V2(p.center.x, p.center.z); aim = atan2(-p.z.x, p.z.z) }
     /// Une photo à la fois : ARKit s'arrête si l'app retient trop d'images.
     private func shoot(_ take: @escaping @Sendable (PhotoAlbum) async -> Int) {
         isShooting = true
@@ -365,6 +370,7 @@ final class FreeScanModel: SurveyStation {
         guard let builder else { return }
         var d = raw
         d.camera.pose = nudge.applied(to: raw.camera.pose)
+        watch(d.camera.pose)
         isBusy = true
         let isDrawing = drawnAt.timeIntervalSinceNow < -0.4, isFirst = isFresh
         building = Task { [weak self] in
@@ -376,6 +382,7 @@ final class FreeScanModel: SurveyStation {
             guard isDrawing else { return }
             drawnAt = Date()
             area = r.area
+            map = r.map
             for t in r.tiles { show(t) }
             survey.statusChanged()
         }
@@ -467,9 +474,10 @@ nonisolated struct SkinTile: Sendable {
 
 /// Construit la surface hors de l'écran, une image à la fois.
 private actor SkinBuilder {
-    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile], moment: Int? }
+    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile], moment: Int?, map: CoverageMap? = nil }
     private var volume: Volume
     private var areas: [SIMD3<Int32>: Double] = [:]
+    private var coverage = Coverage()
     /// Images du trajet, pour le redresser à la fin. Toutes, ou aucune.
     private var footage: FootageWriter?
     private var keptAt = -Double.infinity, wasCut = false
@@ -490,15 +498,16 @@ private actor SkinBuilder {
             keptAt = time
             if (try? w.append(f, isFresh: wasCut)) == true { wasCut = false } else { w.discard(); footage = nil }
         }
-        return isDrawing ? progress() : Progress(isFull: volume.isFull, area: 0, tiles: [], moment: moment)
+        return isDrawing ? progress(eye: f.camera.pose.center) : Progress(isFull: volume.isFull, area: 0, tiles: [], moment: moment)
     }
     private var moment: Int? { footage.flatMap { $0.count > 0 ? $0.count - 1 : nil } }
-    func progress() -> Progress {
+    /// `eye` : place de l'iPhone, pour dessiner le plan de l'étage où il se trouve.
+    func progress(eye: V3? = nil) -> Progress {
         let changes = volume.updates()
-        for c in changes { areas[c.region] = c.skin.area }
-        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment)
+        for c in changes { areas[c.region] = c.skin.area; coverage.set(c.region, c.skin) }
+        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment, map: eye.flatMap(coverage.map))
     }
-    func clear() { volume = Volume(voxel: 1); areas = [:]; footage = nil }
+    func clear() { volume = Volume(voxel: 1); areas = [:]; coverage = Coverage(); footage = nil }
     /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
     func finish() -> (Skin, Float) { let s = volume.skin().cleaned(), a = s.wallAngle; return (s.turned(-a), -a) }
 }

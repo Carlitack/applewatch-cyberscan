@@ -153,7 +153,7 @@ struct BuildingView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
         .fullScreenCover(isPresented: $isPlacing) {
-            NavigationStack { PlaceEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
+            NavigationStack { GeoEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
         }
         .quickLookPreview($preview)
         .alert("Nom du bâtiment", isPresented: $isRenaming) {

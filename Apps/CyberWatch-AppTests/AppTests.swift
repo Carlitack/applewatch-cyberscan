@@ -119,7 +119,7 @@ final class AppTests: XCTestCase {
         try await wait("le scan n'avance pas") { first.photos >= 20 }
         first.pause(); await first.save(); first.disappear()
         let kept = try XCTUnwrap(a.survey.draft), before = first.area
-        XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos); XCTAssertEqual(kept.place, .example)
+        XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos); XCTAssertEqual(kept.place, .example); XCTAssertNotNil(first.map)
         // Comme après une fermeture de l'app : seul le disque compte.
         let next = FreeScanModel(a.survey, resuming: try XCTUnwrap(a.survey.archive.draft()))
         await next.appear()

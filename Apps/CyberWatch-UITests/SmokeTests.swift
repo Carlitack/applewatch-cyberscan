@@ -244,7 +244,8 @@ final class SmokeTests: XCTestCase {
         let seen = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch
         XCTAssertTrue(seen.waitForExistence(timeout: 60), "la surface ne grandit pas")
         let photos = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[1-9][0-9] photos'")).firstMatch
-        XCTAssertTrue(photos.waitForExistence(timeout: 60), "aucune photo n'est gardée"); shot("81-scan3d-en-cours")
+        XCTAssertTrue(photos.waitForExistence(timeout: 60), "aucune photo n'est gardée")
+        XCTAssertTrue(app.descendants(matching: .any)["Plan du scan"].waitForExistence(timeout: 20), "le plan du scan manque"); shot("81-scan3d-en-cours")
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 20))
         app.buttons["Terminer"].tap()
@@ -298,8 +299,10 @@ final class SmokeTests: XCTestCase {
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
         // Touchée pendant qu'elle monte encore, la feuille d'iOS reste ouverte : l'essai recommence.
+        // Selon la version, elle couvre tout l'écran et se ferme par sa croix, ou se ferme en touchant au-dessus.
+        let cross = app.buttons.matching(NSPredicate(format: "identifier == 'header.closeButton' OR label IN {'Fermer', 'Close'}")).firstMatch
         for _ in 0..<5 where sheet.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            if cross.exists, cross.isHittable { cross.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
             _ = sheet.waitForNonExistence(timeout: 5)
         }
         XCTAssertFalse(sheet.exists, "la feuille de partage ne se ferme pas")

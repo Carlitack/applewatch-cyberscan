@@ -41,6 +41,7 @@ private struct FreeScanScreen: View {
             TopShade()
             VStack {
                 AdviceBanner(text: model.advice?.text, isUrgent: model.advice?.isUrgent ?? false)
+                CoverageView(model: model).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
                     if let p = model.problem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(CW.orange) }
@@ -87,6 +88,7 @@ private struct FreeScanScreen: View {
             }
         case .paused:
             progress
+            if let m = model.map, m.missing >= 1, !model.isPlacing { Label("Environ \(Units.number(m.missing, 0)) m sans mur vu, en rouge sur le plan : un mur oublié, ou un passage.", systemImage: "square.dashed").font(.caption).foregroundStyle(CW.secondary) }
             if model.isPlacing { Text("Pour continuer, revenez là où le scan a déjà été fait, avec la même lumière.").font(.caption).foregroundStyle(CW.secondary) }
             HStack {
                 side("Reprendre", "play.fill") { Task { await model.start() } }
@@ -110,6 +112,34 @@ private struct FreeScanScreen: View {
     }
     private func side(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(.bordered).controlSize(.large)
+    }
+}
+
+/// Petit plan vu du dessus : gris le sol, vert les murs vus, orange ceux vus en partie, rouge là où aucun mur n'a encore été vu.
+private struct CoverageView: View {
+    let model: FreeScanModel
+    var body: some View {
+        if let m = model.map, model.phase == .scanning || model.phase == .paused { drawing(m, model.eye, model.aim) }
+    }
+    private func drawing(_ map: CoverageMap, _ eye: V2, _ aim: Double) -> some View {
+        Canvas { c, size in
+            let used = map.tiles.indices.filter { map.tiles[$0] != .unseen }
+            guard let f = used.first else { return }
+            var low = (x: f % map.columns, y: f / map.columns), high = low
+            for i in used { let x = i % map.columns, y = i / map.columns; low = (min(low.x, x), min(low.y, y)); high = (max(high.x, x), max(high.y, y)) }
+            let side = min(size.width / CGFloat(high.x - low.x + 5), size.height / CGFloat(high.y - low.y + 5), 6)
+            let left = (size.width - side * CGFloat(high.x - low.x + 1)) / 2, top = (size.height - side * CGFloat(high.y - low.y + 1)) / 2
+            var paths = [Path](repeating: Path(), count: 5)
+            // Un rien plus grand que le carreau : aucun filet entre deux voisins.
+            for i in used { paths[Int(map.tiles[i].rawValue)].addRect(CGRect(x: left + CGFloat(i % map.columns - low.x) * side, y: top + CGFloat(i / map.columns - low.y) * side, width: side + 0.3, height: side + 0.3)) }
+            for (t, colour) in [(CoverageMap.Tile.floor, Color.white.opacity(0.25)), (.partial, CW.orange), (.wall, CW.green), (.missing, CW.red)] { c.fill(paths[Int(t.rawValue)], with: .color(colour)) }
+            let p = (eye - map.origin) / CoverageMap.pitch, at = CGPoint(x: left + (p.x - Double(low.x)) * side, y: top + (p.y - Double(low.y)) * side)
+            var arrow = Path()
+            arrow.move(to: CGPoint(x: 0, y: -8)); arrow.addLine(to: CGPoint(x: 5.5, y: 6)); arrow.addLine(to: CGPoint(x: 0, y: 3)); arrow.addLine(to: CGPoint(x: -5.5, y: 6)); arrow.closeSubpath()
+            c.fill(arrow.applying(CGAffineTransform(rotationAngle: aim).concatenating(CGAffineTransform(translationX: at.x, y: at.y))), with: .color(.white))
+        }
+        .frame(width: 132, height: 132).overCamera(.rect(cornerRadius: 18))
+        .accessibilityElement().accessibilityLabel("Plan du scan").accessibilityValue(map.missing < 0.5 ? "Murs vus tout autour" : "Environ \(Units.number(map.missing, 0)) mètres sans mur vu")
     }
 }
 
@@ -189,7 +219,7 @@ struct CaptureView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
-        .fullScreenCover(isPresented: $isPlacing) { if let s = scene.skin { NavigationStack { PlaceEditor(footprint: Footprint(s), place: c.place) { app.survey.setPlace(id, $0) } } } }
+        .fullScreenCover(isPresented: $isPlacing) { if let s = scene.skin { NavigationStack { GeoEditor(footprint: Footprint(s), place: c.place) { app.survey.setPlace(id, $0) } } } }
         .navigationDestination(isPresented: $isCompleting) { FreeScanView(survey: app.survey, isResuming: true) }
         .alert("Un scan interrompu attend déjà", isPresented: $isWaiting) { Button("OK") {} } message: { Text("Reprenez-le ou effacez-le d'abord, dans l'onglet Scanner.") }
         .alert("Nom du scan", isPresented: $isRenaming) {

@@ -1,6 +1,7 @@
 import CoreLocation
 import CoreMotion
 import CyberCore
+import CyberDesign
 import MapKit
 import Survey
 import SwiftUI
@@ -188,7 +189,7 @@ private struct PlaceShapes: MapContent {
 }
 
 /// Pose un plan sur la carte, ou corrige sa place : une photo aérienne est souvent plus juste qu'un GPS à l'intérieur.
-struct PlaceEditor: View {
+struct GeoEditor: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let footprint: Footprint
