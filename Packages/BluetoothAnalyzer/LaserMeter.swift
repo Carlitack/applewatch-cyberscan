@@ -73,12 +73,12 @@ public final class LaserMeter: NSObject, CBCentralManagerDelegate, CBPeripheralD
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: (any Error)?) { if central.state == .poweredOn { search() } }
 
     public func peripheral(_ p: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        guard let s = p.services?.first(where: { $0.uuid.uuidString.uppercased() == LaserReading.service }) else { return sink.yield(.unavailable("Ce télémètre ne parle pas la langue attendue.")) }
+        guard let s = p.services?.first(where: { $0.uuid.uuidString.uppercased() == LaserReading.service }) else { sink.yield(.unavailable("Ce télémètre ne parle pas la langue attendue.")); return }
         p.discoverCharacteristics(LaserReading.distances.map { CBUUID(string: $0) }, for: s)
     }
     public func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: (any Error)?) {
         let useful = (s.characteristics ?? []).filter { $0.properties.contains(.notify) || $0.properties.contains(.indicate) }
-        guard !useful.isEmpty else { return sink.yield(.unavailable("Ce télémètre ne parle pas la langue attendue.")) }
+        guard !useful.isEmpty else { sink.yield(.unavailable("Ce télémètre ne parle pas la langue attendue.")); return }
         for c in useful { p.setNotifyValue(true, for: c) }
         sink.yield(.ready(p.name ?? "Télémètre"))
     }
