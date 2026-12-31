@@ -226,24 +226,24 @@ private struct Sheet {
         for i in fill.indices where !isSeen[i] { fill[i] = sides[i] >= 3 && hasAbove[i] && isWall[i % wide] && isInside(i / wide, ground, top) }
         fill = grown(grown(grown(grown(fill, true), true), false), false)
         for i in fill.indices where isSeen[i] || !isInside(i / wide, ground, top) || !isWall[i % wide] { fill[i] = false }
-        split(fill)
+        holes = pieces(fill)
     }
     /// Morceaux d'un seul tenant.
-    private mutating func split(_ fill: [Bool]) {
-        var left = fill
-        holes = []
+    private func pieces(_ fill: [Bool]) -> [[Int]] {
+        var left = fill, out: [[Int]] = []
         for i in left.indices where left[i] {
             var part = [i], k = 0
             left[i] = false
             while k < part.count { for j in beside(part[k]) where left[j] { left[j] = false; part.append(j) }; k += 1 }
-            holes.append(part)
+            out.append(part)
         }
+        return out
     }
     /// Retire des trous les carreaux désignés, dans le repère des murs.
     mutating func drop(_ isOut: (F3) -> Bool) {
         var fill = [Bool](repeating: false, count: isSeen.count)
         for i in holes.joined() where !isOut(centre(i)) { fill[i] = true }
-        split(fill)
+        holes = pieces(fill)
     }
 
     /// Ce qu'une image de profondeur dit de chaque carreau.
@@ -264,22 +264,24 @@ private struct Sheet {
 
     /// Des rayons sont passés au travers : un sur dix, et au moins deux si l'endroit a été souvent regardé.
     private func isOpen(_ i: Int) -> Bool { through[i] >= (stopped[i] > 1 ? 2 : 1) && Int(through[i]) * 9 >= Int(stopped[i]) }
+    /// Une ouverture, une vitre ou un miroir où les rayons se perdent plus souvent qu'ils ne reviennent, ou une vraie surface juste derrière.
+    private func isDoubtful(_ i: Int) -> Bool { isOpen(i) || lost[i] > stopped[i] || isBehind[i] }
+
     func fill(_ out: inout Skin, most: Float, _ back: (F3) -> F3) {
-        for part in holes {
-            let area = Float(part.count) * side * side
-            guard part.count >= 2, area <= most else { continue }
+        // Chaque endroit douteux est découpé d'abord, avec son bord : une vitre ne se noie pas dans un grand trou voisin.
+        var sure = [Bool](repeating: false, count: isSeen.count)
+        for whole in holes {
+            let doubts = Set(whole.filter(isDoubtful))
+            guard Double(doubts.count) <= 0.25 * Double(whole.count) else { continue }
+            for i in whole where !doubts.contains(i) { sure[i] = !beside(i).contains { j in doubts.contains(j) && beside(j).filter(doubts.contains).count >= 2 } }
+        }
+        for part in pieces(sure) {
+            guard part.count >= 2, Float(part.count) * side * side <= most else { continue }
             let mine = Set(part), ring = Set(part.flatMap(beside)).subtracting(mine), edge = ring.filter { isSeen[$0] }
             guard edge.count >= 4, axis != 1 || Double(edge.count) >= 0.45 * Double(ring.count) else { continue }
-            // Une vraie surface juste derrière : c'est un renfoncement, pas un trou du scan.
-            guard Double(part.filter { isBehind[$0] }.count) <= 0.12 * Double(part.count) else { continue }
-            let open = part.filter(isOpen)
-            guard Double(open.count) <= 0.12 * Double(part.count) else { continue }
-            // Une vitre ou un miroir : les rayons s'y perdent plus souvent qu'ils ne reviennent.
-            let blind = part.filter { lost[$0] > stopped[$0] }
-            guard Double(blind.count) <= 0.25 * Double(part.count) else { continue }
             let heights = edge.map { value[$0].x }.sorted()
             guard heights[heights.count * 9 / 10] - heights[heights.count / 10] <= 0.06 else { continue }
-            pave(part.filter { !isOpen($0) }, edge, &out, back)
+            pave(part, edge, &out, back)
         }
     }
 
