@@ -60,7 +60,12 @@ final class FootageTests: XCTestCase {
         var f = ExampleRoom().frame(0)
         let w = f.width, h = f.height
         f.colourWidth = w * 2; f.colourHeight = h * 2
-        f.colour = (0..<(w * h * 4)).flatMap { i in [UInt8(i % 2 == 0 ? 10 : 30), 100, UInt8(i / (w * 2) % 2 == 0 ? 0 : 200)] }
+        var colour: [UInt8] = []
+        for i in 0..<(w * h * 4) {
+            let red: UInt8 = i % 2 == 0 ? 10 : 30, row = i / (w * 2), blue: UInt8 = row % 2 == 0 ? 0 : 200
+            colour += [red, 100, blue]
+        }
+        f.colour = colour
         let b = try XCTUnwrap(Footage(contentsOf: file([f]))).frame(0)
         XCTAssertEqual(b.colourWidth, w); XCTAssertEqual(Array(b.colour.prefix(6)), [20, 100, 100, 20, 100, 100]); XCTAssertEqual(b.colour.count, w * h * 3)
     }

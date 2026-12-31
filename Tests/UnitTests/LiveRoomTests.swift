@@ -24,7 +24,8 @@ final class LiveRoomTests: XCTestCase {
         XCTAssertEqual(r.share, 0)
         let area = Double(r.holes.count) * LiveRoom.tile * LiveRoom.tile
         // Murs moins porte et fenêtre, plus le sol.
-        XCTAssertEqual(area, 2 * 2.4 * 5.6 - 0.9 * 2.04 - 1.2 * 1.1 + 7.8, accuracy: 3)
+        let walls: Double = 26.88, door: Double = 1.836, window: Double = 1.32, ground: Double = 7.8
+        XCTAssertEqual(area, walls - door - window + ground, accuracy: 3)
         for h in r.holes { for p in h { for k in 0..<3 { XCTAssertGreaterThan(p[k], -0.05); XCTAssertLessThan(p[k], room.size[k] + 0.13) } } }
     }
     /// Meubles et murs restent où l'iPhone les a vus, même dans une pièce de travers.
@@ -36,7 +37,8 @@ final class LiveRoomTests: XCTestCase {
         XCTAssertFalse(p.isEmpty)
         for q in p { XCTAssertEqual(q.x, 2, accuracy: 0.47); XCTAssertEqual(q.y, 0.4, accuracy: 0.47); XCTAssertEqual(q.z, 1.3, accuracy: 0.47) }
         // Chaque face de mur regarde la pièce.
-        for w in r.pieces where w.matter == .paintWhite { for (p, k) in zip(w.positions, w.normals) { XCTAssertGreaterThan(dot(V3(k), n.applied(to: Pose(x: .zero, y: .zero, z: .zero, center: V3(1.5, 1.2, 1.3))).center - V3(p)), 0) } }
+        let middle = n.applied(to: Pose(x: V3(1, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, 1), center: V3(1.5, 1.2, 1.3))).center
+        for w in r.pieces where w.matter == .paintWhite { for (p, k) in zip(w.positions, w.normals) { XCTAssertGreaterThan(dot(V3(k), middle - V3(p)), 0) } }
     }
     func testBeforeAnyWallTheFloorIsDrawn() throws {
         let c = coverage(0..<ExampleRoom.count), r = try XCTUnwrap(LiveRoom(nil, c, map: c.map(eye: eye), eye: eye))
@@ -69,7 +71,11 @@ final class SmoothTests: XCTestCase {
         for i in s.normals.indices { s.normals[i] /= length(s.normals[i]) }
         return (s, exact)
     }
-    private func spread(_ s: Skin, _ exact: [F3]) -> Float { (zip(s.positions, exact).reduce(Float(0)) { $0 + dotted($1.0 - $1.1, $1.0 - $1.1) } / Float(exact.count)).squareRoot() }
+    private func spread(_ s: Skin, _ exact: [F3]) -> Float {
+        var sum: Float = 0
+        for (a, b) in zip(s.positions, exact) { let d = a - b; sum += dotted(d, d) }
+        return (sum / Float(exact.count)).squareRoot()
+    }
 
     func testGrainGoesAndTheWallStays() {
         let (s, exact) = sheet(folded: false, grain: 0.002), t = s.smoothed(most: 0.006)
