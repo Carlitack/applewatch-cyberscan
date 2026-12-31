@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, essais-app, jumeles, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, essais-app, memoire, jumeles, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -97,6 +97,41 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "captures-${{ matrix.suite }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  # Une case écrite hors de sa place ferme l'app bien plus tard, ailleurs. Ces outils l'arrêtent sur le fait.
+  memoire:
+    if: ${{ inputs.quoi == 'memoire' }}
+    name: Mémoire (${{ matrix.outil }})
+    runs-on: ${{ inputs.machine || 'macos-26' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        outil: [asan, gardes]
+    env:
+      DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Essais sous surveillance
+        run: |
+          set -o pipefail
+          mkdir -p shots
+          only=(-only-testing:CyberWatchAppTests/AppTests/testImageSettingsLookTheSameOnScreenAndInFiles)
+          if [ "${{ matrix.outil }}" = asan ]; then only+=(-enableAddressSanitizer YES -only-testing:CyberWatchAppTests/AppTests/testPhotosDressTheScan)
+          else Scripts/guard-malloc.py Apps/CyberWatch.xcodeproj/xcshareddata/xcschemes/CyberWatch.xcscheme; fi
+          xcodebuild test -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O "${only[@]}" \
+            -destination "$DEST" -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath result.xcresult > shots/test.log 2>&1 || code=$?
+          grep -E "error:|Test Case|Executed|\*\* TEST|AddressSanitizer|GuardMalloc" shots/test.log | sort -u | head -60
+          exit ${code:-0}
+      - name: Rapports
+        if: ${{ !cancelled() }}
+        run: |
+          [ ! -d result.xcresult ] || xcrun xcresulttool export diagnostics --path result.xcresult --output-path shots/diagnostics || true
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/CyberWatch*.ips shots/ 2>/dev/null || true
+          ls shots
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "memoire-${{ matrix.outil }}", path: shots, if-no-files-found: ignore, retention-days: 7 }
 
   montre:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'montre' }}
