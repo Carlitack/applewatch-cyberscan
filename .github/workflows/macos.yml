@@ -148,7 +148,7 @@ jobs:
           ESSAIS: ${{ inputs.montre == 'cyma' && 'TapTests/testCymaticsAnswersToCrownAndSound TapTests/testCymaticsListChangesRoseAndDisplay TapTests/testCymaticsBenches' || inputs.montre == 'plan3d' && 'TapTests/testSurveyRemoteShowsScanAndMeasure TapTests/testSurveyWithoutPhoneSaysSo TapTests/testNoteIsChosenOnTheWrist TapTests/testVibrationsAreExplained' || inputs.montre == 'sorties' && 'TapTests/testOutingButtonsAnswer TapTests/testOutingStartsFromTheHomeScreen TapTests/testSatelliteShowsARealPhoto TapTests/testPlacesOpenOverThePlan' || '' }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips\nbuild/watch/taps.log", if-no-files-found: ignore, retention-days: 7 }
+        with: { name: captures-montre, path: "build/watch/*.png\nbuild/watch/*.ips\nbuild/watch/taps.log\nbuild/watch/simulateur.log.gz", if-no-files-found: ignore, retention-days: 7 }
 
   mise-a-jour:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'mise-a-jour' }}

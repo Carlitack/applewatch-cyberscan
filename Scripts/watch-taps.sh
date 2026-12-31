@@ -15,7 +15,7 @@ xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl privacy "$udid" grant location $id
 # Lieu public : la tour Eiffel.
 xcrun simctl location "$udid" set 48.85837,2.294481
-rm -rf build/taps.xcresult; touch build/taps.debut
+rm -rf build/taps.xcresult; touch build/taps.debut; began=$(date '+%Y-%m-%d %H:%M:%S')
 # ESSAIS : « TapTests/testUn TapTests/testDeux » pour n'en lancer que certains. PASSAGES : les répète, pour un échec rare.
 only=(); for t in ${ESSAIS:-}; do only+=("-only-testing:CyberWatchWatchUITests/$t"); done
 [ "${PASSAGES:-1}" = 1 ] || only+=(-test-iterations "$PASSAGES")
@@ -25,7 +25,10 @@ code=$?
 grep -E "^COURONNE|error:|Test Case|Executed|\*\* TEST" "$out/taps.log" | sort -u
 # Une app fermée toute seule ne laisse qu'un « bouton introuvable » : son rapport dit où. macOS met quelques secondes à l'écrire.
 [ $code = 0 ] || { tail -30 "$out/taps.log"; sleep 10; }
-find ~/Library/Logs/DiagnosticReports -name 'CyberWatch*.ips' -newer build/taps.debut -exec cp {} "$out/" \; 2>/dev/null
+find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer build/taps.debut -exec cp {} "$out/" \; 2>/dev/null
+# Sans rapport, l'app a été arrêtée de l'extérieur : le journal du simulateur dit par qui, et pourquoi.
+[ $code = 0 ] || xcrun simctl spawn "$udid" log show --start "$began" --style compact \
+  --predicate "(process IN {'runningboardd','Carousel','launchd_sim','ReportCrash','assertiond'} AND eventMessage CONTAINS 'cyberwatch') OR (process BEGINSWITH 'CyberWatch' AND messageType >= 16)" 2>&1 | tail -n 20000 | gzip > "$out/simulateur.log.gz"
 xcrun xcresulttool export attachments --path build/taps.xcresult --output-path build/taps > /dev/null 2>&1
 python3 - "$out" <<'P'
 import json,re,shutil,sys
