@@ -29,11 +29,12 @@ Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un
 **Ouvrir la maquette**, sous un plan, montre le bâtiment meublé : sols, murs, portes, fenêtres et une trentaine de meubles et d'appareils dessinés à leurs vraies dimensions. Les murs qui cachent l'intérieur s'effacent tout seuls.
 
 - Touchez un meuble pour ses dimensions, déplacez-le, tournez-le, remplacez-le ou ajoutez-en un. Tout s'annule.
+- Touchez une pièce ou un mur, puis **Sol et murs** : sept sols (parquets, bâtons rompus, carrelages, béton, moquette) et six couleurs de mur. Le choix suit dans la vidéo, le dossier et les fichiers.
 - **Mesurer** : touchez deux points ou plus, puis **Garder**. Les mesures gardées restent avec le bâtiment et partent dans le dossier.
 - Les couches (cotes, meubles, noms, mesures) s'affichent ou se cachent.
 - **Partager** : image, vidéo, USDZ ou OBJ avec les matières.
 
-Les dimensions viennent du scan. Le dessin est choisi d'après le type de meuble, et la matière du sol est supposée : parquet dans les pièces de vie, carrelage dans les pièces d'eau.
+Les dimensions viennent du scan. Le dessin est choisi d'après le type de meuble, et la matière du sol est supposée tant que vous ne l'avez pas choisie : parquet dans les pièces de vie, carrelage dans les pièces d'eau.
 
 ## Visiter à pied
 

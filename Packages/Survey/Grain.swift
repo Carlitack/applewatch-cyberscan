@@ -12,7 +12,17 @@ public struct Grain: Sendable {
         self = switch m {
         case .planks: set(0.77, 0.66, 0.53, 0.55, span: 2.4)
         case .tiles: set(0.84, 0.84, 0.82, 0.35, span: 1.2)
+        case .planksDark: set(0.42, 0.33, 0.25, 0.5, span: 2.4)
+        case .chevron: set(0.74, 0.60, 0.45, 0.5, span: 2.55)
+        case .tilesGrey: set(0.60, 0.60, 0.59, 0.4, span: 1.2)
+        case .concrete: set(0.67, 0.67, 0.66, 0.45, span: 2.4)
+        case .carpet: set(0.66, 0.63, 0.59, 1, span: 0.8)
         case .wall: set(0.90, 0.89, 0.87, 0.95, span: 1.0)
+        case .paintWhite: set(0.965, 0.965, 0.96, 0.95, span: 1.0)
+        case .paintSand: set(0.87, 0.81, 0.71, 0.95, span: 1.0)
+        case .paintClay: set(0.79, 0.62, 0.53, 0.95, span: 1.0)
+        case .paintBlue: set(0.64, 0.71, 0.78, 0.95, span: 1.0)
+        case .paintGrey: set(0.70, 0.70, 0.70, 0.95, span: 1.0)
         case .crown: set(1, 1, 1, 0.9)
         case .ceiling: set(0.96, 0.96, 0.95, 0.95)
         case .trim: set(0.97, 0.97, 0.96, 0.45)
@@ -60,16 +70,28 @@ public struct Grain: Sendable {
             let u = Double(x) / Double(n), v = Double(y) / Double(n)
             var c = g.colour
             switch m {
-            case .planks:
+            case .planks, .planksDark:
                 // Lames de 14 cm, coupées tous les 1,2 à 2,4 m et décalées : chacune a sa teinte et son fil.
                 let rows = 16, r = min(rows - 1, Int(v * Double(rows))), shift = hash(r, 7), at = (u + shift).truncatingRemainder(dividingBy: 1), split = 0.42 + 0.2 * hash(r, 3), b = at < split ? 0 : 1
                 let tone = 0.90 + 0.17 * hash(r * 2 + b, 11), fil = noise(u * 10, v * 260, 10, 260), vein = noise(u * 4, v * 64, 4, 64), edge = min(abs(at), abs(at - split), abs(1 - at)) * g.span, joint = min(v * Double(rows) - Double(r), Double(r + 1) - v * Double(rows)) * g.span / Double(rows)
                 c *= tone * (0.93 + 0.07 * fil + 0.07 * vein)
                 if edge < 0.003 || joint < 0.0025 { c *= 0.66 }
-            case .tiles:
+            case .tiles, .tilesGrey:
                 let k = 2.0, a = (u * k).truncatingRemainder(dividingBy: 1), b = (v * k).truncatingRemainder(dividingBy: 1), side = g.span / k, i = Int(u * k) * 2 + Int(v * k)
                 c *= 0.965 + 0.03 * hash(i, 5) + 0.035 * noise(u * 9, v * 9, 9, 9)
                 if min(a, b, 1 - a, 1 - b) * side < 0.0022 { c *= 0.80 }
+            case .chevron:
+                // Lames de 9 cm sur 45, posées en épi à 45° des murs : le motif se répète tous les dix carreaux.
+                let long = 5, cells = 20, p = (u + v) * Double(cells), q = (v - u) * Double(cells), i = Int(p.rounded(.down)), j = Int(q.rounded(.down)), k = (((i - j) % (2 * long)) + 2 * long) % (2 * long), isFlat = k < long
+                let a = isFlat ? p - Double(i - k) : q - Double(j - (2 * long - 1 - k)), b = isFlat ? q - Double(j) : p - Double(i), wide = g.span / (Double(cells) * 2.0.squareRoot())
+                func turn(_ n: Int) -> Int { ((n % cells) + cells) % cells }
+                let tag = turn(isFlat ? i - k : i) * cells + turn(isFlat ? j : j - (2 * long - 1 - k)), tone = 0.88 + 0.18 * hash(tag, 11), fil = noise(a * 1.6 + 40 * hash(tag, 5), b * 13 + 60 * hash(tag, 9), 997, 991), vein = noise(a * 0.7 + 40 * hash(tag, 6), b * 4 + 60 * hash(tag, 8), 997, 991)
+                c *= tone * (0.92 + 0.08 * fil + 0.08 * vein)
+                if min(a, Double(long) - a, b, 1 - b) * wide < 0.0022 { c *= 0.70 }
+            case .concrete:
+                c *= 0.90 + 0.10 * noise(u * 4, v * 4, 4, 4) + 0.05 * noise(u * 14, v * 14, 14, 14) + 0.025 * noise(u * 170, v * 170, 170, 170)
+            case .carpet:
+                c *= 0.84 + 0.20 * noise(u * 210, v * 210, 210, 210) + 0.06 * noise(u * 24, v * 24, 24, 24)
             case .oak, .walnut:
                 let wave = noise(u * 3, v * 12, 3, 12), fil = noise(u * 8, v * 230 + wave * 9, 8, 230), vein = noise(u * 2, v * 46, 2, 46)
                 c *= 0.88 + 0.10 * fil + 0.12 * vein

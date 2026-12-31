@@ -4,8 +4,10 @@ import Foundation
 /// Le modèle d'un meuble est choisi d'après son type : son dessin est une image, ses dimensions sont relevées.
 public struct Dollhouse: Sendable {
     public enum Layer: String, CaseIterable, Sendable { case floors, walls, frames, leaves, furniture, ceilings, shades }
-    public enum Matter: String, CaseIterable, Sendable {
-        case planks, tiles, wall, crown, ceiling, trim, door, glass, metal, steel, dark, screen
+    public enum Matter: String, CaseIterable, Codable, Sendable {
+        case planks, planksDark, chevron, tiles, tilesGrey, concrete, carpet
+        case wall, paintWhite, paintSand, paintClay, paintBlue, paintGrey
+        case crown, ceiling, trim, door, glass, metal, steel, dark, screen
         case oak, walnut, lacquer, worktop, ceramic, fabric, cushion, linen, duvet, stone, soot, plain
         /// Ombre douce au pied des murs et sous les meubles, pour l'écran seulement : les fichiers n'en ont pas.
         case shade
@@ -28,7 +30,7 @@ public struct Dollhouse: Sendable {
         for s in plan.storeys where storey == nil || s == storey {
             var floors = Shaper(), ceilings = Shaper(), shades = Shaper()
             for r in plan.rooms where r.storey == s {
-                floors.sheet(Self.isWet(r, plan) ? .tiles : .planks, r.outline, y: r.base)
+                floors.sheet(plan.floor(of: r), r.outline, y: r.base)
                 Rampart(plan, r).build(into: &self, &floors, &shades)
             }
             take(floors, .floors, s); take(shades, .shades, s)
@@ -50,6 +52,8 @@ public struct Dollhouse: Sendable {
         return ["cuisine", "bain", "wc", "toilette", "douche", "buanderie"].contains(where: n.contains) || (!["salon", "chambre", "séjour"].contains(where: n.contains) && plan.items.contains { $0.room == r.id && wet.contains($0.kind) })
     }
 
+    /// Matières employées.
+    public var matters: Set<Matter> { Set(pieces.map(\.matter)) }
     /// Coins opposés de tout ce qui est montré.
     public var bounds: (min: F3, max: F3) {
         var low = F3(repeating: .infinity), high = -low
@@ -138,7 +142,7 @@ private struct Rampart {
 
     func build(into house: inout Dollhouse, _ floors: inout Shaper, _ ground: inout Shaper) {
         // Largeur de l'ombre au sol, plus fine dans un couloir.
-        let reach = min(0.42, room.area / max(room.perimeter, 0.1) * 0.8)
+        let reach = min(0.42, room.area / max(room.perimeter, 0.1) * 0.8), paint = plan.paint(of: room)
         for (k, s) in sides.enumerated() {
             let before = sides[(k + sides.count - 1) % sides.count], after = sides[(k + 1) % sides.count]
             for (i, t) in s.stretches.enumerated() {
@@ -158,7 +162,7 @@ private struct Rampart {
                     let spans = holes.filter { $0.x0 <= x0 + 1e-9 && $0.x1 >= x1 - 1e-9 }.sorted { $0.y0 < $1.y0 }.map { ($0.y0, $0.y1) } + [(top, top)]
                     for (low, high) in spans {
                         if low - y > 1e-6 {
-                            face(.wall, at(x0, y, 0), at(x1, y, 0), at(x1, low, 0), at(x0, low, 0), flips)
+                            face(paint, at(x0, y, 0), at(x1, y, 0), at(x1, low, 0), at(x0, low, 0), flips)
                             if t.isOuter {
                                 let a = x0 <= t.from + 1e-9 ? outerStart : x0, b = x1 >= t.to - 1e-9 ? outerEnd : x1, foot = y < 1e-9 ? -0.12 : y
                                 face(.wall, at(b, foot, t.depth), at(a, foot, t.depth), at(a, low, t.depth), at(b, low, t.depth), flips)
@@ -179,7 +183,7 @@ private struct Rampart {
                     if h.y0 > 0.02 { face(.wall, at(h.x0, h.y0, 0), at(h.x1, h.y0, 0), at(h.x1, h.y0, t.depth), at(h.x0, h.y0, t.depth), flips) }
                     else {
                         let p = [(h.x0, 0.0), (h.x1, 0.0), (h.x1, t.depth), (h.x0, t.depth)].map { s.start + s.way * $0.0 + s.out * $0.1 }
-                        floors.sheet(Dollhouse.isWet(room, plan) ? .tiles : .planks, p, y: room.base)
+                        floors.sheet(plan.floor(of: room), p, y: room.base)
                     }
                     fit(h, t, s, base, &frames, &leaves)
                 }

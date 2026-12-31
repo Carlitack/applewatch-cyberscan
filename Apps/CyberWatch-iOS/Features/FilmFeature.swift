@@ -180,9 +180,9 @@ struct FilmSheet: View {
 extension Dollhouse {
     /// La maquette, prête à filmer. De dedans : avec le plafond et tous les murs.
     @MainActor static func studio(_ plan: FloorPlan, storey: Int?, isInside: Bool) async -> Studio {
-        async let house = Task.detached(priority: .userInitiated) { Dollhouse(plan, storey: storey) }.value
-        await HouseLook.prepare()
-        let h = await house, scene = HouseModel.scene(), camera = HouseModel.camera(), watch = HouseWatch()
+        let h = await Task.detached(priority: .userInitiated) { Dollhouse(plan, storey: storey) }.value
+        await HouseLook.prepare(h.matters)
+        let scene = HouseModel.scene(), camera = HouseModel.camera(), watch = HouseWatch()
         var walls: [HouseWatch.Wall] = []
         for p in h.pieces where isInside || p.layer != .ceilings {
             let n = HouseModel.node(p)

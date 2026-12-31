@@ -64,9 +64,11 @@ extension FloorPlan {
         var routes: [Route] = []
         /// Meubles ajoutés ou corrigés.
         var placed: [UUID: Placing] = [:]
+        /// Sol et couleur des murs choisis, par pièce.
+        var decors: [UUID: Decor] = [:]
         public init() {}
 
-        private enum CodingKeys: String, CodingKey { case pushes, holes, removed, fixtures, thickness, works, names, routes, placed }
+        private enum CodingKeys: String, CodingKey { case pushes, holes, removed, fixtures, thickness, works, names, routes, placed, decors }
         /// Un plan gardé par une version plus ancienne n'a pas tout.
         public init(from d: any Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
@@ -79,6 +81,7 @@ extension FloorPlan {
             names = try c.decodeIfPresent([UUID: String].self, forKey: .names) ?? [:]
             routes = try c.decodeIfPresent([Route].self, forKey: .routes) ?? []
             placed = try c.decodeIfPresent([UUID: Placing].self, forKey: .placed) ?? [:]
+            decors = try c.decodeIfPresent([UUID: Decor].self, forKey: .decors) ?? [:]
         }
         public var isEmpty: Bool { self == Edits() }
     }

@@ -9,15 +9,17 @@ enum HouseLook {
     private static var made: [Dollhouse.Matter: SCNMaterial] = [:]
     private static var pictures: [Dollhouse.Matter: CGImage] = [:]
 
-    static func prepare() async {
-        guard made.isEmpty else { return }
+    /// Seulement ce qui est montré : une matière jamais choisie ne coûte rien.
+    static func prepare(_ used: Set<Dollhouse.Matter>) async {
+        let new = used.filter { made[$0] == nil }
+        guard !new.isEmpty else { return }
         let pixels = await withTaskGroup(of: (Dollhouse.Matter, [UInt8]?).self) { g in
-            for m in Dollhouse.Matter.allCases { g.addTask(priority: .userInitiated) { (m, Grain.pixels(m)) } }
+            for m in new { g.addTask(priority: .userInitiated) { (m, Grain.pixels(m)) } }
             var out: [Dollhouse.Matter: [UInt8]] = [:]
             for await r in g { if let p = r.1 { out[r.0] = p } }
             return out
         }
-        for m in Dollhouse.Matter.allCases {
+        for m in new {
             if let p = pixels[m], let i = image(p) { pictures[m] = i }
             made[m] = material(m)
         }
@@ -57,9 +59,15 @@ enum HouseLook {
                        provider: d, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
     /// Un JPEG par motif, pour les fichiers partagés.
-    static func files() async -> [Dollhouse.Matter: Data] {
-        await prepare()
-        return pictures.compactMapValues { UIImage(cgImage: $0).jpegData(compressionQuality: 0.88) }
+    static func files(_ used: Set<Dollhouse.Matter>) async -> [Dollhouse.Matter: Data] {
+        await prepare(used)
+        return pictures.filter { used.contains($0.key) }.compactMapValues { UIImage(cgImage: $0).jpegData(compressionQuality: 0.88) }
+    }
+
+    /// Échantillon d'un sol ou d'une peinture, pour choisir.
+    static func swatch(_ m: Dollhouse.Matter) -> UIImage? {
+        guard let i = pictures[m], let part = i.cropping(to: CGRect(x: 0, y: 0, width: i.width / 2, height: i.height / 2)) else { return nil }
+        return UIImage(cgImage: part)
     }
 
     /// Lumière du jour : plafond clair, horizon plus doux, sol chaud, et deux fenêtres pour les reflets.
@@ -150,9 +158,8 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
     func show(_ p: FloorPlan, storey s: Int?) async {
         turn += 1
         let mine = turn, isFirst = view.scene == nil || s != storey
-        async let house = Task.detached(priority: .userInitiated) { Dollhouse(p, storey: s) }.value
-        await HouseLook.prepare()
-        let h = await house
+        let h = await Task.detached(priority: .userInitiated) { Dollhouse(p, storey: s) }.value
+        await HouseLook.prepare(h.matters)
         guard mine == turn else { return }
         plan = p; storey = s
         let scene = view.scene ?? Self.scene()
@@ -438,9 +445,8 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
 extension Dollhouse {
     /// Maquette de tout le plan, en fichiers.
     static func file(_ plan: FloorPlan, as kind: HouseFile, name: String) async throws -> ExportFile {
-        let images = await HouseLook.files(), safe = String(name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + kind.ending)
+        let h = await Task.detached(priority: .userInitiated) { Dollhouse(plan, storey: nil) }.value, images = await HouseLook.files(h.matters), safe = String(name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + kind.ending)
         try await Task.detached(priority: .userInitiated) {
-            let h = Dollhouse(plan, storey: nil)
             switch kind {
             case .usdz: try Zip.write(h.usdz(images), to: url, align: 64)
             case .obj: try Zip.write(h.obj(images), to: url)

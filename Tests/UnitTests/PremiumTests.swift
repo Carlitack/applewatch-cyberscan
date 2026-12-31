@@ -130,4 +130,36 @@ final class PremiumTests: XCTestCase {
         XCTAssertEqual(Set(sinks.map { plan.title(of: $0) }), ["Évier", "Lavabo"])
         for i in sinks { XCTAssertEqual(plan.title(of: i) == "Lavabo", plan.rooms.first { $0.id == i.room }?.name == "Salle de bains") }
     }
+
+    /// Le sol et les murs choisis se voient dans la maquette et ses fichiers, se gardent, et s'annulent.
+    func testChosenFloorAndWallsAreDrawnAndKept() throws {
+        var plan = FloorPlan.home
+        let before = plan.edits, r = try XCTUnwrap(plan.rooms.first { $0.name == "Salon" }), other = try XCTUnwrap(plan.rooms.first { $0.name == "Chambre" })
+        XCTAssertEqual(plan.floor(of: r), .planks); XCTAssertEqual(plan.paint(of: r), .wall)
+        XCTAssertTrue(Dollhouse(plan).matters.isDisjoint(with: [.chevron, .paintSand]))
+        plan.decorate([r.id], floor: .chevron); plan.decorate([r.id], wall: .paintSand)
+        XCTAssertEqual(plan.decor(of: r.id), FloorPlan.Decor(floor: .chevron, wall: .paintSand), "le second choix a effacé le premier")
+        XCTAssertTrue(plan.decor(of: other.id).isEmpty)
+        let house = Dollhouse(plan), under = house.pieces.filter { $0.matter == .chevron }, walls = house.pieces.filter { $0.matter == .paintSand }
+        XCTAssertFalse(walls.isEmpty); XCTAssertTrue(walls.allSatisfy { $0.layer == .walls })
+        let ground = under.reduce(Float(0)) { sum, p in stride(from: 0, to: p.triangles.count, by: 3).reduce(sum) { s, i in let a = p.positions[Int(p.triangles[i])], b = p.positions[Int(p.triangles[i + 1])], c = p.positions[Int(p.triangles[i + 2])]; return s + abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / 2 } }
+        XCTAssertEqual(Double(ground), r.area, accuracy: 1, "tout le sol de la pièce, et les seuils")
+        // Aucun morceau peint ne sort de la pièce : le mur d'à côté garde sa couleur.
+        for p in walls { for q in p.positions { XCTAssertTrue(r.contains(V2(Double(q.x), Double(q.z)) + (r.center - V2(Double(q.x), Double(q.z))) * 0.01), "peint hors de la pièce") } }
+        XCTAssertTrue(house.obj([.chevron: Data([1])]).contains { $0.name == "chevron.jpg" })
+        let kept = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(plan))
+        XCTAssertEqual(kept.decor(of: r.id), plan.decor(of: r.id))
+        plan.undecorate([r.id]); XCTAssertEqual(plan.edits, before)
+    }
+    /// Un motif se répète sans raccord : ses bords opposés se ressemblent autant que deux rangées voisines.
+    func testEveryPatternRepeatsWithoutSeam() throws {
+        for m in Dollhouse.Matter.floors + Dollhouse.Matter.paints {
+            let n = 256, p = try XCTUnwrap(Grain.pixels(m, side: n), "\(m)")
+            func gap(_ a: Int, _ b: Int, _ isRow: Bool) -> Double { (0..<n).reduce(0.0) { s, i in s + abs(Double(p[(isRow ? a * n + i : i * n + a) * 4]) - Double(p[(isRow ? b * n + i : i * n + b) * 4])) } / Double(n) }
+            for isRow in [true, false] {
+                let inside = (0..<(n - 1)).map { gap($0, $0 + 1, isRow) }.max() ?? 0
+                XCTAssertLessThanOrEqual(gap(n - 1, 0, isRow), inside * 1.1 + 1, "\(m) : raccord visible")
+            }
+        }
+    }
 }

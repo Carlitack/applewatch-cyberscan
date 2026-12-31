@@ -30,6 +30,7 @@ struct HouseView: View {
     @State private var isWorking = false
     @State private var isFilming = false
     @State private var isListing = false
+    @State private var isDecorating = false
     @State private var file: ExportFile?
     @State private var augmented: URL?
 
@@ -66,6 +67,7 @@ struct HouseView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .sheet(isPresented: $isFilming) { if let p = plan { FilmSheet(name: name, moves: [.turn, .rooms]) { m, ratio in await Dollhouse.film(p, storey: storey, m, ratio: ratio) } } }
         .sheet(isPresented: $isListing) { KeptSheet(building: building) }
+        .sheet(isPresented: $isDecorating) { if case .room(let id) = model.choice, let p = plan { DecorSheet(plan: p, room: id, change: edit) } }
         .fullScreenCover(isPresented: $isVisiting) { if let p = plan { NavigationStack { PlanWalkView(plan: p, storey: storey ?? p.storeys.first ?? 0) } } }
     }
 
@@ -128,7 +130,7 @@ struct HouseView: View {
                 case .item(let id): if let i = p.items.first(where: { $0.id == id }) { item(p, i) }
                 case .room(let id): if let r = p.rooms.first(where: { $0.id == id }) { room(p, r) }
                 case .walls(let w): walls(p, w)
-                case nil: Text(model.showsSizes ? "Touchez des cotes pour les additionner." : "Touchez un meuble, un mur ou un sol pour voir ses mesures.").font(.callout).foregroundStyle(CW.secondary)
+                case nil: Text(model.showsSizes ? "Touchez des cotes pour les additionner." : "Touchez un meuble, un mur ou un sol pour voir ses mesures et le changer.").font(.callout).foregroundStyle(CW.secondary)
                 }
             }
         }
@@ -158,12 +160,14 @@ struct HouseView: View {
     @ViewBuilder private func room(_ p: FloorPlan, _ r: FloorPlan.Room) -> some View {
         head(r.name, Units.squareMetres(r.area))
         HStack { value("Hauteur", r.height); Spacer(); value("Périmètre", r.perimeter); Spacer(); VStack(alignment: .leading, spacing: 2) { Text("Volume").font(.caption).foregroundStyle(CW.secondary); Text(Units.cubicMetres(p.volume(of: r))).font(.body.monospacedDigit().weight(.semibold)) }.accessibilityElement(children: .combine) }
+        Button("Sol et murs", systemImage: "paintpalette") { isDecorating = true }.buttonStyle(.bordered)
     }
     @ViewBuilder private func walls(_ p: FloorPlan, _ ids: [UUID]) -> some View {
         let all = p.walls.filter { ids.contains($0.id) }
         if all.count == 1, let w = all.first {
             head(p.title(of: w.id), Units.metres(w.length))
             small("\(p.marginText(wall: w.id)) · hauteur \(Units.metres(w.height)) · \(Units.squareMetres(w.length * w.height)) avec les ouvertures")
+            Button("Sol et murs", systemImage: "paintpalette") { model.choice = .room(w.room); isDecorating = true }.buttonStyle(.bordered)
         } else {
             head("Total, \(all.count) murs", Units.metres(all.reduce(0) { $0 + $1.length }))
             Button("Tout désélectionner") { model.choice = nil }.buttonStyle(.bordered)
@@ -246,6 +250,56 @@ struct KeptSheet: View {
         Binding { kept.first { $0.id == k.id }?.name ?? k.name } set: { v in
             app.survey.change(building) { if let i = $0.rulers?.firstIndex(where: { $0.id == k.id }) { $0.rulers?[i].name = String(v.prefix(60)) } }
         }
+    }
+}
+
+/// Sol et couleur des murs d'une pièce. La feuille reste basse : la maquette change derrière, sous les yeux.
+struct DecorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let plan: FloorPlan, room: UUID
+    let change: ((inout FloorPlan) throws -> Void) -> Void
+    @State private var isReady = false
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let r = plan.rooms.first(where: { $0.id == room }) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        row("Sol", Dollhouse.Matter.floors, plan.floor(of: r)) { m in change { $0.decorate([room], floor: m) } }
+                        row("Murs", Dollhouse.Matter.paints, plan.paint(of: r)) { m in change { $0.decorate([room], wall: m) } }
+                        HStack {
+                            if plan.rooms.count > 1 { Button("Partout pareil") { let f = plan.floor(of: r), w = plan.paint(of: r), all = plan.rooms.map(\.id); change { $0.decorate(all, floor: f, wall: w) } } }
+                            Spacer()
+                            if !plan.decor(of: room).isEmpty { Button("Automatique") { change { $0.undecorate([room]) } } }
+                        }.buttonStyle(.bordered).padding(.horizontal)
+                    }.padding(.vertical)
+                }
+            }
+            .navigationTitle(plan.rooms.first { $0.id == room }?.name ?? "Pièce").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+        }
+        .presentationDetents([.height(400), .large]).presentationBackgroundInteraction(.enabled(upThrough: .height(400)))
+        .task { await HouseLook.prepare(Set(Dollhouse.Matter.floors + Dollhouse.Matter.paints)); isReady = true }
+        .sensoryFeedback(.selection, trigger: plan.decor(of: room))
+    }
+    private func row(_ title: String, _ all: [Dollhouse.Matter], _ now: Dollhouse.Matter, _ pick: @escaping (Dollhouse.Matter) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) { ForEach(all, id: \.self) { m in swatch(m, m == now) { pick(m) } } }.padding(.horizontal).padding(.vertical, 3)
+            }
+        }
+    }
+    private func swatch(_ m: Dollhouse.Matter, _ isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    if isReady, let i = HouseLook.swatch(m) { Image(uiImage: i).resizable().scaledToFill() } else { Color(uiColor: .secondarySystemFill) }
+                }
+                .frame(width: 68, height: 68).clipShape(.rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(isOn ? CW.tint : Color(uiColor: .separator), lineWidth: isOn ? 3 : 0.5) }
+                Text(m.title).font(.caption).foregroundStyle(isOn ? CW.ink : CW.secondary).multilineTextAlignment(.center).lineLimit(2).frame(width: 78)
+            }
+        }.buttonStyle(.plain).accessibilityLabel(m.title).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

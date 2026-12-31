@@ -139,8 +139,8 @@ struct PlanWalkView: View {
     }
     private func open() async {
         let p = plan
-        await HouseLook.prepare()
         let house = await Task.detached(priority: .userInitiated) { Dollhouse(p, storey: nil) }.value, scene = HouseModel.scene()
+        await HouseLook.prepare(house.matters)
         // Portes ouvertes : on passe d'une pièce à l'autre.
         for piece in house.pieces where piece.layer != .leaves { scene.rootNode.addChildNode(HouseModel.node(piece)) }
         view.scene = scene

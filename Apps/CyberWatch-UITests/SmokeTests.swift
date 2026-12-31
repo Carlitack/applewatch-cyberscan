@@ -86,9 +86,14 @@ final class SmokeTests: XCTestCase {
         app.buttons["Annuler la retouche"].tap()
         XCTAssertTrue(app.staticTexts["Profondeur"].waitForNonExistence(timeout: 10), "l'annulation laisse le canapé")
         app.buttons["Vue de dessus"].tap(); sleep(2); shot("62a-dessus")
+        // Le sol et la couleur des murs se choisissent en touchant une pièce.
+        let house = app.descendants(matching: .any).matching(identifier: "Vue 3D du bâtiment").allElementsBoundByIndex.last ?? volume
+        touch(house, until: app.buttons["Sol et murs"], "toucher la maquette ne montre pas la pièce")
+        app.buttons["Sol et murs"].tap()
+        XCTAssertTrue(app.buttons["Bâtons rompus"].waitForExistence(timeout: 15)); app.buttons["Bâtons rompus"].tap(); app.buttons["Sable"].tap(); sleep(3); shot("62a-sol-et-murs")
+        XCTAssertTrue(app.buttons["Automatique"].exists, "le choix n'est pas gardé"); app.buttons["OK"].firstMatch.tap(); sleep(1); shot("62a-decor")
         // Une mesure prise au doigt reste avec le bâtiment.
         app.buttons["Mesurer"].tap()
-        let house = app.descendants(matching: .any).matching(identifier: "Vue 3D du bâtiment").allElementsBoundByIndex.last ?? volume
         house.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.42)).tap(); sleep(1)
         house.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.55)).tap()
         XCTAssertTrue(app.buttons["Garder"].waitForExistence(timeout: 15), "la mesure n'est pas prise"); shot("62c-mesure")
