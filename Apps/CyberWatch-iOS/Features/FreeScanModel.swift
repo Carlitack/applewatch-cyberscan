@@ -312,8 +312,9 @@ final class FreeScanModel: SurveyStation {
         let k = f.camera.intrinsics, size = f.camera.imageResolution
         if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
             // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.
-            var v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height)), h = PhotoAlbum.Held(buffer: f.capturedImage)
+            var v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height))
             v.moment = nextMoment
+            let h = PhotoAlbum.Held(buffer: f.capturedImage)
             shoot { [v] in await $0.add(h, v) }
         }
         guard !isBusy, let d = DepthFrame(f) else { return }
