@@ -153,7 +153,8 @@ final class SmokeTests: XCTestCase {
         quote.tap()
         XCTAssertTrue(app.navigationBars["Estimation"].waitForExistence(timeout: 20)); shot("74-estimation")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Prix à écrire'")).firstMatch.tap()
-        let price = app.textFields["Prix"]
+        // iOS lit d'abord le titre de la ligne, puis le nom du champ.
+        let price = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Prix hors taxes'")).firstMatch
         XCTAssertTrue(price.waitForExistence(timeout: 15)); price.tap()
         price.typeText(XCUIKeyboardKey.delete.rawValue + "25"); shot("74b-prix")
         app.navigationBars["Ligne"].buttons["OK"].tap()

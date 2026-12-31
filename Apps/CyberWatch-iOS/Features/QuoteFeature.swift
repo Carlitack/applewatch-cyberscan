@@ -78,7 +78,7 @@ private struct QuoteLineSheet: View {
                 }
                 Section {
                     LabeledContent("Prix hors taxes") {
-                        HStack { TextField("0", value: $line.price, format: .number.precision(.fractionLength(0...2))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("Prix"); Text("€") }
+                        HStack { TextField("0", value: $line.price, format: .number.precision(.fractionLength(0...2))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("En euros"); Text("€").accessibilityHidden(true) }
                     }
                     LabeledContent("Quantité") { Text("\(Units.number(quote.quantity(line, on: plan), 1)) \(line.unit.title)").monospacedDigit() }
                 }
