@@ -8,7 +8,7 @@ on:
       quoi:
         description: Tâche à lancer
         type: choice
-        options: [tout, ipa, moteurs, apps, jumeles, montre, mise-a-jour, altstore]
+        options: [tout, ipa, moteurs, apps, essais-app, jumeles, montre, mise-a-jour, altstore]
         default: tout
       machine:
         description: Machine (Intel si les Mac Apple Silicon manquent)
@@ -45,14 +45,14 @@ jobs:
           CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' || { tail -40 test.log; exit 1; }
 
   apps:
-    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'apps' || inputs.quoi == 'jumeles' }}
+    if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","jumeles"]'), inputs.quoi) }}
     name: Apps (${{ matrix.suite }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
+        suite: ${{ fromJSON(inputs.quoi == 'jumeles' && '["simulateurs-jumeles"]' || inputs.quoi == 'essais-app' && '["CyberWatchAppTests"]' || '["CyberWatchAppTests","CyberWatchUITests","simulateurs-jumeles"]') }}
     env:
       DEST: platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5
     steps:
