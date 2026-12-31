@@ -191,6 +191,7 @@ struct CaptureView: View {
     @State private var actual = ""
     @State private var isSettling = false
     @State private var file: ExportFile?
+    @State private var shot: Shot?
     @State private var isExporting = false
     @State private var isEditing = false
     @State private var isPlacing = false
@@ -236,6 +237,7 @@ struct CaptureView: View {
     private func noted(_ v: some View, _ c: Capture) -> some View {
         v
         .fullScreenCover(isPresented: $isJoining) { NavigationStack { JoinView(c) } }
+        .sheet(item: $shot) { MarkupSheet(shot: $0) }
         .sheet(isPresented: $isFilming) { FilmSheet(name: c.name, moves: [.turn, .path]) { m, ratio in film(c, m, ratio) } }
         .sheet(isPresented: $isDeveloping, onDismiss: { app.survey.setFinish(id, scene.finish == scene.automatic ? nil : scene.finish) }) { FinishSheet(scene: scene) }
         .sheet(isPresented: $isListing) { if let board { NavigationStack { ScanNotesView(board: board, add: { scene.clear(); isPinning = true }, open: { n in Task { try? await Task.sleep(for: .milliseconds(400)); note = n } }) } } }
@@ -266,6 +268,7 @@ struct CaptureView: View {
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
+                Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = Shot(name: c.name, image: scene.photo(on: Backdrop(rawValue: backdrop) ?? .system)) }.disabled(!scene.isReady)
                 Button("Créer une vidéo", systemImage: "video") { isFilming = true }.disabled(!scene.isReady)
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
@@ -898,6 +901,16 @@ final class SkinScene {
         r.scene = scene
         r.pointOfView = camera
         return r.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
+    }
+    /// Ce qu'on voit à l'écran, avec le fond choisi : seul, le scan serait posé sur du vide.
+    func photo(on back: Backdrop) -> UIImage {
+        let seen = view.snapshot(), format = UIGraphicsImageRendererFormat()
+        format.scale = seen.scale
+        return UIGraphicsImageRenderer(size: seen.size, format: format).image { c in
+            let whole = CGRect(origin: .zero, size: seen.size), paint = back.paint
+            if let i = paint as? UIImage { i.draw(in: whole) } else if let k = paint as? UIColor { k.setFill(); c.fill(whole) }
+            seen.draw(in: whole)
+        }
     }
     static func thumbnail(_ p: Painting, _ images: [UIImage], _ finish: Finish = .original) -> Data? { image(p, images, finish, side: 320).jpegData(compressionQuality: 0.8) }
     static func thumbnail(_ s: Skin) -> Data? { image(s, side: 320).jpegData(compressionQuality: 0.8) }

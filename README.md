@@ -87,6 +87,7 @@ swift test                       # moteurs, macOS ou Linux
 CW_LIVE=1 swift test             # ajoute une vraie requête à Wikipédia
 Scripts/watch-smoke.sh radar     # ouvre un écran de la montre, détecte plantage et gel (Mac)
 Scripts/upgrade-test.sh <commit> # installe une ancienne version, puis met à jour (Mac)
+Scripts/async-frames.py <app>    # refuse une app dont une fonction asynchrone écrit hors de sa place
 ```
 
 Aucune dépendance externe. Modules et décisions : [ARCHITECTURE.md](ARCHITECTURE.md). Détail des fonctions : [SPECIFICATIONS.md](SPECIFICATIONS.md).

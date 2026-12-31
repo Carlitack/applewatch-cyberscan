@@ -32,6 +32,7 @@ struct HouseView: View {
     @State private var isListing = false
     @State private var isDecorating = false
     @State private var file: ExportFile?
+    @State private var shot: Shot?
     @State private var augmented: URL?
 
     private var plan: FloorPlan? { app.survey.building(building)?.plan }
@@ -67,6 +68,7 @@ struct HouseView: View {
         .sheet(item: $file) { ShareSheet(file: $0) }
         .sheet(isPresented: $isFilming) { if let p = plan { FilmSheet(name: name, moves: [.turn, .rooms]) { m, ratio in await Dollhouse.film(p, storey: storey, m, ratio: ratio) } } }
         .sheet(isPresented: $isListing) { KeptSheet(building: building) }
+        .sheet(item: $shot) { MarkupSheet(shot: $0) }
         .sheet(isPresented: $isDecorating) { if case .room(let id) = model.choice, let p = plan { DecorSheet(plan: p, room: id, change: edit) } }
         // La pièce qu'on change reste entière au-dessus de la feuille.
         .onChange(of: isDecorating) { _, on in if on, case .room(let id) = model.choice { model.feature(room: id, covered: 420) } else { model.feature(room: nil) } }
@@ -107,7 +109,7 @@ struct HouseView: View {
     }
     private var share: some View {
         Menu("Partager", systemImage: "square.and.arrow.up") {
-            Button("Photo de la maquette", systemImage: "camera") { if let d = model.picture().pngData() { file = app.survey.export("\(name)-maquette.png", d) } }
+            Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = Shot(name: "\(name)-maquette", image: model.picture()) }
             Button("Vidéo", systemImage: "video") { isFilming = true }
             Button("Voir chez soi en réalité augmentée", systemImage: "arkit") { make(.usdz) { augmented = $0.url } }
             Button("Fichier USDZ", systemImage: "cube.transparent") { make(.usdz) { file = $0 } }

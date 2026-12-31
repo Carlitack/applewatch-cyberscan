@@ -102,6 +102,14 @@ final class SmokeTests: XCTestCase {
         app.buttons["Mesures gardées (1)"].tap()
         XCTAssertTrue(app.navigationBars["Mesures gardées"].waitForExistence(timeout: 15)); shot("62d-mesures"); app.buttons["OK"].firstMatch.tap()
         app.buttons["Terminer"].tap()
+        // Une photo se dessine au doigt : un trait rend « annuler » possible, puis l'enlève.
+        app.buttons["Partager"].tap(); app.buttons["Photo à annoter"].tap()
+        let paper = app.descendants(matching: .any)["Photo à annoter"].firstMatch, undo = app.buttons["Annuler le dernier trait"]
+        XCTAssertTrue(app.navigationBars["Annoter"].waitForExistence(timeout: 15)); XCTAssertTrue(paper.waitForExistence(timeout: 15)); XCTAssertFalse(undo.isEnabled); sleep(2)
+        paper.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).press(forDuration: 0.1, thenDragTo: paper.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
+        XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: true, timeout: 10), "le trait n'est pas dessiné"); shot("62f-annoter")
+        undo.tap(); XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 10), "le trait reste")
+        app.navigationBars["Annoter"].buttons["Fermer"].tap(); XCTAssertTrue(app.navigationBars["Annoter"].waitForNonExistence(timeout: 15))
         // La vidéo se lance, avance et s'arrête quand on le demande.
         app.buttons["Partager"].tap(); app.buttons["Vidéo"].tap()
         XCTAssertTrue(app.navigationBars["Vidéo"].waitForExistence(timeout: 15)); shot("62e-video")
