@@ -28,7 +28,7 @@ grep -E "^COURONNE|error:|Test Case|Executed|\*\* TEST" "$out/taps.log" | sort -
 find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer build/taps.debut -exec cp {} "$out/" \; 2>/dev/null
 # Sans rapport, l'app a été arrêtée de l'extérieur : le journal du simulateur dit par qui, et pourquoi.
 [ $code = 0 ] || xcrun simctl spawn "$udid" log show --start "$began" --style compact \
-  --predicate "(process IN {'runningboardd','Carousel','launchd_sim','ReportCrash','assertiond'} AND eventMessage CONTAINS 'cyberwatch') OR (process BEGINSWITH 'CyberWatch' AND messageType >= 16)" 2>&1 | tail -n 20000 | gzip > "$out/simulateur.log.gz"
+  --predicate "(process IN {'runningboardd','Carousel','launchd_sim','ReportCrash','assertiond'} AND eventMessage CONTAINS 'cyberwatch') OR (process BEGINSWITH 'CyberWatch' AND messageType >= 16) OR (process IN {'installcoordinationd','appconduitd','CoreSimulatorBridge','nanoregistryd'} AND (eventMessage CONTAINS 'cyberwatch' OR eventMessage CONTAINS[c] 'uninstall'))" 2>&1 | tail -n 20000 | gzip > "$out/simulateur.log.gz"
 xcrun xcresulttool export attachments --path build/taps.xcresult --output-path build/taps > /dev/null 2>&1
 python3 - "$out" <<'P'
 import json,re,shutil,sys

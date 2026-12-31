@@ -193,3 +193,29 @@ public struct Skin: Sendable, Equatable {
 @inline(__always) func dotted(_ a: F3, _ b: F3) -> Float { a.x * b.x + a.y * b.y + a.z * b.z }
 @inline(__always) func length(_ a: F3) -> Float { dotted(a, a).squareRoot() }
 @inline(__always) func crossed(_ a: F3, _ b: F3) -> F3 { F3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+
+extension Skin {
+    /// Directions de la surface adoucies de proche en proche, pour l'ombrage seul : le grain du LiDAR s'efface, un angle reste net.
+    /// Les points ne bougent pas : aucune mesure ne change.
+    public func calmed(_ passes: Int = 6) -> [F3] {
+        var now = normals
+        guard now.count == positions.count, !triangles.isEmpty else { return now }
+        var next = now
+        for _ in 0..<passes {
+            triangles.withUnsafeBufferPointer { t in now.withUnsafeBufferPointer { n in next.withUnsafeMutableBufferPointer { s in
+                func share(_ a: Int, _ b: Int) {
+                    let w = (dotted(n[a], n[b]) - 0.75) * 4
+                    guard w > 0 else { return }
+                    s[a] += n[b] * w; s[b] += n[a] * w
+                }
+                for i in stride(from: 0, to: t.count - 2, by: 3) {
+                    let a = Int(t[i]), b = Int(t[i + 1]), c = Int(t[i + 2])
+                    share(a, b); share(b, c); share(c, a)
+                }
+                for i in s.indices { let l = length(s[i]); if l > 0 { s[i] /= l } }
+            } } }
+            now = next
+        }
+        return now
+    }
+}

@@ -74,6 +74,13 @@ public struct Quote: Codable, Sendable, Equatable {
 
 extension Units {
     /// 1 234,50 €
+    /// Montant écrit à la main : « 1 250,50 », « 12.5 €». Vide : zéro. Sans valeur si ce n'est pas un nombre.
+    public static func amount(_ text: String) -> Double? {
+        let t = text.filter { !$0.isWhitespace && $0 != "€" }.replacingOccurrences(of: ",", with: ".")
+        if t.isEmpty { return 0 }
+        guard t.allSatisfy({ $0 == "." || ($0.isASCII && $0.isNumber) }), let v = Double(t), v <= 1_000_000 else { return nil }
+        return v
+    }
     public static func euros(_ v: Double) -> String {
         let c = Int((abs(v) * 100).rounded()), whole = String(c / 100)
         var out = ""

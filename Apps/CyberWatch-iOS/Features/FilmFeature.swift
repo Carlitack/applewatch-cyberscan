@@ -19,7 +19,7 @@ nonisolated struct Studio: @unchecked Sendable {
     func look(_ s: Film.Shot) {
         camera.simdPosition = s.eye
         camera.simdLook(at: s.target, up: F3(0, 1, 0), localFront: F3(0, 0, -1))
-        watch?.update(from: s.eye)
+        watch?.advance(from: s.eye)
     }
     func renderer() -> SCNRenderer {
         let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)

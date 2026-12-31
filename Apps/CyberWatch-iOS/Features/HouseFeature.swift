@@ -330,7 +330,13 @@ struct ModelPicker: View {
                     Section(f.rawValue) {
                         ForEach(FloorPlan.Model.all.filter { $0.family == f }) { m in
                             Button { pick(m); dismiss() } label: {
-                                HStack(spacing: 14) { ModelPortrait(model: m); Text(m.title).foregroundStyle(CW.ink); Spacer(); Text("\(Units.number(m.width * 100, 0)) × \(Units.number(m.depth * 100, 0)) × \(Units.number(m.height * 100, 0)) cm").font(.callout.monospacedDigit()).foregroundStyle(CW.secondary) }
+                                HStack(spacing: 14) {
+                                    ModelPortrait(model: m)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(m.title).foregroundStyle(CW.ink)
+                                        Text("\(Units.number(m.width * 100, 0)) × \(Units.number(m.depth * 100, 0)) × \(Units.number(m.height * 100, 0)) cm").font(.footnote.monospacedDigit()).foregroundStyle(CW.secondary)
+                                    }
+                                }
                             }
                         }
                     }.cyberRow()

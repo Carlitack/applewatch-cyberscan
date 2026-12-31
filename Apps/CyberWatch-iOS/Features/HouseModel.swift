@@ -122,7 +122,7 @@ nonisolated final class HouseWatch: NSObject, SCNSceneRendererDelegate, @uncheck
         }
     }
     private let lock = NSLock()
-    private var walls: [Wall] = [], labels: [SCNNode] = [], focus: F3?
+    private var walls: [Wall] = [], labels: [SCNNode] = [], focus: F3?, last: TimeInterval?
     func follow(walls w: [Wall]) { lock.withLock { walls = w } }
     func follow(labels l: [SCNNode]) { lock.withLock { labels = l } }
     /// Milieu du meuble choisi.
@@ -130,14 +130,19 @@ nonisolated final class HouseWatch: NSObject, SCNSceneRendererDelegate, @uncheck
     /// Efface tout de suite les murs qui gênent, pour une seule image.
     func settle(from eye: F3) { lock.withLock { for w in walls { w.node.opacity = w.opacity(from: eye, to: focus) } } }
     func renderer(_ renderer: any SCNSceneRenderer, updateAtTime time: TimeInterval) {
-        if let eye = renderer.pointOfView { update(from: eye.presentation.simdWorldPosition) }
+        if let eye = renderer.pointOfView { update(from: eye.presentation.simdWorldPosition, at: time) }
     }
-    func update(from c: F3) {
+    /// Une image de vidéo plus loin.
+    func advance(from c: F3) { update(from: c, at: (lock.withLock { last } ?? 0) + 1 / Double(Film.rate)) }
+    private func update(from c: F3, at time: TimeInterval) {
         lock.withLock {
+            // Un quart de seconde, que l'écran suive vite ou non.
+            let gap = time - (last ?? time), step = CGFloat(1 - exp(-14 * max(1.0 / 120, min(0.5, gap))))
+            last = time
             for w in walls {
                 let goal = w.opacity(from: c, to: focus), now = w.node.opacity
                 guard now != goal else { continue }
-                let next = now + (goal - now) * 0.22
+                let next = now + (goal - now) * step
                 w.node.opacity = abs(goal - next) < 0.03 ? goal : next
             }
             for l in labels { l.simdScale = SIMD3(repeating: max(0.02, simd_distance(c, l.simdWorldPosition) * 0.026)) }

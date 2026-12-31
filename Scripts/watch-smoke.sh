@@ -22,6 +22,10 @@ if [ "$(uname -m)" = arm64 ]; then
   [ ! -f "$bin.debug.dylib" ] || bin="$bin.debug.dylib"
   python3 -I Scripts/async-frames.py "$bin" || echo "::warning::mémoire réservée trop petite, voir ci-dessus"
 fi
+# Le simulateur désinstalle l'app six minutes après l'avoir installée, en plein essai. Cause probable : son jumelage avec un iPhone simulé qui n'a pas la nôtre.
+for p in $(xcrun simctl list pairs -j | python3 -c "
+import json,sys
+print(*[k for k,v in json.load(sys.stdin)['pairs'].items() if v['watch']['udid']==sys.argv[1]])" "$udid"); do echo "Jumelage retiré : $p"; xcrun simctl unpair "$p"; done
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app" || exit 1
 for s in microphone location motion; do xcrun simctl privacy "$udid" grant $s $id 2>&1 | head -1; done

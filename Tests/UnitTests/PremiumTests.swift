@@ -37,6 +37,11 @@ final class PremiumTests: XCTestCase {
         XCTAssertEqual(q.rows(plan).count, 3); XCTAssertTrue(q.asList.lines.allSatisfy { $0.room == nil })
         XCTAssertEqual(Units.euros(1_234_567.5), "1\u{202F}234\u{202F}567,50 €"); XCTAssertEqual(Units.euros(0.05), "0,05 €"); XCTAssertEqual(Units.euros(-12), "−12,00 €")
     }
+    /// Un prix se tape comme on veut ; ce qui n'est pas un nombre est refusé, jamais compté de travers.
+    func testPriceIsReadAsTyped() {
+        for (t, v) in [("25", 25.0), ("25,5", 25.5), ("25.50", 25.5), ("1 250,75 €", 1250.75), ("1\u{202F}250", 1250), (",5", 0.5), ("25,", 25), ("", 0), ("  ", 0)] { XCTAssertEqual(Units.amount(t), v, "« \(t) »") }
+        for t in ["-3", "2,5,1", "1e5", "abc", "0x10", ",", "2000000", "inf", "nan"] { XCTAssertNil(Units.amount(t), "« \(t) »") }
+    }
     /// Un bâtiment enregistré avant ces ajouts s'ouvre toujours, et le nouveau garde tout.
     func testBuildingKeepsQuoteAndRulers() throws {
         var b = Building(name: "Maison", plan: .home)

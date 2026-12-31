@@ -67,6 +67,8 @@ private struct QuoteLineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var line: Quote.Line
     let plan: FloorPlan, quote: Quote, save: (Quote.Line) -> Void
+    /// Un texte, et pas un nombre : un zéro déjà écrit changerait 25 en 250.
+    @State private var price = ""
     @FocusState private var isTyping: Bool
     var body: some View {
         NavigationStack {
@@ -78,7 +80,7 @@ private struct QuoteLineSheet: View {
                 }.cyberRow()
                 Section {
                     LabeledContent("Prix hors taxes") {
-                        HStack { TextField("0", value: $line.price, format: .number.precision(.fractionLength(0...2))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("En euros"); Text("€").accessibilityHidden(true) }
+                        HStack { TextField("0", text: $price).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("En euros"); Text("€").foregroundStyle(CW.secondary).accessibilityHidden(true) }
                     }
                     LabeledContent("Quantité") { Text("\(Units.number(quote.quantity(line, on: plan), 1)) \(line.unit.title)").monospacedDigit() }
                 }.cyberRow()
@@ -86,17 +88,15 @@ private struct QuoteLineSheet: View {
             .navigationTitle("Ligne").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("OK") { finish() } }
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { finish() }.disabled(Units.amount(price) == nil) }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Terminé") { isTyping = false } }
             }
         }.presentationDetents([.medium, .large]).cyberSheet()
+        .onAppear { if line.price > 0 { price = Units.number(line.price, line.price == line.price.rounded() ? 0 : 2) } }
     }
     private func finish() {
-        // Le nombre en cours de frappe n'est lu qu'une fois le champ quitté.
-        isTyping = false
-        Task {
-            line.price = max(0, min(1_000_000, line.price)); line.title = String(line.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
-            save(line); dismiss()
-        }
+        guard let v = Units.amount(price) else { return }
+        line.price = v; line.title = String(line.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        save(line); dismiss()
     }
 }

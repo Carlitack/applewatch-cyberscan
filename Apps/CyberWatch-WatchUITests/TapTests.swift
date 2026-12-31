@@ -98,7 +98,9 @@ final class TapTests: XCTestCase {
     }
     /// Descend par tiers d'écran, puis remonte. Le doigt s'arrête avant de se lever : sans cela, l'élan de la liste saute des lignes.
     private func scroll(until found: () -> Bool) {
-        for i in 0..<48 where !found() {
+        for i in 0..<48 {
+            // Sans cette sortie, on relisait l'écran 48 fois : cent secondes sans toucher la montre avant l'appui.
+            if found() { return }
             let from = i < 24 ? 0.75 : 0.42, to = i < 24 ? 0.42 : 0.75
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: from))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: to)), withVelocity: .slow, thenHoldForDuration: 0.3)

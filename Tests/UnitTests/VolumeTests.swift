@@ -8,6 +8,28 @@ final class VolumeTests: XCTestCase {
         return b.ball.map { min(walls, abs(norm(q - $0.0) - $0.1)) } ?? walls
     }
 
+    /// L'ombrage perd le grain du LiDAR, garde les angles, et ne touche à aucun point.
+    func testShadingIsCalmButEdgesStay() {
+        let v = Volume(voxel: 0.03)
+        ExampleRoom().scan(into: v)
+        let s = v.skin(), calm = s.calmed()
+        XCTAssertEqual(calm.count, s.positions.count)
+        /// Écart moyen, en degrés, avec la vraie direction du sol, à plus de 15 cm des murs et de la balle.
+        func error(_ n: [SIMD3<Float>]) -> Float {
+            let spots = s.positions.indices.filter { i in let p = s.positions[i]; return p.y < 0.05 && p.x > 0.15 && p.x < 1.4 && p.z > 0.15 && p.z < 2.4 }
+            XCTAssertGreaterThan(spots.count, 200)
+            return spots.reduce(Float(0)) { $0 + acosf(min(1, max(-1, n[$1].y))) } / Float(spots.count) * 180 / .pi
+        }
+        let before = error(s.normals), after = error(calm)
+        XCTAssertLessThan(after, before * 0.5, "\(before)° puis \(after)°")
+        // Un angle droit entre deux plans : chacun garde sa direction.
+        var fold = Skin()
+        for (k, n) in [(0, SIMD3<Float>(0, 1, 0)), (1, SIMD3<Float>(1, 0, 0))] {
+            for i in 0..<3 { fold.positions.append(k == 0 ? SIMD3(Float(i), 0, Float(i % 2)) : SIMD3(0, Float(i), Float(i % 2))); fold.normals.append(n) }
+        }
+        fold.triangles = [0, 1, 2, 3, 4, 5, 2, 3, 4]
+        XCTAssertEqual(fold.calmed(), fold.normals)
+    }
     func testRoomIsRebuiltToTheMillimetreWithItsColours() throws {
         let box = ExampleRoom(), v = Volume(voxel: 0.03)
         box.scan(into: v)

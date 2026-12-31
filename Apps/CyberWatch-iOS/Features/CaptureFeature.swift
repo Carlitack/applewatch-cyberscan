@@ -803,7 +803,7 @@ final class SkinScene {
     static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil, isShaded: Bool = false) -> SCNGeometry {
         let n = s.positions.count
         var sources = [source(s.positions.withUnsafeBytes { Data($0) }, .vertex, n)]
-        if look == .relief || look == .trust || isShaded { sources.append(source(s.normals.withUnsafeBytes { Data($0) }, .normal, n)) }
+        if look == .relief || look == .trust || isShaded { sources.append(source(s.calmed().withUnsafeBytes { Data($0) }, .normal, n)) }
         if look == .trust, let q = quality {
             let c = Quality.Grade.allCases.map { g in var r: CGFloat = 0, v: CGFloat = 0, b: CGFloat = 0; colour(g).getRed(&r, green: &v, blue: &b, alpha: nil); return SIMD4<Float>(powf(Float(r), 2.2), powf(Float(v), 2.2), powf(Float(b), 2.2), 1) }
             sources.append(source(q.grades.map { c[$0.rawValue] }.withUnsafeBytes { Data($0) }, .color, n))
