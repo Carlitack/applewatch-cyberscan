@@ -3,22 +3,32 @@ import Foundation
 /// Ce qu'un scan en cours a déjà vu, compté par petits cubes de 10 cm : assez pour dessiner un plan et dire où il manque un mur.
 public struct Coverage: Sendable {
     static let pitch: Float = 0.1
-    private struct Patch: Sendable { var cell: SIMD3<Int32>, wall: Float, floor: Float }
+    private struct Patch: Sendable { var cell: SIMD3<Int32>, wall: Float, floor: Float, any: Float }
     private var regions: [SIMD3<Int32>: [Patch]] = [:]
     public init() {}
 
     /// Remplace un morceau de surface par sa nouvelle version.
     public mutating func set(_ region: SIMD3<Int32>, _ s: Skin) {
-        var found: [SIMD3<Int32>: (wall: Float, floor: Float)] = [:]
+        var found: [SIMD3<Int32>: (wall: Float, floor: Float, any: Float)] = [:]
         for t in stride(from: 0, to: s.triangles.count - 2, by: 3) {
             let a = s.positions[Int(s.triangles[t])], b = s.positions[Int(s.triangles[t + 1])], c = s.positions[Int(s.triangles[t + 2])]
             let n = crossed(b - a, c - a), size = length(n)
             guard size > 1e-9 else { continue }
             let tilt = n.y / size, p = (a + b + c) / (3 * Self.pitch), k = SIMD3<Int32>(Int32(p.x.rounded(.down)), Int32(p.y.rounded(.down)), Int32(p.z.rounded(.down)))
-            if abs(tilt) < 0.35 { found[k, default: (0, 0)].wall += size / 2 } else if tilt > 0.9 { found[k, default: (0, 0)].floor += size / 2 }
+            var f = found[k] ?? (0, 0, 0)
+            f.any += size / 2
+            if abs(tilt) < 0.35 { f.wall += size / 2 } else if tilt > 0.9 { f.floor += size / 2 }
+            found[k] = f
         }
-        regions[region] = found.map { Patch(cell: $0.key, wall: $0.value.wall, floor: $0.value.floor) }
+        regions[region] = found.map { Patch(cell: $0.key, wall: $0.value.wall, floor: $0.value.floor, any: $0.value.any) }
     }
+    /// Cubes où une surface a été vue, quelle que soit sa direction.
+    var cells: Set<SIMD3<Int32>> {
+        var out = Set<SIMD3<Int32>>()
+        for r in regions.values { for p in r where p.any > 0.002 { out.insert(p.cell) } }
+        return out
+    }
+    static func cell(_ p: V3) -> SIMD3<Int32> { let q = p / Double(pitch); return SIMD3(Int32(q.x.rounded(.down)), Int32(q.y.rounded(.down)), Int32(q.z.rounded(.down))) }
 
     /// Vue du dessus de l'étage où se trouve l'iPhone. Vide tant que le sol n'a pas été vu.
     public func map(eye: V3) -> CoverageMap? {
@@ -49,7 +59,9 @@ public struct Coverage: Sendable {
             let up = Int(p.cell.y - ground)
             if p.wall > 0.002, (3..<23).contains(up) { bins[y * w + x] |= 1 << UInt32(up) }
         } }
-        return CoverageMap(origin: V2(Double(low.x), Double(low.y)) * Double(Self.pitch), columns: w, rows: h, floor: floor, bins: bins)
+        var out = CoverageMap(origin: V2(Double(low.x), Double(low.y)) * Double(Self.pitch), columns: w, rows: h, floor: floor, bins: bins)
+        out.level = Double(Float(ground) * Self.pitch)
+        return out
     }
 }
 
@@ -59,6 +71,8 @@ public struct CoverageMap: Sendable, Equatable {
     /// Coin du premier carreau, en mètres : x, puis z.
     public let origin: V2, columns: Int, rows: Int
     public private(set) var tiles: [Tile]
+    /// Hauteur du sol, à 10 cm près.
+    public internal(set) var level = 0.0
     /// Mètres de bord du sol sans mur relevé : un mur oublié, ou un passage. Un ordre de grandeur, plutôt court : près d'un mur vu, un coin compte comme vu.
     public private(set) var missing = 0.0
     /// Part du tour déjà bordée de murs.

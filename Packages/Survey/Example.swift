@@ -95,6 +95,19 @@ public struct ExampleRoom: Sendable {
                 Panel(.wall, center: V3(m.x, m.y, 0), x: x, z: y, width: size.x, depth: size.y), Panel(.wall, center: V3(m.x, m.y, size.z), x: x, z: y, width: size.x, depth: size.y),
                 Panel(.wall, center: V3(0, m.y, m.z), x: z, z: y, width: size.z, depth: size.y), Panel(.wall, center: V3(size.x, m.y, m.z), x: z, z: y, width: size.z, depth: size.y)]
     }
+    /// Ce que l'iPhone y reconnaîtrait : quatre murs, une porte, une fenêtre, et un fauteuil à la place de la balle.
+    public var scan: RoomScan {
+        let up = V3(0, 1, 0), X = V3(1, 0, 0), Z = V3(0, 0, 1), m = size / 2
+        func wall(_ c: V3, _ along: V3, _ n: V3, _ l: Double) -> RoomScan.Surface { .init(kind: .wall, pose: Pose(x: along, y: up, z: n, center: c), width: l, height: size.y) }
+        let walls = [wall(V3(m.x, m.y, 0), X, Z, size.x), wall(V3(size.x, m.y, m.z), Z, -X, size.z), wall(V3(m.x, m.y, size.z), -X, -Z, size.x), wall(V3(0, m.y, m.z), -Z, X, size.z)]
+        func hole(_ k: FloorPlan.Opening.Kind, _ w: RoomScan.Surface, _ x: Double, _ width: Double, _ height: Double, _ sill: Double) -> RoomScan.Surface {
+            var p = w.pose
+            p.center += p.x * x + up * (sill + height / 2 - m.y)
+            return .init(kind: .opening(k), pose: p, width: width, height: height, parent: w.id)
+        }
+        let seat = ball.map { b in [RoomScan.Object(kind: .chair, pose: Pose(x: X, y: up, z: Z, center: b.centre), size: V3(repeating: b.radius * 2), style: .armchair)] } ?? []
+        return RoomScan(name: nil, surfaces: walls + [hole(.door, walls[2], 0.6, 0.9, 2.04, 0), hole(.window, walls[0], 0, 1.2, 1.1, 0.9)], objects: seat)
+    }
     /// Distance le long du rayon, et couleur : sol rouge, plafond bleu, murs verts, balle blanche.
     func hit(_ o: V3, _ d: V3) -> (Double, [UInt8]) {
         var best = (Double.infinity, [UInt8](repeating: 0, count: 3))

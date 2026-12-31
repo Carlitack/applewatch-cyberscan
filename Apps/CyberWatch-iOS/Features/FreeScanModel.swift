@@ -36,6 +36,8 @@ final class FreeScanModel: SurveyStation {
     /// Sans photos, le scan garde ses couleurs relevées, moins nettes.
     /// Plan du dessus de ce qui est déjà vu, place de l'iPhone et direction visée, en radians depuis -z vers x.
     private(set) var map: CoverageMap?
+    /// La pièce en maquette, avec ses meubles et ce qui n'a pas encore été vu.
+    private(set) var room: LiveRoom?
     private(set) var eye = V2.zero
     private(set) var aim = 0.0
     var keepsPhotos = UserDefaults.standard.object(forKey: "cwScanPhotos") as? Bool ?? true { didSet { UserDefaults.standard.set(keepsPhotos, forKey: "cwScanPhotos") } }
@@ -59,6 +61,9 @@ final class FreeScanModel: SurveyStation {
     let isDemonstration: Bool
 
     @ObservationIgnored let view = ARSCNView(frame: .zero)
+    @ObservationIgnored let scenery = LiveRoomScene()
+    @ObservationIgnored private let spotter = RoomSpotter { FreeScanModel.configuration() }
+    @ObservationIgnored private var gaps: SCNNode?
     @ObservationIgnored private let drawing = SCNNode()
     @ObservationIgnored private let outline = SCNNode()
     @ObservationIgnored private var traced: [Tracing.Edge] = []
@@ -160,14 +165,24 @@ final class FreeScanModel: SurveyStation {
         guard Self.isSupported else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else { problem = "Caméra refusée. Réglages › CYBER WATCH › Appareil photo."; return }
         UIApplication.shared.isIdleTimerDisabled = true
-        let c = ARWorldTrackingConfiguration()
-        c.frameSemantics = .sceneDepth
-        c.planeDetection = [.horizontal, .vertical]
+        let c = Self.configuration()
         c.initialWorldMap = landmarks
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
     }
+    private static func configuration() -> ARWorldTrackingConfiguration {
+        let c = ARWorldTrackingConfiguration()
+        c.frameSemantics = .sceneDepth
+        c.planeDetection = [.horizontal, .vertical]
+        return c
+    }
+    /// L'app passe derrière une autre : la caméra revient à nous seuls, pour se repérer au même endroit au retour.
+    func leaveFront() {
+        spotter.stop()
+        view.session.delegate = watcher
+    }
     func disappear() {
         loop?.cancel(); loop = nil
+        spotter.stop()
         survey.finder.stop()
         UIApplication.shared.isIdleTimerDisabled = false
         survey.close(self)
@@ -295,6 +310,7 @@ final class FreeScanModel: SurveyStation {
         guard !isBusy, !isShooting, turn < ExampleRoom.count else { return }
         let i = turn
         turn += 1
+        spotter.demonstrate(ExampleRoom().scan)
         var f = ExampleRoom().frame(i)
         f.camera.pose.center += shift
         if isPlacing { return place(f) }
@@ -309,6 +325,7 @@ final class FreeScanModel: SurveyStation {
         guard phase == .scanning || phase == .paused, let builder else { return }
         pause()
         phase = .working("Assemblage de la surface")
+        spotter.stop()
         await building?.value
         await shooting?.value
         // Le brouillon contient alors tout : si l'assemblage échoue, rien n'est perdu.
@@ -328,6 +345,7 @@ final class FreeScanModel: SurveyStation {
             view.session.pause()
             drawing.childNodes.forEach { $0.removeFromParentNode() }
             draw([]); dusk.removeFromParentNode()
+            gaps?.removeFromParentNode(); gaps = nil; room = nil
             tiles = [:]
             await builder.clear()
             let views = await album.views.map { $0.turned(turn) }
@@ -362,6 +380,8 @@ final class FreeScanModel: SurveyStation {
             if !isBusy, f.timestamp - sightedAt > 0.2, let d = DepthFrame(f) { sightedAt = f.timestamp; place(d) }
             return
         }
+        // Un objet seul n'a ni murs ni meubles autour.
+        if fineness != .object { spotter.follow(view.session, f) }
         survey.finder.look(pose, at: f.timestamp)
         let k = f.camera.intrinsics, size = f.camera.imageResolution
         if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
@@ -374,7 +394,19 @@ final class FreeScanModel: SurveyStation {
         guard !isBusy, let d = DepthFrame(f) else { return }
         feed(d, at: f.timestamp)
     }
-    private func watch(_ p: Pose) { eye = V2(p.center.x, p.center.z); aim = atan2(-p.z.x, p.z.z) }
+    private func watch(_ p: Pose) {
+        eye = V2(p.center.x, p.center.z); aim = atan2(-p.z.x, p.z.z)
+        if room != nil { scenery.look(eye: eye, aim: aim) }
+    }
+    /// Maquette et carreaux orange, refaits ensemble : ils disent la même chose.
+    private func show(_ r: LiveRoom) {
+        room = r
+        scenery.show(r)
+        scenery.look(eye: eye, aim: aim)
+        gaps?.removeFromParentNode()
+        gaps = LiveRoomScene.missing(r.holes, isOverCamera: true)
+        if let gaps { drawing.addChildNode(gaps) }
+    }
     /// Une photo à la fois : ARKit s'arrête si l'app retient trop d'images.
     private func shoot(_ take: @escaping @Sendable (PhotoAlbum) async -> Int) {
         isShooting = true
@@ -417,9 +449,9 @@ final class FreeScanModel: SurveyStation {
         aimed = d.aimed
         guide.see(d.sight, at: time)
         isBusy = true
-        let isDrawing = drawnAt.timeIntervalSinceNow < -0.4, isFirst = isFresh
+        let isDrawing = drawnAt.timeIntervalSinceNow < -0.4, isFirst = isFresh, scan = spotter.scan?.moved(nudge)
         building = Task { [weak self] in
-            let r = await builder.add(d, at: time, isFresh: isFirst, isDrawing: isDrawing)
+            let r = await builder.add(d, at: time, isFresh: isFirst, isDrawing: isDrawing, scan: scan)
             guard let self else { return }
             isBusy = false
             if isFirst { isFresh = false }
@@ -431,6 +463,7 @@ final class FreeScanModel: SurveyStation {
             guide.grow(area: r.area, map: r.map, eye: eye, aim: aim, at: time)
             if case .gap(let w)? = guide.hint(at: time) { way = w } else { way = nil }
             for t in r.tiles { show(t) }
+            if let room = r.room { show(room) }
             survey.statusChanged()
         }
     }
@@ -499,7 +532,7 @@ final class FreeScanModel: SurveyStation {
     private let dusk: SCNNode = {
         let g = SCNPlane(width: 400, height: 400), m = SCNMaterial()
         m.lightingModel = .constant
-        m.diffuse.contents = UIColor(white: 0, alpha: 0.42)
+        m.diffuse.contents = UIColor(white: 0, alpha: 0.55)
         m.writesToDepthBuffer = false
         g.materials = [m]
         let n = SCNNode(geometry: g)
@@ -616,10 +649,11 @@ nonisolated struct SkinTile: Sendable {
 
 /// Construit la surface hors de l'écran, une image à la fois.
 private actor SkinBuilder {
-    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile], moment: Int?, map: CoverageMap? = nil }
+    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile], moment: Int?, map: CoverageMap? = nil, room: LiveRoom? = nil }
     private var volume: Volume
     private var areas: [SIMD3<Int32>: Double] = [:]
     private var coverage = Coverage()
+    private var modelledAt = Date.distantPast
     /// Images du trajet, pour le redresser à la fin. Toutes, ou aucune.
     private var footage: FootageWriter?
     private var keptAt = -Double.infinity, wasCut = false
@@ -633,25 +667,29 @@ private actor SkinBuilder {
     func settle(_ f: [DepthFrame]) -> Nudge? { volume.settle(f)?.nudge }
 
     /// `isFresh` : première image après un recalage.
-    func add(_ f: DepthFrame, at time: TimeInterval, isFresh: Bool, isDrawing: Bool) -> Progress {
+    func add(_ f: DepthFrame, at time: TimeInterval, isFresh: Bool, isDrawing: Bool, scan: RoomScan?) -> Progress {
         volume.add(f)
         wasCut = wasCut || isFresh
         if let w = footage, wasCut || time < keptAt || time - keptAt > Footage.pace - 0.03 {
             keptAt = time
             if (try? w.append(f, isFresh: wasCut)) == true { wasCut = false } else { w.discard(); footage = nil }
         }
-        return isDrawing ? progress(eye: f.camera.pose.center) : Progress(isFull: volume.isFull, area: 0, tiles: [], moment: moment)
+        return isDrawing ? progress(eye: f.camera.pose.center, scan: scan) : Progress(isFull: volume.isFull, area: 0, tiles: [], moment: moment)
     }
     private var moment: Int? { footage.flatMap { $0.count > 0 ? $0.count - 1 : nil } }
     /// `eye` : place de l'iPhone, pour dessiner le plan de l'étage où il se trouve.
-    func progress(eye: V3? = nil) -> Progress {
+    /// `scan` : murs et meubles reconnus. La maquette se refait une fois par seconde au plus.
+    func progress(eye: V3? = nil, scan: RoomScan? = nil) -> Progress {
         let changes = volume.updates()
         for c in changes { areas[c.region] = c.skin.area; coverage.set(c.region, c.skin) }
-        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment, map: eye.flatMap(coverage.map))
+        let map = eye.flatMap(coverage.map)
+        var room: LiveRoom?
+        if let eye, modelledAt.timeIntervalSinceNow < -1 { room = LiveRoom(scan, coverage, map: map, eye: eye); modelledAt = Date() }
+        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment, map: map, room: room)
     }
     func clear() { volume = Volume(voxel: 1); areas = [:]; coverage = Coverage(); footage = nil }
     /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
-    func finish() -> (Skin, Float) { let s = volume.skin().cleaned(), a = s.wallAngle; return (s.turned(-a), -a) }
+    func finish() -> (Skin, Float) { let s = volume.skin().finished(voxel: volume.voxel), a = s.wallAngle; return (s.turned(-a), -a) }
 }
 
 extension DepthFrame {

@@ -23,7 +23,8 @@ public struct Skin: Sendable, Equatable {
     }
 
     /// Retire les morceaux qui flottent : moins de `share` du plus grand, et moins de 20 cm.
-    public func cleaned(share: Double = 0.01) -> Skin {
+    /// `faint` : retire aussi ceux de moins de 40 cm dont la qualité moyenne est sous ce seuil, à peine entrevus.
+    public func cleaned(share: Double = 0.01, faint: Int = 0) -> Skin {
         var parent = Array(0..<Int32(positions.count))
         func root(_ i: Int32) -> Int32 {
             var i = i
@@ -38,7 +39,13 @@ public struct Skin: Sendable, Equatable {
         for i in stride(from: 0, to: triangles.count, by: 3) { size[Int(root(Int32(triangles[i])))] += 1 }
         for i in positions.indices { let r = Int(root(Int32(i))); low[r] = pointwiseMin(low[r], positions[i]); high[r] = pointwiseMax(high[r], positions[i]) }
         let most = size.max() ?? 0
-        return kept { i in let r = Int(root(Int32(i))); return Double(size[r]) >= share * Double(most) || (high[r] - low[r]).max() >= 0.2 }
+        var trust = [Int](repeating: 0, count: faint > 0 ? positions.count : 0), number = trust
+        if faint > 0 { for i in positions.indices { let r = Int(root(Int32(i))); trust[r] += Int(colours[i].w); number[r] += 1 } }
+        return kept { i in
+            let r = Int(root(Int32(i))), span = (high[r] - low[r]).max()
+            if faint > 0, span < 0.4, size[r] < most, trust[r] < faint * number[r] { return false }
+            return Double(size[r]) >= share * Double(most) || span >= 0.2
+        }
     }
 
     /// Angle des murs avec les axes, en radians, de -45° à 45°. Nul si aucune direction ne domine.

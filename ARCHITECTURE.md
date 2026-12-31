@@ -37,7 +37,7 @@ Sans remesure possible, le plan d'Apple est gardé et ses marges sont plus large
 
 1. Toutes les 100 ms au mieux, `FreeScanModel` copie la profondeur et la photo réduite d'une image, si ARKit est sûr de sa position.
 2. `Volume` ajoute l'image à des petits cubes de 5 mm, 1 ou 2 cm qui retiennent leur distance à la surface. Seuls les blocs proches d'une surface existent.
-3. `Volume.updates` ne redessine que les régions changées. `Volume.skin` donne la surface finale, `Skin` l'écrit en PLY, GLB, OBJ, STL, XYZ et LAS.
+3. `Volume.updates` ne redessine que les régions changées. `RoomSpotter` fait tourner RoomPlan sur la même caméra, et `LiveRoom` en tire la maquette en direct et les carreaux jamais vus. `Volume.skin` donne la surface finale, que `Skin.finished` débarrasse de ses miettes et de son grain, `Skin` l'écrit en PLY, GLB, OBJ, STL, XYZ et LAS.
 4. `PhotoPicker` garde une photo à chaque nouvel angle, quand l'image est nette. À la fin, `Painter.align` recale les photos entre elles sur la surface, puis `Painter.paint` les pose sur la surface allégée par `Skin.lightened`, en une à quatre grandes images.
 
 Une copie retouchée garde la surface d'avant (`decor.ply`) : elle seule dit quel objet cachait quel mur sur chaque photo.

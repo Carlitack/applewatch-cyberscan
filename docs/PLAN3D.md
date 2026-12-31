@@ -116,9 +116,19 @@ L'image est travaillée toute seule : lumière égalisée, ombres débouchées, 
 
 Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
 
-### Le petit plan
+### La maquette en direct
 
-Pendant le scan, un plan vu du dessus se dessine en haut à droite : le sol en gris, les murs vus en blanc, ceux vus en partie en plus pâle, et en orange les bords du sol où aucun mur n'a encore été relevé. La flèche montre où vous êtes et ce que vous visez. En pause, l'app dit combien de mètres restent en orange : c'est un mur oublié, une vitre que le LiDAR ne voit pas, ou un simple passage.
+Pendant le scan d'une pièce ou d'un logement, la pièce se dessine en 3D en haut à droite : murs, portes, fenêtres et meubles reconnus par l'iPhone, à leur place et à leurs dimensions. La flèche bleue montre où vous êtes et ce que vous visez. Touchez la maquette pour l'agrandir et lire la liste des meubles.
+
+**En orange : ce qui n'a pas encore été vu**, sur la maquette et sur l'image de la caméra, par carreaux de 25 cm, avec la part déjà vue. Un mur caché derrière une armoire et le sol sous un lit ne sont pas réclamés. Une vitre ou un miroir peut rester orange : le LiDAR les voit mal.
+
+Avant que l'iPhone reconnaisse un mur, la maquette montre le sol et les murs relevés, et en orange les bords du sol sans mur. La reconnaissance s'arrête si l'iPhone chauffe ou si la pièce est trop grande pour elle ; le scan, lui, continue. Elle n'a pas encore été essayée sur un vrai iPhone pendant un scan libre.
+
+### Le grain effacé
+
+À la fin, l'app retire les miettes à peine entrevues et lisse le grain du LiDAR, sans arrondir les angles. Aucun point ne bouge de plus de 0,6 fois la finesse, soit 6 mm pour une pièce. Sur des surfaces calculées, le grain est divisé par quatre environ, et la position moyenne d'un mur ne change pas. C'est un calcul géométrique, pas une image inventée : rien n'est ajouté là où l'iPhone n'a rien vu.
+
+### Les bords sans mur
 
 Essayé sur 8 vraies pièces scannées à l'iPhone : l'orange disparaît au fil du scan, et ne reste à la fin qu'aux passages et aux murs jamais vus. Le calcul prend moins de 30 ms par image sur un PC.
 

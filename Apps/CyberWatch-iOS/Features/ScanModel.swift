@@ -355,7 +355,7 @@ private nonisolated final class CaptureProxy: RoomCaptureSessionDelegate, @unche
     func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: (any Error)?) { send(.ended(data, error)) }
 }
 
-private nonisolated extension CapturedRoom {
+nonisolated extension CapturedRoom {
     func scan(altitude: Double?) -> RoomScan {
         var names: [String] = []
         for s in sections { if let n = Self.name(s.label), !names.contains(n) { names.append(n) } }

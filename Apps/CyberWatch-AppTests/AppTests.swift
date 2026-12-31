@@ -121,6 +121,9 @@ final class AppTests: XCTestCase {
         first.pause(); await first.save(); first.disappear()
         let kept = try XCTUnwrap(a.survey.draft), before = first.area
         XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos); XCTAssertEqual(kept.place, .example); XCTAssertNotNil(first.map)
+        // La maquette en direct : le fauteuil reconnu, et ce qui n'a pas encore été vu.
+        let live = try XCTUnwrap(first.room)
+        XCTAssertEqual(live.items, [.chair]); XCTAssertGreaterThan(try XCTUnwrap(live.share), 0.3)
         // Comme après une fermeture de l'app : seul le disque compte.
         let next = FreeScanModel(a.survey, resuming: try XCTUnwrap(a.survey.archive.draft()))
         await next.appear()

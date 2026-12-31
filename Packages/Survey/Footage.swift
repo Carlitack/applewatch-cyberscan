@@ -47,7 +47,7 @@ public struct Footage: Sendable {
         guard let r = Straightener(frames, fresh: Set((1..<max(count, 1)).filter(isFresh)))?.solve(), r.after < r.before else { return nil }
         let v = Volume(voxel: voxel, reach: reach)
         for i in 0..<count { try Task.checkCancellation(); var f = frame(i); f.camera.pose = r.nudges[i].applied(to: f.camera.pose); v.add(f) }
-        return (v.skin().cleaned(), r.nudges)
+        return (v.skin().finished(voxel: voxel), r.nudges)
     }
 }
 
