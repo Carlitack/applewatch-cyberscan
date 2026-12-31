@@ -57,6 +57,7 @@ final class TapTests: XCTestCase {
             let b = app.buttons[button].firstMatch
             XCTAssertTrue(b.waitForExistence(timeout: 30), kind)
             XCTAssertTrue(b.isHittable, "le bouton principal doit être visible sans dérouler : \(visibleButtons())")
+            XCTAssertLessThanOrEqual(b.frame.maxY, app.frame.maxY + 1, "\(kind) : le bouton principal est coupé")
             XCTAssertTrue(app.staticTexts[text].exists || app.descendants(matching: .any)[text].exists, text)
             shot("plan3d-\(kind)")
         }

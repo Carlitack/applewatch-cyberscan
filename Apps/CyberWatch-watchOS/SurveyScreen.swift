@@ -19,12 +19,17 @@ struct SurveyScreen: View {
         .sheet(isPresented: $model.isNoting) { NoteSheet() }
     }
     @ViewBuilder private func state(_ s: SurveyStatus) -> some View {
-        if let a = s.advice {
+        // La flèche prend la place du symbole : le bouton principal reste entier à l'écran.
+        if let h = s.heading {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.up").font(.system(size: 30, weight: .heavy)).foregroundStyle(CW.orange).rotationEffect(.degrees(h)).animation(.snappy, value: h).frame(width: 36, height: 36).accessibilityHidden(true)
+                if let a = s.advice { Text(a).font(.footnote.bold()).fixedSize(horizontal: false, vertical: true) }
+            }
+        } else if let a = s.advice {
             Label(a, systemImage: s.isUrgent ? "exclamationmark.triangle.fill" : "info.circle").font(.footnote.bold())
                 .foregroundStyle(s.isUrgent ? .black : CW.secondary).padding(.horizontal, 10).padding(.vertical, 5)
                 .background(s.isUrgent ? CW.orange : .clear, in: .rect(cornerRadius: 12))
         }
-        if let h = s.heading { Image(systemName: "arrow.up").font(.system(size: 40, weight: .heavy)).foregroundStyle(CW.orange).rotationEffect(.degrees(h)).animation(.snappy, value: h).accessibilityHidden(true) }
         Text(s.title).font(.system(.title2, design: .rounded).bold().monospacedDigit()).foregroundStyle(s.stage == .closed ? .white : CW.tint).multilineTextAlignment(.center).minimumScaleFactor(0.6)
         Text(s.detail).font(.footnote).foregroundStyle(CW.secondary).multilineTextAlignment(.center)
         if s.stage == .working { ProgressView() }
