@@ -34,7 +34,7 @@ Une app native iPhone + Apple Watch : plans 3D au LiDAR avec leur marge d'erreur
 | **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
 | **Outils** | Radar Bluetooth avec guide « chaud / froid », réglages, diagnostic |
 
-**La précision d'abord** : après le scan, l'app remesure chaque mur sur des milliers de points du LiDAR, corrige la dérive du trajet et donne à chaque longueur sa propre marge. Une vraie mesure au mètre ajuste tout le plan. Les murs penchés, les bosses et les creux d'au moins 1 cm sont signalés et dessinés. Chiffres et méthode : [docs/PLAN3D.md](docs/PLAN3D.md).
+**La précision d'abord** : après le scan, l'app remesure chaque mur sur des milliers de points du LiDAR, corrige la dérive du trajet et donne à chaque longueur sa propre marge. Une vraie mesure au mètre ajuste tout le plan, ou tout le scan 3D. Les murs penchés, les bosses et les creux d'au moins 1 cm sont signalés et dessinés. Chiffres et méthode : [docs/PLAN3D.md](docs/PLAN3D.md).
 
 ### Sur l'Apple Watch
 

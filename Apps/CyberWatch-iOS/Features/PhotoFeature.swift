@@ -71,7 +71,7 @@ nonisolated enum Dresser {
 
     /// `isAligned` : les positions ont déjà été recalées, c'est une copie retouchée.
     static func dress(_ archive: SurveyArchive, _ c: Capture, _ skin: Skin, isAligned: Bool) throws {
-        let id = c.id, views = archive.viewpoints(id)
+        let id = c.id, shape = c.shape, views = archive.viewpoints(id, shape)
         guard views.count >= Painter.few else { return }
         // Plusieurs photos ouvertes à la fois, mais jamais toutes : seule la petite copie reste en mémoire.
         let lock = OSAllocatedUnfairLock(initialState: [Photo?](repeating: nil, count: views.count))
@@ -85,11 +85,11 @@ nonisolated enum Dresser {
         let photos = lock.withLock { $0.compactMap(\.self) }
         guard photos.count == views.count else { throw Unreadable() }
         let painter = Painter(archive.decor(id) ?? skin, photos: photos)
-        if !isAligned { painter.align(); try archive.save(painter.viewpoints(views), for: id) }
+        if !isAligned { painter.align(); try archive.save(painter.viewpoints(views), for: id, shape) }
         var pages: [Data] = []
         let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)), picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
         guard pages.allSatisfy({ !$0.isEmpty }) else { throw CocoaError(.fileWriteUnknown) }
-        try archive.save(p, pages: pages, for: id)
+        try archive.save(p, pages: pages, for: id, shape)
     }
 }
 
@@ -100,27 +100,27 @@ extension SurveyModel {
     func dress(_ c: Capture) async {
         let archive = archive
         do {
-            let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id) }.value
+            let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id, c.shape) }.value
             await dress(c, s, isAligned: archive.isRetouched(c.id)) { _ in }
         } catch { report(error.localizedDescription) }
     }
     /// Une copie retouchée reprend les photos de l'original.
     func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin) async {
-        await dress(c, skin, isAligned: true) { a in try a.copyPhotos(from: old.id, to: c.id, before: a.decor(old.id) ?? before) }
+        await dress(c, skin, isAligned: true) { a in try a.copyPhotos(from: old.id, old.shape, to: c.id, before: a.decor(old.id, old.shape) ?? before) }
     }
     private func dress(_ c: Capture, _ skin: Skin, isAligned: Bool, _ prepare: @escaping @Sendable (SurveyArchive) throws -> Void) async {
         let archive = archive
         do {
             try await Task.detached(priority: .userInitiated) { try prepare(archive); try Dresser.dress(archive, c, skin, isAligned: isAligned) }.value
-            guard archive.hasPainting(c.id) else { return }
-            let (p, images) = try await Self.painting(archive, c.id)
+            guard archive.hasPainting(c.id, c.shape) else { return }
+            let (p, images) = try await Self.painting(archive, c)
             if let t = SkinScene.thumbnail(p, images) { try archive.save(thumbnail: t, for: c.id) }
         } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }
     }
     /// L'habillage et ses images, décodées hors de l'écran.
-    static func painting(_ archive: SurveyArchive, _ id: UUID) async throws -> (Painting, [UIImage]) {
+    static func painting(_ archive: SurveyArchive, _ c: Capture) async throws -> (Painting, [UIImage]) {
         try await Task.detached(priority: .userInitiated) {
-            let (p, pages) = try archive.painting(id), images = pages.compactMap { UIImage(data: $0)?.preparingForDisplay() }
+            let (p, pages) = try archive.painting(c.id, c.shape), images = pages.compactMap { UIImage(data: $0)?.preparingForDisplay() }
             guard images.count == p.pages.count else { throw Dresser.Unreadable() }
             return (p, images)
         }.value
@@ -129,7 +129,7 @@ extension SurveyModel {
     func export(_ c: Capture, _ f: PhotoFormat) async -> ExportFile? {
         let archive = archive, safe = String(c.name.map { $0.isLetter || $0.isNumber || " ._-".contains($0) ? $0 : "-" }), url = ExportFile.folder.appending(path: safe + f.ending)
         do {
-            try await Task.detached(priority: .userInitiated) { try archive.export(c.id, f, to: url) }.value
+            try await Task.detached(priority: .userInitiated) { try archive.export(c, f, to: url) }.value
             return ExportFile(url: url)
         } catch { report(error.localizedDescription); return nil }
     }

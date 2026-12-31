@@ -132,6 +132,14 @@ final class AppTests: XCTestCase {
         for (seen, real) in [(c.size.x, 3.0), (c.size.y, 2.4), (c.size.z, 2.6)] { XCTAssertEqual(seen, real, accuracy: 0.035) }
         XCTAssertNil(a.survey.draft); XCTAssertNil(a.survey.archive.draft()); XCTAssertEqual(a.survey.archive.viewpoints(c.id).count, next.photos); XCTAssertTrue(a.survey.archive.hasPainting(c.id))
 
+        // Réglé au mètre ruban : les images du trajet ont servi puis disparu, la taille suit, et tout se retire.
+        await a.survey.straighten(c)
+        XCTAssertFalse(a.survey.archive.awaitsStraight(c.id))
+        let isRuled = await a.survey.rule(c.id, measured: 3.03, [V3(0, 1.2, 1.3), V3(3, 1.2, 1.3)], .distance), ruled = try XCTUnwrap(a.survey.capture(c.id))
+        XCTAssertTrue(isRuled); XCTAssertEqual(ruled.factor, 1.01, accuracy: 0.004); XCTAssertEqual(ruled.realSize.x, 3.03, accuracy: 0.035); XCTAssertTrue(a.survey.archive.hasPainting(c.id, ruled.shape))
+        let isUndone = await a.survey.unrule(c.id)
+        XCTAssertTrue(isUndone); XCTAssertEqual(a.survey.capture(c.id), c)
+
         // Complété un autre jour, puis abandonné : l'original ne change pas. Sans caméra, ARKit ne donne aucun repère : un faux fichier en tient lieu.
         XCTAssertFalse(a.survey.archive.canExtend(c.id))
         try Data([1]).write(to: a.survey.archive.skin(c.id).deletingLastPathComponent().appending(path: "reperes.bin"))

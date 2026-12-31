@@ -40,6 +40,15 @@ public struct Painting: Sendable, Equatable {
     /// Part de la surface vue sur une photo, et millimètres par pixel, en moyenne.
     public var covered = 0.0, grain = 0.0
     public init() {}
+    /// Agrandit ou réduit l'habillage avec sa surface.
+    public func scaled(_ k: Double) -> Painting {
+        guard k != 1 else { return self }
+        var out = self
+        let f = Float(k)
+        for i in positions.indices { out.positions[i] = positions[i] * f }
+        out.grain = grain * k
+        return out
+    }
 }
 
 /// Habille une surface avec les photos prises pendant le scan.

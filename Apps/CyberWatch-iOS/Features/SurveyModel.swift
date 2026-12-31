@@ -1,6 +1,7 @@
 import CoreMotion
 import CyberCore
 import Foundation
+import os
 import Survey
 import WatchBridge
 
@@ -25,6 +26,7 @@ final class SurveyModel {
     @ObservationIgnored private weak var station: (any SurveyStation)?
     @ObservationIgnored private var sent: SurveyStatus?
     @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var straightening: (id: UUID, task: Task<Void, Never>)?
     private let services: AppServices
     #if DEBUG
     @ObservationIgnored private var demonstration: ScanModel?
@@ -126,6 +128,43 @@ final class SurveyModel {
         c.name = String(n.prefix(60))
         services.attempt { try archive.save(c); captures[i] = c }
     }
+    /// Règle un scan sur une longueur prise au mètre ruban entre deux points, et passe au trajet redressé s'il existe. Le relevé d'origine reste intact.
+    func rule(_ id: UUID, measured: Double, _ points: [V3], _ kind: MeasureKind) async -> Bool {
+        if let c = capture(id) { await straighten(c) }
+        guard await change(id, { try $0.ruled($1, measured: measured, points, kind) }) else { return false }
+        if let c = capture(id), archive.awaitsPainting(id, c.shape) { await dress(c) }
+        return true
+    }
+    /// Revient au scan tel que l'iPhone l'a relevé.
+    func unrule(_ id: UUID) async -> Bool { await change(id) { try $0.unruled($1) } }
+    private func change(_ id: UUID, _ body: @escaping @Sendable (SurveyArchive, Capture) throws -> Capture) async -> Bool {
+        guard let old = capture(id) else { return false }
+        let archive = archive
+        do {
+            let c = try await Task.detached(priority: .userInitiated) { let c = try body(archive, old); try archive.save(c); return c }.value
+            guard let i = captures.firstIndex(where: { $0.id == id }) else { return false }
+            captures[i] = c
+            return true
+        } catch { report(error.localizedDescription); return false }
+    }
+    /// Prépare la version au trajet redressé, pendant qu'on regarde le scan. Reprend un calcul interrompu.
+    func straighten(_ c: Capture) async {
+        let before = straightening
+        if let before, before.id == c.id, !before.task.isCancelled { return await before.task.value }
+        guard archive.awaitsStraight(c.id) else { return }
+        let archive = archive, reach = FreeScanModel.Fineness.nearest(c.voxel).reach
+        let t = Task.detached(priority: .utility) {
+            await before?.task.value
+            do { try archive.straighten(c, reach: reach) }
+            catch is CancellationError {}
+            catch { Logger(subsystem: "com.carlitack.cyberwatch", category: "scan").error("Trajet non redressé : \(error.localizedDescription)") }
+        }
+        straightening = (c.id, t)
+        await t.value
+        if straightening?.task == t { straightening = nil }
+    }
+    /// Un nouveau scan a besoin de tout l'iPhone. Le calcul reprendra à l'ouverture de l'ancien.
+    func holdStraightening() { straightening?.task.cancel() }
     func deleteCapture(_ id: UUID) { services.attempt { try archive.deleteCapture(id); captures.removeAll { $0.id == id } } }
 
     // MARK: Mesures

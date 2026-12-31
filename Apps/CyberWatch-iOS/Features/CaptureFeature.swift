@@ -115,7 +115,7 @@ private struct FreeScanScreen: View {
 
 extension Capture {
     /// Largeur × profondeur × hauteur, la plus grande des deux premières d'abord.
-    var dimensions: String { "\(Units.number(max(size.x, size.z), 2)) × \(Units.number(min(size.x, size.z), 2)) × \(Units.metres(size.y))" }
+    var dimensions: String { let s = realSize; return "\(Units.number(max(s.x, s.z), 2)) × \(Units.number(min(s.x, s.z), 2)) × \(Units.metres(s.y))" }
 }
 
 struct CaptureRow: View {
@@ -144,6 +144,9 @@ struct CaptureView: View {
     @State private var isRenaming = false
     @State private var isDeleting = false
     @State private var isKeeping = false
+    @State private var isRuling = false
+    @State private var actual = ""
+    @State private var isSettling = false
     @State private var file: ExportFile?
     @State private var isExporting = false
     @State private var isEditing = false
@@ -177,7 +180,8 @@ struct CaptureView: View {
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
             } label: { Label("Plus", systemImage: "ellipsis") }
         }
-        .task { await scene.load(app.survey.archive, c) }
+        // Le trajet se redresse pendant qu'on regarde : la version est prête quand on règle la taille au mètre ruban.
+        .task { await scene.load(app.survey.archive, c); await app.survey.straighten(c) }
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
@@ -193,8 +197,25 @@ struct CaptureView: View {
             Button("Garder") { if let m = scene.measure { app.survey.keep(m, name: name); scene.clear() } }
             Button("Annuler", role: .cancel) {}
         }
+        .alert("Longueur au mètre ruban", isPresented: $isRuling) {
+            TextField("En mètres, par exemple 4,25", text: $actual).keyboardType(.decimalPad)
+            Button("Régler le scan") { rule() }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("Le scan donne \(Units.number(scene.length ?? 0, 3)) m. Tout le scan sera mis à la bonne taille. Choisissez la plus longue distance possible, d'un mur à celui d'en face.") }
         .confirmationDialog("Supprimer ce scan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { app.survey.deleteCapture(id); dismiss() }
+        }
+    }
+    private func rule() {
+        guard scene.length != nil, let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Écrivez la longueur en mètres, par exemple 4,25.") }
+        let points = scene.points, kind = scene.kind
+        settle { await app.survey.rule(id, measured: v, points, kind) }
+    }
+    private func settle(_ change: @escaping () async -> Bool) {
+        isSettling = true
+        Task {
+            if await change(), let c = app.survey.capture(id) { await scene.reload(app.survey.archive, c) }
+            isSettling = false
         }
     }
     private func complete(_ c: Capture) {
@@ -217,6 +238,15 @@ struct CaptureView: View {
                 }
                 if !scene.points.isEmpty { Button("Effacer") { scene.clear() } }
             }.frame(minHeight: 36)
+            if isSettling { HStack { ProgressView(); Text("Réglage du scan…").font(.callout) } }
+            else if scene.length != nil { Button("J'ai mesuré cette longueur", systemImage: "ruler") { actual = ""; isRuling = true }.buttonStyle(.bordered) }
+            else if let k = c.scale {
+                HStack {
+                    Label("\(c.isStraight == true ? "Trajet redressé, réglé" : "Réglé") au mètre ruban : \(k < 1 ? "−" : "+")\(Units.number(abs(k - 1) * 100, 2)) %", systemImage: "ruler").font(.caption).foregroundStyle(CW.secondary)
+                    Spacer()
+                    Button("Retirer") { settle { await app.survey.unrule(id) } }.font(.caption)
+                }
+            }
             Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             if scene.awaitsPhotos {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
@@ -225,7 +255,7 @@ struct CaptureView: View {
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
                 Slider(value: $scene.cut, in: 0.02...1).accessibilityLabel("Hauteur de coupe")
-                Text(scene.cut >= 1 ? "Entier" : Units.metres(c.size.y * scene.cut)).font(.caption.monospacedDigit()).foregroundStyle(CW.secondary).frame(width: 56, alignment: .trailing)
+                Text(scene.cut >= 1 ? "Entier" : Units.metres(c.realSize.y * scene.cut)).font(.caption.monospacedDigit()).foregroundStyle(CW.secondary).frame(width: 56, alignment: .trailing)
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }
@@ -305,7 +335,7 @@ struct CaptureEditView: View {
             let s = await scene.edited()
             if s.isEmpty { app.survey.report("Il ne reste rien à garder.") }
             else {
-                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn)
+                let c = Capture(name: "\(String(capture.name.prefix(48))) (retouché)", skin: s, voxel: capture.voxel, turn: capture.turn, scale: capture.scale)
                 if await app.survey.store(c, s, thumbnail: SkinScene.thumbnail(s)) {
                     if let whole = scene.original { await app.survey.dress(c, s, from: capture, before: whole) }
                     dismiss()
@@ -355,7 +385,8 @@ final class SkinScene {
     func load(_ archive: SurveyArchive, _ c: Capture, withPhotos: Bool = true) async {
         guard skin == nil else { return }
         do {
-            let s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id) }.value
+            // La retouche travaille sur le scan brut : la copie garde le réglage au mètre ruban à part.
+            let k = withPhotos ? c.factor : 1, s = try await Task.detached(priority: .userInitiated) { try archive.loadSkin(c.id, c.shape).scaled(k) }.value
             if withPhotos { await takePhotos(archive, c) }
             skin = s; original = s; voxel = c.voxel; bounds = s.bounds
             let (scene, camera, middle) = Self.stage(s, body)
@@ -375,14 +406,20 @@ final class SkinScene {
         } catch { problem = error.localizedDescription }
     }
 
+    /// Relit le scan après un réglage au mètre ruban.
+    func reload(_ archive: SurveyArchive, _ c: Capture) async {
+        points = []; marks.childNodes.forEach { $0.removeFromParentNode() }
+        skin = nil; forms = [:]; undone = []
+        await load(archive, c)
+    }
     /// Un habillage absent ou abîmé n'empêche pas de voir le scan.
     private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
-        if archive.hasPainting(c.id), let (p, images) = try? await SurveyModel.painting(archive, c.id) {
-            forms[.photos] = Self.form(p, images)
+        if archive.hasPainting(c.id, c.shape), let (p, images) = try? await SurveyModel.painting(archive, c) {
+            forms[.photos] = Self.form(p.scaled(c.factor), images)
+            if !hasPhotos { look = .photos }
             hasPhotos = true
-            look = .photos
         }
-        awaitsPhotos = archive.awaitsPainting(c.id)
+        awaitsPhotos = archive.awaitsPainting(c.id, c.shape)
     }
     func pose(_ survey: SurveyModel, _ c: Capture) async {
         isPosing = true
@@ -451,7 +488,10 @@ final class SkinScene {
         let size = points.map { let e = $0 - f; return (e * e).sum().squareRoot() }.max() ?? 0
         return Measure(kind, points.map { Shot(position: $0, spread: voxel / 2, range: max(1.5, size / 2)) })
     }
+    /// Longueur que l'on peut vérifier au mètre ruban : d'un mur à celui d'en face si c'est le cas, sinon entre les deux points.
+    private(set) var length: Double?
     private func mark() {
+        length = kind == .distance || kind == .height ? measure.flatMap { m in skin?.span(points[0], points[1]) ?? m.value } : nil
         marks.childNodes.forEach { $0.removeFromParentNode() }
         let green = UIColor(CW.green)
         for p in points { marks.addChildNode(MeterModel.ball(p, green)) }

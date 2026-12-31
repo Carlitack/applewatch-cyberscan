@@ -70,6 +70,9 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var nudge = Nudge()
     @ObservationIgnored private var sightings: [DepthFrame] = []
     @ObservationIgnored private var sightedAt: TimeInterval = 0
+    /// Dernière image du trajet gardée, et vrai juste après un recalage.
+    @ObservationIgnored private var moment: Int?
+    @ObservationIgnored private var isFresh = false
     #if DEBUG
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var shift = V3.zero
@@ -147,11 +150,11 @@ final class FreeScanModel: SurveyStation {
     private func reopen(_ d: Draft) async {
         phase = .working("Ouverture du scan")
         fineness = Fineness(rawValue: d.fineness) ?? .room
-        let volume = survey.archive.draftVolume, map = survey.archive.draftMap
+        let volume = survey.archive.draftVolume, map = survey.archive.draftMap, footage = survey.archive.draftFootage
         do {
-            let b = try await Task.detached(priority: .userInitiated) { try SkinBuilder(contentsOf: volume) }.value, r = await b.progress()
+            let b = try await Task.detached(priority: .userInitiated) { try SkinBuilder(contentsOf: volume, footage: footage) }.value, r = await b.progress()
             for t in r.tiles { show(t) }
-            area = r.area; builder = b
+            area = r.area; builder = b; moment = r.moment
         } catch { problem = "Ce scan ne peut pas être relu : \(error.localizedDescription)"; draft = nil; phase = .ready; return }
         landmarks = await Task.detached(priority: .userInitiated) { Landmarks((try? Data(contentsOf: map)).flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: $0) }) }.value.map
         elapsed = d.elapsed; photos = d.views.count; nudge = d.nudge ?? Nudge()
@@ -214,7 +217,9 @@ final class FreeScanModel: SurveyStation {
             do { try survey.archive.startDraft() } catch { problem = "L'iPhone refuse d'écrire : \(error.localizedDescription)"; return }
             let d = Draft(fineness: fineness.rawValue)
             draft = d; survey.saved(d); savedAt = Date()
-            builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach)
+            // Les images du trajet pèsent jusqu'à 900 Mo, le temps du scan.
+            builder = SkinBuilder(voxel: fineness.voxel, reach: fineness.reach, footage: Self.freeSpace > 3_000_000_000 ? survey.archive.draftFootage : nil)
+            survey.holdStraightening()
             picker = fineness.picker
         }
         phase = .scanning
@@ -249,8 +254,11 @@ final class FreeScanModel: SurveyStation {
         var f = ExampleRoom().frame(i)
         f.camera.pose.center += shift
         if isPlacing { return place(f) }
-        feed(f)
-        if keepsPhotos { shoot { await $0.add(ExampleRoom().photo(i)) } }
+        feed(f, at: Double(i))
+        if keepsPhotos {
+            let m = nextMoment
+            shoot { var p = ExampleRoom().photo(i); p.view.moment = m; return await $0.add(p) }
+        }
     }
     #endif
     func finish() async {
@@ -267,8 +275,9 @@ final class FreeScanModel: SurveyStation {
             phase = .paused
             return
         }
-        let old = draft?.source.flatMap { survey.capture($0) }?.name
-        let c = Capture(name: old.map { String("\($0), complété".prefix(60)) } ?? "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn)
+        // Un scan complété garde le réglage au mètre ruban de l'original : c'est le même volume.
+        let old = draft?.source.flatMap { survey.capture($0) }
+        let c = Capture(name: old.map(\.name).map { String("\($0), complété".prefix(60)) } ?? "Scan du \(Date().formatted(.dateTime.day().month().hour().minute()))", skin: skin, voxel: Double(fineness.voxel), turn: turn, scale: old?.shape == .scanned ? old?.scale : nil)
         if await survey.store(c, skin, thumbnail: SkinScene.thumbnail(skin)) {
             // La surface est à l'abri : la caméra et la mémoire du scan ne servent plus.
             view.session.pause()
@@ -303,11 +312,12 @@ final class FreeScanModel: SurveyStation {
         let k = f.camera.intrinsics, size = f.camera.imageResolution
         if keepsPhotos, !isShooting, picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) {
             // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.
-            let v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height)), h = PhotoAlbum.Held(buffer: f.capturedImage)
-            shoot { await $0.add(h, v) }
+            var v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height)), h = PhotoAlbum.Held(buffer: f.capturedImage)
+            v.moment = nextMoment
+            shoot { [v] in await $0.add(h, v) }
         }
         guard !isBusy, let d = DepthFrame(f) else { return }
-        feed(d)
+        feed(d, at: f.timestamp)
     }
     /// Une photo à la fois : ARKit s'arrête si l'app retient trop d'images.
     private func shoot(_ take: @escaping @Sendable (PhotoAlbum) async -> Int) {
@@ -334,24 +344,27 @@ final class FreeScanModel: SurveyStation {
             isBusy = false
             guard let found = answer, isPlacing else { return }
             let n = found.after(nudge)
-            nudge = n; isPlacing = false; sightings = []; problem = nil; last = nil
+            nudge = n; isPlacing = false; isFresh = true; sightings = []; problem = nil; last = nil
             let o = n.undone(.zero), x = n.undone(V3(1, 0, 0)) - o, y = n.undone(V3(0, 1, 0)) - o, z = n.undone(V3(0, 0, 1)) - o
             func column(_ v: V3, _ w: Float) -> SIMD4<Float> { SIMD4(Float(v.x), Float(v.y), Float(v.z), w) }
             drawing.simdTransform = simd_float4x4(column(x, 0), column(y, 0), column(z, 0), column(o, 1))
             set(nil)
         }
     }
-    private func feed(_ raw: DepthFrame) {
+    /// Image du trajet que suivra la photo prise maintenant.
+    private var nextMoment: Int? { moment.map { isFresh ? $0 + 1 : $0 } }
+    private func feed(_ raw: DepthFrame, at time: TimeInterval) {
         guard let builder else { return }
         var d = raw
         d.camera.pose = nudge.applied(to: raw.camera.pose)
         isBusy = true
-        let isDrawing = drawnAt.timeIntervalSinceNow < -0.4
+        let isDrawing = drawnAt.timeIntervalSinceNow < -0.4, isFirst = isFresh
         building = Task { [weak self] in
-            let r = await builder.add(d, isDrawing: isDrawing)
+            let r = await builder.add(d, at: time, isFresh: isFirst, isDrawing: isDrawing)
             guard let self else { return }
             isBusy = false
-            isFull = r.isFull
+            if isFirst { isFresh = false }
+            isFull = r.isFull; moment = r.moment
             guard isDrawing else { return }
             drawnAt = Date()
             area = r.area
@@ -446,25 +459,38 @@ nonisolated struct SkinTile: Sendable {
 
 /// Construit la surface hors de l'écran, une image à la fois.
 private actor SkinBuilder {
-    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile] }
+    nonisolated struct Progress: Sendable { var isFull: Bool, area: Double, tiles: [SkinTile], moment: Int? }
     private var volume: Volume
     private var areas: [SIMD3<Int32>: Double] = [:]
-    init(voxel: Float, reach: Float) { volume = Volume(voxel: voxel, reach: reach) }
-    /// Reprend un volume enregistré.
-    init(contentsOf url: URL) throws { volume = try Volume(contentsOf: url) }
+    /// Images du trajet, pour le redresser à la fin. Toutes, ou aucune.
+    private var footage: FootageWriter?
+    private var keptAt = -Double.infinity, wasCut = false
+    init(voxel: Float, reach: Float, footage url: URL?) { volume = Volume(voxel: voxel, reach: reach); footage = url.map(FootageWriter.init) }
+    /// Reprend un volume enregistré, et ses images si elles ont été gardées depuis le début.
+    init(contentsOf url: URL, footage images: URL) throws {
+        volume = try Volume(contentsOf: url)
+        if FileManager.default.fileExists(atPath: images.path) { footage = FootageWriter(images) }
+    }
     func write(to url: URL) throws { try volume.write(to: url) }
     func settle(_ f: [DepthFrame]) -> Nudge? { volume.settle(f)?.nudge }
 
-    func add(_ f: DepthFrame, isDrawing: Bool) -> Progress {
+    /// `isFresh` : première image après un recalage.
+    func add(_ f: DepthFrame, at time: TimeInterval, isFresh: Bool, isDrawing: Bool) -> Progress {
         volume.add(f)
-        return isDrawing ? progress() : Progress(isFull: volume.isFull, area: 0, tiles: [])
+        wasCut = wasCut || isFresh
+        if let w = footage, wasCut || time < keptAt || time - keptAt > Footage.pace - 0.03 {
+            keptAt = time
+            if (try? w.append(f, isFresh: wasCut)) == true { wasCut = false } else { w.discard(); footage = nil }
+        }
+        return isDrawing ? progress() : Progress(isFull: volume.isFull, area: 0, tiles: [], moment: moment)
     }
+    private var moment: Int? { footage.flatMap { $0.count > 0 ? $0.count - 1 : nil } }
     func progress() -> Progress {
         let changes = volume.updates()
         for c in changes { areas[c.region] = c.skin.area }
-        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) })
+        return Progress(isFull: volume.isFull, area: areas.values.reduce(0, +), tiles: changes.map { SkinTile($0.region, $0.skin) }, moment: moment)
     }
-    func clear() { volume = Volume(voxel: 1); areas = [:] }
+    func clear() { volume = Volume(voxel: 1); areas = [:]; footage = nil }
     /// La surface nettoyée, alignée sur les murs, et l'angle dont elle a tourné.
     func finish() -> (Skin, Float) { let s = volume.skin().cleaned(), a = s.wallAngle; return (s.turned(-a), -a) }
 }

@@ -63,7 +63,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(new.viewpoints(copy.id), views); XCTAssertEqual(new.decor(copy.id)?.positions.count, s.positions.count)
         for f in PhotoFormat.allCases {
             let u = root.appending(path: "x" + f.ending)
-            try new.export(c.id, f, to: u)
+            try new.export(c, f, to: u)
             let d = try Data(contentsOf: u)
             if f == .glb { XCTAssertEqual(d.prefix(4), Data("glTF".utf8)) } else { XCTAssertGreaterThan(try Zip.entries(d).count, 1) }
         }

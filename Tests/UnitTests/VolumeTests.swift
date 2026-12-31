@@ -109,6 +109,25 @@ final class VolumeTests: XCTestCase {
         XCTAssertEqual(Skin().wallAngle, 0)
     }
 
+    /// À 1 cm de détail, le bruit du LiDAR fait pencher chaque triangle de plusieurs degrés. La pièce, elle, doit rester droite :
+    /// un demi-degré de travers ajoute 2 cm aux dimensions affichées.
+    func testNoisyWallsAreStillSquaredUp() {
+        var s = Skin(), seed: UInt32 = 7
+        func noise() -> Float { seed = seed &* 1_664_525 &+ 1_013_904_223; return Float(seed >> 16) / 65_536 * 0.006 - 0.003 }
+        let size = F3(3, 1.2, 2.6)
+        for (origin, along, inward) in [(F3(0, 0, 0), F3(1, 0, 0), F3(0, 0, 1)), (F3(3, 0, 0), F3(0, 0, 1), F3(-1, 0, 0)), (F3(3, 0, 2.6), F3(-1, 0, 0), F3(0, 0, -1)), (F3(0, 0, 2.6), F3(0, 0, -1), F3(1, 0, 0))] {
+            let w = Int((abs(along.x) > 0 ? size.x : size.z) * 100), h = Int(size.y * 100), first = UInt32(s.positions.count)
+            for v in 0...h { for u in 0...w { s.positions.append(origin + along * (Float(u) / 100) + F3(0, Float(v) / 100, 0) + inward * noise()) } }
+            for v in 0..<h { for u in 0..<w { let a = first + UInt32(v * (w + 1) + u), b = a + UInt32(w + 1); s.triangles += [a, a + 1, b, a + 1, b + 1, b] } }
+        }
+        s.normals = [F3](repeating: F3(0, 1, 0), count: s.positions.count); s.colours = [SIMD4<UInt8>](repeating: .zero, count: s.positions.count)
+        for degrees in [Float(0), 0.4, 12.5, -31.2, 44.5] {
+            let t = s.turned(degrees * .pi / 180), back = t.turned(-t.wallAngle).bounds, d = back.max - back.min
+            XCTAssertEqual(t.wallAngle * 180 / .pi, degrees, accuracy: 0.05)
+            XCTAssertEqual(d.x, 3, accuracy: 0.02); XCTAssertEqual(d.z, 2.6, accuracy: 0.02)
+        }
+    }
+
     func testCropAndEraserKeepOnlyWhatIsAsked() {
         let v = Volume(voxel: 0.03)
         ExampleRoom().scan(into: v)

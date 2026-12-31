@@ -44,25 +44,53 @@ public struct Skin: Sendable, Equatable {
     /// Angle des murs avec les axes, en radians, de -45° à 45°. Nul si aucune direction ne domine.
     public var wallAngle: Float {
         // Surface tournée vers chaque degré, à 90° près : les murs d'une pièce tombent au même endroit.
-        var bins = [Double](repeating: 0, count: 90), sides: [(angle: Double, area: Double)] = []
+        var bins = [Double](repeating: 0, count: 90), sides: [(at: Int, turn: Int, angle: Double, area: Double)] = []
         let quarter = Double.pi / 2
         for i in stride(from: 0, to: triangles.count, by: 3) {
             let a = positions[Int(triangles[i])], n = crossed(positions[Int(triangles[i + 1])] - a, positions[Int(triangles[i + 2])] - a), l = length(n)
             guard l > 0, abs(n.y) < 0.2 * l else { continue }
-            let t = atan2(Double(n.z), Double(n.x)), m = t - (t / quarter).rounded(.down) * quarter
-            bins[min(89, Int(m / quarter * 90))] += Double(l); sides.append((m, Double(l)))
+            let t = atan2(Double(n.z), Double(n.x)), q = (t / quarter).rounded(.down), m = t - q * quarter
+            bins[min(89, Int(m / quarter * 90))] += Double(l); sides.append((i, Int(q) + 4, m, Double(l)))
         }
-        func around(_ i: Int) -> Double { (-2...2).reduce(0.0) { $0 + bins[(i + $1 + 90) % 90] } }
+        // Fenêtre large : au centimètre près, le bruit étale les triangles d'un même mur sur une vingtaine de degrés.
+        func around(_ i: Int) -> Double { (-6...6).reduce(0.0) { $0 + bins[(i + $1 + 90) % 90] * Double(7 - abs($1)) } }
         let total = bins.reduce(0, +), peak = (0..<90).max { around($0) < around($1) } ?? 0
-        guard total > 0, around(peak) > 0.15 * total else { return 0 }
+        guard total > 0 else { return 0 }
         let middle = (Double(peak) + 0.5) / 90 * quarter
-        var sum = 0.0, weight = 0.0
-        for s in sides {
-            var e = s.angle - middle
-            if e > quarter / 2 { e -= quarter } else if e < -quarter / 2 { e += quarter }
-            if abs(e) < 0.05 { sum += e * s.area; weight += s.area }
+        // Un petit triangle penche au gré du bruit. Un morceau de mur de 50 cm, lui, a une direction sûre : celle de la ligne qu'il trace au sol.
+        struct Piece: Hashable { var x: Int32, y: Int32, z: Int32, side: Int }
+        var pieces: [Piece: (w: Double, x: Double, z: Double, xx: Double, zz: Double, xz: Double)] = [:]
+        for t in sides {
+            let q = ((t.angle - middle) / quarter).rounded(), i = t.at
+            guard abs(t.angle - middle - q * quarter) < 0.35 else { continue }
+            let p = (positions[Int(triangles[i])] + positions[Int(triangles[i + 1])] + positions[Int(triangles[i + 2])]) / 3, x = Double(p.x), z = Double(p.z)
+            func cell(_ v: Float) -> Int32 { Int32((v / 0.5).rounded(.down)) }
+            let key = Piece(x: cell(p.x), y: cell(p.y), z: cell(p.z), side: (t.turn + Int(q) + 4) % 4)
+            var e = pieces[key] ?? (0, 0, 0, 0, 0, 0)
+            e.w += t.area; e.x += t.area * x; e.z += t.area * z; e.xx += t.area * x * x; e.zz += t.area * z * z; e.xz += t.area * x * z
+            pieces[key] = e
         }
-        let t = middle + (weight > 0 ? sum / weight : 0)
+        var turns: [(e: Double, w: Double)] = []
+        for e in pieces.values {
+            let x = e.x / e.w, z = e.z / e.w, xx = e.xx / e.w - x * x, zz = e.zz / e.w - z * z, xz = e.xz / e.w - x * z, half = (xx + zz) / 2, spread = ((xx - zz) * (xx - zz) / 4 + xz * xz).squareRoot()
+            // Assez long, et assez mince : ni un bord, ni deux surfaces l'une devant l'autre.
+            guard half + spread > 0.005, half - spread < 0.000_15 else { continue }
+            let a = atan2(2 * xz, xx - zz) / 2 - middle
+            turns.append((a - (a / quarter).rounded() * quarter, e.w))
+        }
+        guard !turns.isEmpty else { return 0 }
+        turns.sort { $0.e < $1.e }
+        var left = turns.reduce(0) { $0 + $1.w } / 2, best = turns[0].e
+        for t in turns { best = t.e; left -= t.w; if left <= 0 { break } }
+        for _ in 0..<3 {
+            var sum = 0.0, weight = 1e-12
+            for t in turns where abs(t.e - best) < 0.02 { sum += t.e * t.w; weight += t.w }
+            if sum != 0 { best = sum / weight }
+        }
+        // Un objet rond ou un rocher n'a pas de mur : mieux vaut alors ne rien tourner.
+        let flat = turns.reduce(0) { $0 + $1.w }, agreed = turns.reduce(0) { $0 + (abs($1.e - best) < 0.035 ? $1.w : 0) }
+        guard flat > 0.1 * total, agreed > 0.3 * flat else { return 0 }
+        let t = middle + best
         return Float(t > quarter / 2 ? t - quarter : t)
     }
     /// Tourne autour de la verticale, de l'axe x vers l'axe z.
@@ -73,6 +101,46 @@ public struct Skin: Sendable, Equatable {
         var out = self
         for i in positions.indices { out.positions[i] = turn(positions[i]); out.normals[i] = turn(normals[i]) }
         return out
+    }
+    /// Agrandit ou réduit, pour suivre une longueur prise au mètre ruban.
+    public func scaled(_ k: Double) -> Skin {
+        guard k != 1 else { return self }
+        var out = self
+        let f = Float(k)
+        for i in positions.indices { out.positions[i] = positions[i] * f }
+        return out
+    }
+    /// Le même endroit sur une autre version du scan : le point le plus proche, à moins de 30 cm, sur une surface tournée du même côté.
+    func counterpart(of p: V3, on other: Skin) -> V3? {
+        let o = F3(Float(p.x), Float(p.y), Float(p.z))
+        func nearest(_ s: Skin, _ limit: Float, _ isFine: (F3) -> Bool) -> Int? {
+            var best = limit * limit, found: Int?
+            for i in s.positions.indices { let e = s.positions[i] - o, d = dotted(e, e); if d < best, isFine(s.normals[i]) { best = d; found = i } }
+            return found
+        }
+        guard let k = nearest(other, 0.1, { _ in true }) else { return nil }
+        let n = other.normals[k]
+        return nearest(self, 0.3) { dotted($0, n) > 0.9 }.map { let q = positions[$0]; return V3(Double(q.x), Double(q.y), Double(q.z)) }
+    }
+    /// Distance d'un mur à celui d'en face, comme un mètre ruban tendu bien droit, même si les points touchés ne sont pas exactement face à face.
+    /// Vide si les deux endroits ne sont pas plats et face à face.
+    public func span(_ a: V3, _ b: V3) -> Double? {
+        func f(_ v: V3) -> F3 { F3(Float(v.x), Float(v.y), Float(v.z)) }
+        let ends = [f(a), f(b)]
+        var place = [V3.zero, .zero], look = [V3.zero, .zero], n = [0.0, 0]
+        for i in positions.indices { for k in 0..<2 {
+            let e = positions[i] - ends[k]
+            guard dotted(e, e) < 0.01 else { continue }
+            let p = positions[i], q = normals[i]
+            place[k] += V3(Double(p.x), Double(p.y), Double(p.z)); look[k] += V3(Double(q.x), Double(q.y), Double(q.z)); n[k] += 1
+        } }
+        guard n[0] >= 12, n[1] >= 12 else { return nil }
+        let u = look[0] / n[0], v = look[1] / n[1], lu = norm(u), lv = norm(v)
+        // Autour d'un bord ou d'un objet, les directions se contredisent. Face à face : moins de 6 degrés d'écart.
+        guard lu > 0.98, lv > 0.98, dot(u, v) / (lu * lv) < -0.995 else { return nil }
+        let axis = u / lu - v / lv, way = place[1] / n[1] - place[0] / n[0], d = dot(way, axis) / norm(axis)
+        // Les faces se regardent, et les deux points sont presque l'un devant l'autre.
+        return d > 0 && d > norm(way) * 0.94 ? d : nil
     }
     /// Ne garde que ce qui est dans la boîte.
     public func cropped(low: F3, high: F3) -> Skin { kept { let p = positions[$0]; return all(low .<= p) && all(p .<= high) } }

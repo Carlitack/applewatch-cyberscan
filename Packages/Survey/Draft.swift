@@ -258,6 +258,8 @@ extension SurveyArchive {
     public var draftVolume: URL { draftFolder.appending(path: "volume.cwvol") }
     /// Repères d'ARKit, pour retrouver l'endroit.
     public var draftMap: URL { draftFolder.appending(path: "reperes.bin") }
+    /// Images de profondeur, pour redresser le trajet une fois le scan terminé.
+    public var draftFootage: URL { draftFolder.appending(path: "images.cwim") }
     public func save(draftMap d: Data) throws { try write(d, to: draftMap) }
     public func draftPhoto(_ i: Int) -> URL { draftFolder.appending(path: "photo-\(Self.number(i)).jpg") }
 
@@ -289,6 +291,7 @@ extension SurveyArchive {
             if FileManager.default.fileExists(atPath: b.path) { try FileManager.default.removeItem(at: b) }
             try FileManager.default.moveItem(at: a, to: b); try keepLocal(b)
         }
+        try keepFootage(for: id)
         try deleteDraft()
     }
     /// Rouvre un scan fini comme brouillon. Le scan lui-même n'est pas touché.
@@ -302,5 +305,82 @@ extension SurveyArchive {
         let d = Draft(fineness: fineness, area: c.area, views: back, source: c.id)
         try save(d)
         return d
+    }
+}
+
+// MARK: Trajet redressé
+
+/// À la fin d'un scan, une seconde version est préparée, au trajet redressé. Elle ne remplace l'original qu'avec une longueur prise au mètre ruban :
+/// contre un laser, l'une sans l'autre n'améliore pas l'écart médian.
+extension SurveyArchive {
+    private func footage(_ id: UUID) -> URL { home(id, .straight).appending(path: "images.cwim") }
+    /// Positions des photos avant tout recalage.
+    private func before(_ id: UUID) -> URL { home(id, .straight).appending(path: "avant.json") }
+    func keepFootage(for id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: draftFootage.path) else { return }
+        let h = home(id, .straight)
+        if FileManager.default.fileExists(atPath: h.path) { try FileManager.default.removeItem(at: h) }
+        try FileManager.default.createDirectory(at: h, withIntermediateDirectories: true)
+        try write(JSONEncoder().encode(viewpoints(id)), to: before(id))
+        try FileManager.default.moveItem(at: draftFootage, to: footage(id)); try keepLocal(footage(id))
+    }
+    /// Images gardées, calcul pas encore fait ou interrompu.
+    public func awaitsStraight(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: footage(id).path) }
+    public func hasStraight(_ id: UUID) -> Bool { !awaitsStraight(id) && FileManager.default.fileExists(atPath: skin(id, .straight).path) }
+
+    /// Prépare le scan au trajet redressé, puis efface les images. Long : à lancer hors de l'écran. Faux si rien ne s'améliore.
+    @discardableResult
+    public func straighten(_ c: Capture, reach: Float) throws -> Bool {
+        let id = c.id, tries = home(id, .straight).appending(path: "essais")
+        guard awaitsStraight(id) else { return hasStraight(id) }
+        // Un calcul que l'iPhone a arrêté deux fois ne sera pas plus léger la troisième.
+        let n = (try? Data(contentsOf: tries).count) ?? 0, turn = c.turn ?? 0
+        try write(Data(count: n + 1), to: tries)
+        do {
+            guard n < 2, let f = Footage(contentsOf: footage(id)), let r = try f.straightened(voxel: Float(c.voxel), reach: reach), r.skin.triangles.count >= 900 else {
+                try FileManager.default.removeItem(at: home(id, .straight))
+                return false
+            }
+            try keep(r.skin, r.nudges, for: id, turn: turn)
+        } catch let e as CancellationError { try? FileManager.default.removeItem(at: tries); throw e }
+        try? FileManager.default.removeItem(at: tries)
+        return true
+    }
+    private func keep(_ skin: Skin, _ nudges: [Nudge], for id: UUID, turn: Float) throws {
+        // Une photo suit la dernière image gardée avant elle.
+        let views = Self.views(before(id)).map { v -> Viewpoint in
+            var w = v.turned(-turn)
+            w.camera.pose = nudges[max(0, min(nudges.count - 1, v.moment ?? 0))].applied(to: w.camera.pose)
+            return w.turned(turn)
+        }
+        try save(views, for: id, .straight)
+        try write(skin.turned(turn).data(.ply), to: self.skin(id, .straight))
+        // Les images en dernier : tant qu'elles sont là, le calcul est à refaire.
+        try? FileManager.default.removeItem(at: before(id))
+        try FileManager.default.removeItem(at: footage(id))
+    }
+
+    /// Règle un scan sur une longueur prise au mètre ruban entre deux points du scan montré, et passe au trajet redressé s'il existe.
+    public func ruled(_ c: Capture, measured: Double, _ points: [V3], _ kind: MeasureKind) throws -> Capture {
+        guard points.count >= 2 else { throw Capture.RulerError.short }
+        func length(_ s: Skin, _ a: V3, _ b: V3) -> Double { s.span(a, b) ?? (kind == .height ? abs(b.y - a.y) : norm(b - a)) }
+        let shown = try loadSkin(c.id, c.shape).scaled(c.factor)
+        if c.shape == .scanned, hasStraight(c.id) {
+            let raw = try loadSkin(c.id, .straight), s = raw.scaled(c.factor)
+            if let a = s.counterpart(of: points[0], on: shown), let b = s.counterpart(of: points[1], on: shown) {
+                var out = try c.ruled(measured: measured, seen: length(s, a, b))
+                out.isStraight = true
+                out.describe(raw)
+                return out
+            }
+        }
+        return try c.ruled(measured: measured, seen: length(shown, points[0], points[1]))
+    }
+    /// Revient au scan tel que l'iPhone l'a relevé.
+    public func unruled(_ c: Capture) throws -> Capture {
+        var out = c
+        out.scale = nil
+        if c.isStraight == true { out.isStraight = nil; out.describe(try loadSkin(c.id)) }
+        return out
     }
 }

@@ -232,6 +232,22 @@ final class SmokeTests: XCTestCase {
         app.buttons["Couleurs"].tap()
         touch(volume, until: app.staticTexts["Touchez le second point"], "le premier point n'est pas pris")
         touch(volume, until: app.buttons["Garder"], "aucune longueur"); shot("83-scan3d-mesure")
+        // Le mètre ruban : la question donne la longueur du scan, puis tout le scan suit.
+        app.buttons["J'ai mesuré cette longueur"].tap()
+        let tape = app.alerts["Longueur au mètre ruban"], said = tape.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Le scan donne'")).firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 20)); shot("83a-scan3d-metre")
+        let digits = said.label.components(separatedBy: "Le scan donne ").last?.components(separatedBy: " m.").first ?? "", length = Double(digits.replacingOccurrences(of: ",", with: ".")) ?? 0
+        XCTAssertGreaterThan(length, 0.1, digits)
+        tape.textFields.firstMatch.typeText(String(format: "%.3f", length * 1.01).replacingOccurrences(of: ".", with: ","))
+        tape.buttons["Régler le scan"].tap()
+        if length >= 1 {
+            let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'au mètre ruban : +'")).firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 240), "le scan n'est pas réglé"); shot("83a-scan3d-regle")
+            app.buttons["Retirer"].tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 60)); XCTAssertTrue(volume.waitForExistence(timeout: 60))
+        } else {
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'au moins 1 m'")).firstMatch.waitForExistence(timeout: 20)); app.alerts.buttons.firstMatch.tap()
+        }
         // Une surface : trois coins suffisent.
         app.buttons["Surface"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Touchez chaque coin, dans l'ordre"].waitForExistence(timeout: 20))
@@ -245,8 +261,12 @@ final class SmokeTests: XCTestCase {
         file.tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 30), "la feuille de partage ne s'ouvre pas")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+        // Touchée pendant qu'elle monte encore, la feuille d'iOS reste ouverte : l'essai recommence.
+        for _ in 0..<5 where sheet.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            _ = sheet.waitForNonExistence(timeout: 5)
+        }
+        XCTAssertFalse(sheet.exists, "la feuille de partage ne se ferme pas")
 
         // Retouche : la copie s'ajoute, l'original reste.
         app.buttons["Plus"].tap()

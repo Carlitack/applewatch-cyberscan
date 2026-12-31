@@ -5,7 +5,15 @@ public struct Viewpoint: Codable, Sendable, Equatable {
     public var camera: DepthCamera, width: Int, height: Int
     /// Lumière ramenée à celle des autres photos : multiplier, puis ajouter.
     public var gain: Float = 1, lift: Float = 0
+    /// Dernière image de profondeur gardée avant cette photo : sa correction de trajet est aussi la sienne.
+    public var moment: Int?
     public init(camera: DepthCamera, width: Int, height: Int) { self.camera = camera; self.width = width; self.height = height }
+    /// Suit la surface agrandie ou réduite, comme `Skin.scaled`.
+    public func scaled(_ k: Double) -> Viewpoint {
+        var out = self
+        out.camera.pose.center = camera.pose.center * k
+        return out
+    }
     /// Tourne avec la surface autour de la verticale, comme `Skin.turned`.
     public func turned(_ angle: Float) -> Viewpoint {
         let c = cos(Double(angle)), s = sin(Double(angle))

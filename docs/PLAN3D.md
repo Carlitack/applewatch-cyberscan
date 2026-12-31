@@ -60,7 +60,30 @@ Comparé à un scanner laser dans 15 pièces d'[ARKitScenes](https://github.com/
 | Écart médian au laser | 8 mm | 15 mm |
 | 9 points sur 10 | 43 mm | 71 mm |
 
-Dans les 15 pièces, l'écart médian est plus petit que celui d'Apple. La surface d'Apple couvre parfois davantage de recoins. La dérive du trajet n'est pas encore corrigée après coup : sur un grand logement, préférez le plan.
+Dans les 15 pièces, l'écart médian est plus petit que celui d'Apple. La surface d'Apple couvre parfois davantage de recoins. Sur un grand logement, préférez le plan.
+
+### Régler la taille au mètre ruban
+
+Un scan est souvent un peu trop petit ou trop grand : environ 2 cm sur 4 m. Une seule vraie longueur corrige tout le scan, et permet de redresser le trajet de l'iPhone.
+
+1. Ouvrez le scan, choisissez **Longueur**, puis touchez un mur et celui d'en face. Prenez la plus grande distance possible.
+2. Mesurez la même chose au mètre ruban, bien droit.
+3. Touchez **J'ai mesuré cette longueur** et écrivez-la.
+
+Les dimensions, les mesures et les fichiers partagés suivent. Le relevé d'origine reste intact : **Retirer** y revient. L'app refuse une longueur de moins de 1 m, ou un écart de plus de 5 %.
+
+Écarts au laser, sur 30 pièces d'ARKitScenes, avec une longueur simulée à 3 mm près :
+
+| | Écart médian | 9 points sur 10 |
+|---|---|---|
+| Scan tel quel | 7,6 mm | 31 mm |
+| Longueur seule | 7,2 mm | 28 mm |
+| Trajet redressé seul | 8,0 mm | 20 mm |
+| **Longueur et trajet redressé** | **5,8 mm** | **18 mm** |
+
+L'écart médian baisse dans 23 pièces sur 30, et monte dans les autres. 12 de ces pièces ont servi à régler la méthode ; sur les 18 autres, il passe de 8,0 à 6,5 mm. Le trajet redressé seul rend le scan un peu trop petit : l'app ne l'utilise donc jamais sans vraie longueur. Rien de cela n'a encore été mesuré sur un iPhone.
+
+Pour redresser le trajet, l'app garde les images de profondeur pendant le scan (jusqu'à 900 Mo), les utilise juste après, puis les efface. Elle s'en passe s'il reste moins de 3 Go, si le scan dure plus de dix minutes, ou quand on complète un ancien scan : la longueur règle alors seulement la taille.
 
 ## Mesurer
 

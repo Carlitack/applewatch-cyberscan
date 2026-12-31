@@ -11,6 +11,8 @@ extension SurveyArchive {
         public var others: [String: Data] = [:]
     }
     private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan"], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin"]
+    /// Version au trajet redressé, dans son propre dossier.
+    private static let straightFiles: Set = ["scan.ply", "photos.json", "habillage.bin"]
     /// « photo-0012.jpg » ou « page-3.jpg » : une lettre de plus, et le fichier est ignoré.
     private static func isPicture(_ n: String) -> Bool {
         for (head, digits) in [("photo-", 4), ("page-", 1)] where n.hasPrefix(head) && n.hasSuffix(".jpg") && n.utf8.count == head.utf8.count + digits + 4 { return n.dropFirst(head.count).prefix(digits).utf8.allSatisfy { (48...57).contains($0) } }
@@ -26,7 +28,10 @@ extension SurveyArchive {
             for n in all.sorted() where names.contains(n) || Self.isPicture(n) { let f = folder.appending(path: n); files.append(("\(path)/\(n)", { try Data(contentsOf: f, options: .mappedIfSafe) })) }
         }
         for b in try load() { add(directory.appending(path: b.id.uuidString), "Plans/\(b.id.uuidString)", Self.planFiles) }
-        for c in try loadCaptures() { add(directory.appending(path: "Scans/\(c.id.uuidString)"), "Scans/\(c.id.uuidString)", Self.captureFiles) }
+        for c in try loadCaptures() {
+            add(home(c.id), "Scans/\(c.id.uuidString)", Self.captureFiles)
+            if hasStraight(c.id) { add(home(c.id, .straight), "Scans/\(c.id.uuidString)/\(Self.straightFolder)", Self.straightFiles) }
+        }
         let kept = try measures()
         if !kept.isEmpty { files.append(("mesures.json", { try JSONEncoder().encode(kept) })) }
         for (n, d) in others.sorted(by: { $0.key < $1.key }) { files.append(("Autres/\(n)", { d })) }
@@ -41,7 +46,9 @@ extension SurveyArchive {
             // Seuls des identifiants et des noms connus deviennent des chemins : une archive piégée ne peut pas écrire ailleurs.
             let folders = Dictionary(grouping: entries.compactMap { e -> (UUID, String, Zip.Entry)? in
                 let p = e.name.split(separator: "/", omittingEmptySubsequences: false)
-                guard p.count == 3, p[0] == kind, let id = UUID(uuidString: String(p[1])), names.contains(String(p[2])) || (kind == "Scans" && Self.isPicture(String(p[2]))) else { return nil }
+                guard p.count >= 3, p[0] == kind, let id = UUID(uuidString: String(p[1])) else { return nil }
+                if p.count == 4, kind == "Scans", p[2] == Self.straightFolder, Self.straightFiles.contains(String(p[3])) || Self.isPicture(String(p[3])) { return (id, "\(Self.straightFolder)/\(p[3])", e) }
+                guard p.count == 3, names.contains(String(p[2])) || (kind == "Scans" && Self.isPicture(String(p[2]))) else { return nil }
                 return (id, String(p[2]), e)
             }, by: \.0)
             for (id, files) in folders {
@@ -53,6 +60,7 @@ extension SurveyArchive {
                 else { guard let p = try read("scan.json"), (try? JSONDecoder().decode(Capture.self, from: p))?.id == id, files.contains(where: { $0.1 == "scan.ply" }) else { throw Zip.Problem.damaged("scan illisible") } }
                 do {
                     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+                    if files.contains(where: { $0.1.hasPrefix(Self.straightFolder) }) { try FileManager.default.createDirectory(at: home.appending(path: Self.straightFolder), withIntermediateDirectories: true) }
                     // Un fichier à la fois : des centaines de photos ne tiendraient pas en mémoire. La fiche en dernier : tant qu'elle manque, le dossier n'est pas montré.
                     let last = kind == "Plans" ? "plan.json" : "scan.json"
                     for f in files.sorted(by: { ($0.1 == last ? 1 : 0, $0.1) < ($1.1 == last ? 1 : 0, $1.1) }) { try write(Zip.content(f.2, in: d), to: home.appending(path: f.1)) }
