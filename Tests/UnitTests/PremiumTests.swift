@@ -37,6 +37,14 @@ final class PremiumTests: XCTestCase {
         XCTAssertEqual(q.rows(plan).count, 3); XCTAssertTrue(q.asList.lines.allSatisfy { $0.room == nil })
         XCTAssertEqual(Units.euros(1_234_567.5), "1\u{202F}234\u{202F}567,50 €"); XCTAssertEqual(Units.euros(0.05), "0,05 €"); XCTAssertEqual(Units.euros(-12), "−12,00 €")
     }
+    /// Rien n'est encore enregistré : la ligne qu'on ouvre doit être celle qu'on retrouve en écrivant son prix.
+    func testFirstPriceFindsItsLine() throws {
+        let shown = Quote(), opened = try XCTUnwrap(shown.lines.first)
+        var written = Quote()
+        written.lines[try XCTUnwrap(written.lines.firstIndex { $0.id == opened.id }, "la ligne a changé d'identité")].price = 25
+        XCTAssertGreaterThan(written.totals(.home).all, 0)
+        XCTAssertEqual(Set(Quote.start.map(\.id)).count, Quote.start.count)
+    }
     /// Un prix se tape comme on veut ; ce qui n'est pas un nombre est refusé, jamais compté de travers.
     func testPriceIsReadAsTyped() {
         for (t, v) in [("25", 25.0), ("25,5", 25.5), ("25.50", 25.5), ("1 250,75 €", 1250.75), ("1\u{202F}250", 1250), (",5", 0.5), ("25,", 25), ("", 0), ("  ", 0)] { XCTAssertEqual(Units.amount(t), v, "« \(t) »") }

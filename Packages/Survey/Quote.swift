@@ -34,9 +34,8 @@ public struct Quote: Codable, Sendable, Equatable {
     /// Taxe en pour cent, choisie par la personne.
     public var tax = 0.0
     public init(lines: [Line] = Quote.start) { self.lines = lines }
-    public static var start: [Line] {
-        [Line(title: "Peinture des murs", unit: .walls), Line(title: "Peinture du plafond", unit: .ceiling), Line(title: "Revêtement du sol", unit: .floor), Line(title: "Plinthes", unit: .skirting)]
-    }
+    /// Toujours les mêmes lignes : refaites à chaque lecture, elles changeraient d'identité et le premier prix écrit ne retrouverait pas la sienne.
+    public static let start = [Line(title: "Peinture des murs", unit: .walls), Line(title: "Peinture du plafond", unit: .ceiling), Line(title: "Revêtement du sol", unit: .floor), Line(title: "Plinthes", unit: .skirting)]
     /// Mêmes lignes et mêmes prix pour un autre bâtiment : ses pièces ne sont pas les mêmes.
     public var asList: Quote { var q = self; for i in q.lines.indices { q.lines[i].room = nil }; return q }
 

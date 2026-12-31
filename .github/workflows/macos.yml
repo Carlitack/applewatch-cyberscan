@@ -26,7 +26,7 @@ on:
         options: [tout, cyma, plan3d, sorties]
         default: tout
       ecran:
-        description: Pour « un-ecran », le nom du test, par exemple testDarkScreens
+        description: Pour « un-ecran », un ou plusieurs tests séparés par des espaces, par exemple testDarkScreens
         type: string
         default: testDarkScreens
 permissions:
@@ -87,7 +87,8 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p shots
-          only=$SUITE; [ -z "$ECRAN" ] || only="$SUITE/SmokeTests/$ECRAN"
+          only=(); for t in $ECRAN; do only+=("-only-testing:$SUITE/SmokeTests/$t"); done
+          [ -n "$ECRAN" ] || only=("-only-testing:$SUITE")
           # Au tout premier lancement, un simulateur neuf peut dépasser le délai de Xcode : on l'ouvre une fois avant de compter.
           sim=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,v in json.load(sys.stdin)['devices'].items() if r.endswith('iOS-26-5') for d in v if d['name']=='iPhone 17 Pro Max'))")
           xcrun simctl bootstatus "$sim" -b > /dev/null
@@ -97,7 +98,7 @@ jobs:
           Scripts/sample-when-busy.sh CyberWatch shots &
           trap "kill $!" EXIT
           xcodebuild test-without-building -project Apps/CyberWatch.xcodeproj -scheme CyberWatch \
-            -destination "$DEST" -derivedDataPath dd "-only-testing:$only" \
+            -destination "$DEST" -derivedDataPath dd "${only[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 480 \
             -parallel-testing-enabled NO ${{ (inputs.essais || '1') != '1' && format('-test-iterations {0} ', inputs.essais) || '' }}-resultBundlePath result.xcresult 2>&1 \
             | tee shots/test.log | grep --line-buffered -E "error:|Test Case|Executed|\*\* TEST" || { tail -60 shots/test.log; exit 1; }
