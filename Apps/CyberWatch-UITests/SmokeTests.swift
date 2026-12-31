@@ -257,7 +257,7 @@ final class SmokeTests: XCTestCase {
     }
     /// Le simulateur n'a pas de LiDAR : seules la présentation et la logique sont vérifiées, avec des points inventés.
     func testScanAndMeasureScreensOpen() {
-        open("Scanner")
+        open("Scanner"); shot("69-scanner")
         button("Mesurer").tap()
         XCTAssertTrue(app.staticTexts["2,43 m"].waitForExistence(timeout: 30)); shot("70-mesure")
         app.buttons["Garder la mesure"].tap()
@@ -417,6 +417,7 @@ final class SmokeTests: XCTestCase {
         app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("Fissure")
         app.navigationBars.buttons["Garder"].tap()
         XCTAssertTrue(app.buttons["Notes (1)"].waitForExistence(timeout: 20)); sleep(1); shot("88b-scan3d-note")
+        scanTools(copy)
         // Réunir la copie et l'original : deux points montrés sur chacun.
         app.buttons["Plus"].tap()
         app.buttons["Réunir avec un autre scan"].tap()
@@ -424,6 +425,41 @@ final class SmokeTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["0 sur 2"].waitForExistence(timeout: 60)); sleep(2)
         touch(copy, until: app.staticTexts["1 sur 2"], "le premier point n'est pas pris"); shot("89b-reunir-points")
+    }
+
+    /// Vues à l'échelle, relief, impression 3D et comparaison, depuis le menu d'un scan.
+    private func scanTools(_ volume: XCUIElement) {
+        func open(_ name: String, _ title: String) {
+            app.buttons["Plus"].tap(); app.buttons[name].tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 30), "« \(title) » ne s'ouvre pas")
+        }
+        func close() { app.buttons["Fermer"].firstMatch.tap(); XCTAssertTrue(app.buttons["Plus"].waitForExistence(timeout: 20)) }
+        open("Vues à l'échelle", "Vues à l'échelle")
+        let top = app.descendants(matching: .any)["Vue Dessus"].firstMatch
+        XCTAssertTrue(top.waitForExistence(timeout: 90)); sleep(2); shot("88c-vue-dessus"); XCTAssertTrue(isPainted(top), "la vue du dessus est vide")
+        app.buttons["Face"].tap()
+        let front = app.descendants(matching: .any)["Vue Face"].firstMatch
+        XCTAssertTrue(front.waitForExistence(timeout: 30))
+        app.sliders["Coupe"].adjust(toNormalizedSliderPosition: 0.5); sleep(3); shot("88d-vue-face"); XCTAssertTrue(isPainted(front), "la vue de face est vide")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1/' AND label CONTAINS 'feuille A'")).firstMatch.exists, "l'échelle manque")
+        close()
+        open("Volume et relief", "Volume et relief")
+        XCTAssertTrue(app.buttons["Tout le scan"].waitForExistence(timeout: 60)); app.buttons["Tout le scan"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Relief vu du dessus"].firstMatch.waitForExistence(timeout: 90), "aucun relief"); sleep(1); shot("88e-relief")
+        close()
+        open("Imprimer en 3D", "Imprimer en 3D")
+        XCTAssertTrue(app.buttons["Préparer"].waitForExistence(timeout: 60)); shot("88f-impression")
+        app.buttons["Préparer"].tap()
+        XCTAssertTrue(app.buttons["Fichier 3MF"].waitForExistence(timeout: 180), "la maquette n'est pas prête")
+        XCTAssertTrue(app.staticTexts["Volume fermé, sans aucun trou"].exists, "la maquette n'est pas fermée"); sleep(2); shot("88g-impression-prete"); XCTAssertTrue(isPainted(volume), "la maquette ne se voit pas")
+        close()
+        open("Comparer avec un autre scan", "Comparer deux scans")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch.tap()
+        // L'app place les scans d'après les murs. Si elle hésite, elle demande deux points : les deux réponses sont bonnes.
+        let answer = app.buttons["Différences"], ask = app.staticTexts["0 sur 2"]
+        for _ in 0..<90 where !answer.exists && !ask.exists { sleep(1) }
+        XCTAssertTrue(answer.exists || ask.exists, "la comparaison ne répond pas"); sleep(2); shot(answer.exists ? "88h-comparaison" : "88h-comparaison-points")
+        close()
     }
 
     /// Le scan d'essai a des trous : on touche le modèle ici et là jusqu'à ce que l'écran réponde.

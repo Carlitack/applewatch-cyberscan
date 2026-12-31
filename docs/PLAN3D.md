@@ -55,6 +55,28 @@ Dans un scan 3D, **Plus** › **Réunir avec un autre scan**. Touchez deux endro
 - L'écart ne vaut que pour la partie commune. Une petite erreur d'angle grandit avec la distance.
 - Essayé sur des surfaces calculées, pas encore sur deux vrais scans.
 
+## Comparer deux scans
+
+Menu **Plus** d'un scan › **Comparer avec un autre scan**. L'app place les deux scans l'un sur l'autre d'après les murs ; si la pièce se ressemble dans les deux sens, elle demande de montrer deux endroits qui n'ont pas bougé. Orange : ajouté ou avancé. Bleu : enlevé ou reculé. Gris foncé : vu une seule fois, donc non comparé.
+
+Chaque changement a sa taille, sa hauteur et son volume approché. Un déplacement plus petit que l'écart normal entre deux scans, 3 à 6 cm selon l'endroit, n'est pas annoncé. Partage : rapport PDF, tableau CSV, surface en couleurs PLY.
+
+## Vues à l'échelle
+
+**Plus** › **Vues à l'échelle** dessine le scan sans perspective : dessus, face, droite, arrière, gauche. Le curseur coupe le scan et trace la coupe en noir. Le PDF est à l'échelle exacte, du 1/5 au 1/500, sur la plus petite feuille où il tient ; une barre à mesurer vérifie l'impression. La coupe part aussi en DXF.
+
+## Volume et relief
+
+**Plus** › **Volume et relief** : touchez le sol autour d'un tas ou d'un trou. L'app donne le volume et sa marge, la surface, la pente, le sens de l'eau et les courbes de niveau. Partage : PDF, DXF, grille ASC, et GeoJSON si l'endroit est connu. Ce qui n'a pas été vu est comblé d'après les bords, et compté dans la marge.
+
+## Imprimer en 3D
+
+**Plus** › **Imprimer en 3D** fabrique un volume fermé : un objet plein, ou une maquette aux parois épaissies vers l'arrière. Choisissez la taille, puis partagez en 3MF ou en STL, en millimètres.
+
+## Cacher une partie privée
+
+**Plus** › **Recadrer et nettoyer** › **Cacher** : ce que vous touchez disparaît de la copie, de sa surface et de toutes ses photos, remplacé par un gris uni. Le scan d'origine, lui, n'est pas modifié : supprimez-le si besoin.
+
 ## Scan 3D libre
 
 Touchez **Scan 3D libre**, choisissez la finesse, puis tournez lentement autour de l'objet ou de la pièce.
@@ -150,10 +172,25 @@ Touchez **Mesurer**, visez au centre de l'écran, touchez **+**. Le résultat re
 | Surface | chaque coin, dans l'ordre |
 | Volume | les coins de la base, puis un point du dessus |
 | Angle | un côté, le sommet, l'autre côté |
+| Diamètre | au moins trois points autour d'un tronc, d'un tuyau ou d'une table ronde, à la même hauteur |
+
+### Télémètre laser Bluetooth
+
+Avec un Leica DISTO Bluetooth allumé, l'app reçoit chaque mesure et la propose dans « Longueur au mètre ruban » et « J'ai mesuré ce mur ». Elle écoute seulement et n'envoie aucun ordre à l'appareil. Leica ne publie pas ce format : il vient de relevés de particuliers sur des D2 et X3, et **aucun vrai télémètre n'a encore été essayé**. Les autres marques ne sont pas prises en charge.
 
 ## Avec la montre
 
-Ouvrez **Plan 3D** au poignet : état du scan, boutons, et vibration si vous allez trop vite ou si l'iPhone perd ses repères. En mode mètre, le double toucher des doigts prend un point. Un geste arrivé avec plus de 8 secondes de retard est refusé.
+Ouvrez **Plan 3D** au poignet. Quand CYBER WATCH est à l'écran de l'iPhone, la montre ouvre un scan 3D, un plan ou le mètre ; ensuite elle montre l'état du scan et ses boutons.
+
+- **Vibrations** : un rythme par consigne. Trop vite, trop près, trop loin, repérage perdu, vitre ou miroir, zone qui manque, tout est vu. La page « Ce que disent les vibrations » permet de les essayer, et de les couper.
+- **Flèche** : elle montre vers où se tourner pour le mur qui manque, au poignet et sur l'iPhone. Elle n'apparaît que si plus rien de nouveau ne s'ajoute depuis 8 secondes.
+- **Noter ici** : l'iPhone retient l'endroit visé, puis vous dictez la note ou touchez une phrase prête (« Fissure », « À mesurer »…). Elle est épinglée au bon endroit du scan ou du plan.
+- **Double toucher des doigts** : prend un point, lance ou met en pause. Il ne termine jamais un scan.
+- **Siri** : « Commence le scan », « Mets le scan en pause », « Termine le scan ».
+
+Un geste arrivé avec plus de 8 secondes de retard est refusé. iOS n'autorise pas une app en arrière-plan à allumer la caméra : l'iPhone doit rester ouvert sur CYBER WATCH.
+
+Sur l'iPhone, **Dire les consignes** les annonce aussi à voix haute.
 
 ## Précision
 

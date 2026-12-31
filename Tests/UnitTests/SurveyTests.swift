@@ -72,6 +72,20 @@ final class SurveyTests: XCTestCase {
         XCTAssertNil(p.climb(to: 0))
     }
 
+    /// Une note dictée pendant le scan est dans le repère de l'iPhone : elle doit tomber au bon endroit du plan.
+    func testNoteTakenWhileScanningLandsInItsRoom() throws {
+        let p = FloorPlan.example, m = try XCTUnwrap(p.mount), c = cos(m.turn), s = sin(m.turn)
+        for r in p.rooms {
+            // Le même endroit, remis dans le repère de l'appareil.
+            let q = V3(r.center.x, r.center.y, r.base + 1.2), x = q.x + m.corner.x, z = q.y + m.corner.z, seen = V3(x * c + z * s, q.z + m.corner.y, -x * s + z * c)
+            XCTAssertLessThan(norm(m.spot(seen) - q), 1e-9)
+            let n = try XCTUnwrap(p.pinned(seen: seen))
+            XCTAssertEqual(p.room(of: n)?.id, r.id); XCTAssertEqual(n.storey, r.storey); XCTAssertEqual(n.place.z, 1.2, accuracy: 1e-9)
+        }
+        XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(p)).mount, m)
+        XCTAssertNil(FloorPlan(scans: []).pinned(seen: .zero))
+    }
+
     func testOpeningsKeepTheirSizeAndSill() throws {
         let p = FloorPlan.example, door = try XCTUnwrap(p.openings.first { $0.kind == .door })
         XCTAssertEqual(door.width, 0.9, accuracy: 1e-6)
@@ -323,6 +337,21 @@ final class SurveyTests: XCTestCase {
         XCTAssertNil(Measure(.angle, [shot(0, 0, 0), shot(0, 0, 0), shot(1, 0, 0)]))
     }
 
+    func testDiameterOfATrunk() throws {
+        // Un tronc de 42 cm vu d'un seul côté, visé à la main : les points montent et descendent de quelques centimètres.
+        let half = [-1.1, -0.4, 0.3, 1.0].enumerated().map { i, a in shot(2 + 0.21 * sin(a), 1.3 + [0.02, -0.03, 0.01, 0.0][i], -3 + 0.21 * cos(a)) }
+        XCTAssertEqual(try XCTUnwrap(Measure(.diameter, half)).value, 0.42, accuracy: 1e-9)
+        // L'ordre des points ne compte pas ; une roue contre un mur se mesure aussi.
+        XCTAssertEqual(try XCTUnwrap(Measure(.diameter, [half[2], half[0], half[3], half[1]])).value, 0.42, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(Measure(.diameter, [shot(0.3, 1, 5), shot(0, 1.3, 5), shot(-0.3, 1, 5)])).value, 0.6, accuracy: 1e-9)
+        XCTAssertNil(Measure(.diameter, [shot(0, 1, 0), shot(1, 1, 0), shot(2, 1, 0)]), "alignés")
+        XCTAssertNil(Measure(.diameter, [shot(0, 1, 0), shot(1, 1, 0)]))
+        // Vu d'un seul côté, la marge est bien plus grande que pour des points tout autour.
+        let round = (0..<4).map { shot(0.21 * sin(Double($0) * 1.57), 1.3, 0.21 * cos(Double($0) * 1.57)) }
+        XCTAssertGreaterThan(try XCTUnwrap(Measure(.diameter, half)).margin, try XCTUnwrap(Measure(.diameter, round)).margin * 1.5)
+        XCTAssertEqual(MeasureKind.diameter.short, "Rond")
+    }
+
     /// La marge annoncée est comparée à la dispersion réelle de mesures bruitées.
     func testMarginMatchesSimulatedNoise() throws {
         var g = SystemRandomNumberGenerator()
@@ -330,6 +359,7 @@ final class SurveyTests: XCTestCase {
         let cases: [(MeasureKind, [V3])] = [
             (.distance, [V3(0, 0, 0), V3(3, 1, 0)]), (.height, [V3(0, 0, 0), V3(1, 2.5, 0)]), (.angle, [V3(2, 0, 0), V3(0, 0, 0), V3(1, 0, 2)]),
             (.area, [V3(0, 0, 0), V3(4, 0, 0), V3(4, 3, 0), V3(0, 3, 0)]), (.volume, [V3(0, 0, 0), V3(2, 0, 0), V3(2, 0, 1), V3(0, 0, 1), V3(1, 1, 0.5)]),
+            (.diameter, (0..<5).map { V3(cos(Double($0) * 1.2) * 0.6, 1.3, sin(Double($0) * 1.2) * 0.6) }),
         ]
         for (kind, points) in cases {
             let range = 2.0, sigma = shot(0, 0, 0, range: range).error
@@ -382,6 +412,30 @@ final class SurveyRemoteTests: XCTestCase {
         let empty = SurveyStatus(stage: .measuring, title: "", detail: "", commands: [.point])
         XCTAssertEqual(SurveyStatus(stage: .measuring, title: "", detail: "", commands: [.point, .undo]).feel(after: empty), .done)
         XCTAssertNil(empty.feel(after: nil))
+    }
+    func testEachCueHasItsOwnRhythm() {
+        XCTAssertEqual(Set(SurveyCue.allCases.map { "\($0.beats)" }).count, SurveyCue.allCases.count, "deux consignes se confondraient au poignet")
+        XCTAssertTrue(SurveyCue.allCases.allSatisfy { !$0.title.isEmpty && $0.rest >= 3 })
+        func scan(_ c: SurveyCue?, notes: Int = 0) -> SurveyStatus { SurveyStatus(stage: .scanning, title: "", detail: "", advice: "x", isUrgent: c == .slow, cue: c, notes: notes) }
+        XCTAssertEqual(scan(.gap).feel(after: scan(nil)), .cue(.gap)); XCTAssertEqual(scan(.slow).feel(after: scan(.far)), .cue(.slow))
+        XCTAssertNil(scan(.gap).feel(after: scan(.gap))); XCTAssertNil(scan(nil).feel(after: scan(.gap)))
+        XCTAssertEqual(scan(nil, notes: 2).feel(after: scan(nil, notes: 1)), .done, "la note est arrivée")
+    }
+    func testWatchOpensScreensAndSpokenWordsFollowTheScreen() throws {
+        XCTAssertEqual(SurveyStatus.doors.commands, [.openScan, .openPlan, .openMeter]); XCTAssertTrue(SurveyStatus.doors.commands.allSatisfy(\.isOpening)); XCTAssertTrue(SurveyStatus.closed.commands.isEmpty)
+        let scan = SurveyStatus(stage: .scanning, title: "", detail: "", commands: [.pause, .finish, .mark]), ready = SurveyStatus(stage: .ready, title: "", detail: "", commands: [.startRoom, .finishBuilding])
+        XCTAssertEqual(scan.command(for: .finish), .finish); XCTAssertEqual(scan.command(for: .pause), .pause); XCTAssertNil(scan.command(for: .start))
+        XCTAssertEqual(ready.command(for: .start), .startRoom); XCTAssertNil(ready.command(for: .finish), "« termine » ne ferme pas le plan entier")
+        // Un double toucher parti tout seul ne finit jamais un scan.
+        for c in [SurveyCommand.finish, .finishRoom, .finishBuilding] { XCTAssertFalse(c.isReversible) }
+    }
+    func testDictatedNoteCrossesTheBridge() throws {
+        XCTAssertNil(SurveyNote("  \n ")); XCTAssertEqual(SurveyNote(" Fuite sous l'évier\n")?.text, "Fuite sous l'évier"); XCTAssertEqual(SurveyNote(String(repeating: "a", count: 900))?.text.count, SurveyNote.most)
+        XCTAssertTrue(SurveyNote.usual.allSatisfy { SurveyNote($0)?.text == $0 })
+        let m = WatchMessage(.action(.note(try XCTUnwrap(SurveyNote("À refaire")))))
+        XCTAssertEqual(try WatchMessage(decoding: m.encoded()), m)
+        let s = WatchMessage(.survey(SurveyStatus(stage: .scanning, title: "Scan", detail: "", cue: .gap, heading: -90, isMarked: true, notes: 3)))
+        XCTAssertEqual(try WatchMessage(decoding: s.encoded()), s)
     }
 }
 private func distance(_ a: V2, _ b: V2) -> Double { norm(a - b) }

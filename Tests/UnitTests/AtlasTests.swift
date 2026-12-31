@@ -150,6 +150,23 @@ final class AtlasTests: XCTestCase {
         }
         XCTAssertEqual(flat.ascent, 0); XCTAssertEqual(hill.ascent, 50)
     }
+    /// Tour d'un terrain, un relevé tous les cinq mètres.
+    private func lap(_ corners: [(Double, Double)]) -> Track {
+        var t = Track(name: "Tour"), n = 0
+        for (a, b) in zip(corners, corners.dropFirst()) {
+            let l = hypot(b.0 - a.0, b.1 - a.1), steps = Int(l / 5)
+            for i in 0..<steps { let k = Double(i) / Double(steps), x = a.0 + (b.0 - a.0) * k, y = a.1 + (b.1 - a.1) * k; t.add(p(45 + y / 111_132, 3 + x / 78_847), altitude: nil, accuracy: 4, at: Date(timeIntervalSince1970: Double(n) * 4)); n += 1 }
+        }
+        return t
+    }
+    func testWalkingAroundALandGivesItsSize() throws {
+        let land = lap([(0, 0), (100, 0), (100, 80), (0, 80), (0, 0)])
+        XCTAssertEqual(try XCTUnwrap(land.enclosed), 8000, accuracy: 120); XCTAssertEqual(land.enclosedText, "environ 8000 m²")
+        XCTAssertEqual(lap([(0, 0), (400, 0), (400, 300), (0, 300), (0, 0)]).enclosedText, "environ 12,0 ha")
+        XCTAssertNil(lap([(0, 0), (100, 0), (100, 80)]).enclosed, "le tour n'est pas fermé")
+        XCTAssertNil(lap([(0, 0), (100, 0), (0, 80), (100, 80), (0, 0)]).enclosed, "un huit compterait une boucle en moins")
+        XCTAssertNil(lap([(0, 0), (300, 0), (0, 0)]).enclosed, "un aller-retour n'entoure rien"); XCTAssertNil(Track(name: "").enclosed)
+    }
     func testLongTracksAreThinnedForDrawing() {
         var t = Track(name: ""); let d = Date(timeIntervalSince1970: 0)
         for i in 0..<5000 { t.add(p(43 + Double(i) * 0.0001, 1.44), altitude: nil, accuracy: 5, at: d + Double(i)) }

@@ -72,9 +72,13 @@ public struct Measure: Codable, Sendable, Equatable {
     }
     /// Cercle au plus près des points. Un tronc est supposé debout : trois points visés à la main ne sont jamais à la même hauteur.
     private static func diameter(_ s: [Shot]) -> (value: Double, margin: Double)? {
-        let p = s.map(\.position), o = p[0], a = area(s)
-        guard a.value > 1e-6 else { return nil }
-        let up = abs(a.normal.y) > 0.8 ? V3(0, 1, 0) : a.normal, e = abs(up.y) > 0.8 ? V3(1, 0, 0) : V3(0, 1, 0)
+        let p = s.map(\.position), o = p[0]
+        // Le plan du cercle vient du plus grand triangle : l'ordre des points ne compte pas.
+        var normal = V3.zero
+        for i in p.indices { for j in p.indices where j > i { let c = cross(p[i] - o, p[j] - o); if norm(c) > norm(normal) { normal = c } } }
+        guard norm(normal) > 1e-6 else { return nil }
+        normal /= norm(normal)
+        let up = abs(normal.y) > 0.8 ? V3(0, 1, 0) : normal, e = abs(up.y) > 0.8 ? V3(1, 0, 0) : V3(0, 1, 0)
         let x = cross(e, up) / norm(cross(e, up)), y = cross(up, x)
         let flat = p.map { V2(dot($0 - o, x), dot($0 - o, y)) }
         guard let r = circle(flat) else { return nil }
@@ -85,7 +89,7 @@ public struct Measure: Codable, Sendable, Equatable {
                 var q = flat
                 q[i] += d
                 guard let t = circle(q) else { return nil }
-                sum += (2 * (t - r)) * (2 * (t - r)) / 2
+                sum += (2 * (t - r)) * (2 * (t - r))
             }
         }
         return (2 * r, sum.squareRoot())

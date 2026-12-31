@@ -50,7 +50,7 @@ final class TapTests: XCTestCase {
         shot("plan3d-sans-iphone")
     }
     func testSurveyRemoteShowsScanAndMeasure() {
-        for (kind, button, text) in [("scan", "Pièce finie", "Ralentissez"), ("mesure", "Nouvelle mesure", "± 3 cm")] {
+        for (kind, button, text) in [("scan", "Pièce finie", "Ralentissez"), ("mesure", "Nouvelle mesure", "± 3 cm"), ("manque", "Pause", "Il manque un mur à droite, à 2 m"), ("portes", "Scan 3D libre", "S'ouvre sur l'iPhone.")] {
             app.terminate()
             app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-cwScreen", "survey", "-cwSurvey", kind]
             app.launch()
@@ -60,6 +60,32 @@ final class TapTests: XCTestCase {
             XCTAssertTrue(app.staticTexts[text].exists || app.descendants(matching: .any)[text].exists, text)
             shot("plan3d-\(kind)")
         }
+    }
+
+    /// La note se dicte, ou se touche : la feuille se ferme dans les deux cas.
+    func testNoteIsChosenOnTheWrist() {
+        app.terminate()
+        app.launchArguments += ["-cwScreen", "survey", "-cwSurvey", "note"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["Dicter"].firstMatch.waitForExistence(timeout: 30)); shot("plan3d-note")
+        let ready = app.buttons["À mesurer"].firstMatch
+        scroll { ready.exists && ready.isHittable }
+        ready.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Dicter"].firstMatch.waitForNonExistence(timeout: 20), "la feuille reste ouverte")
+    }
+    func testVibrationsAreExplained() {
+        app.terminate()
+        app.launchArguments += ["-cwScreen", "survey", "-cwSurvey", "portes"]
+        app.launch()
+        let guide = app.descendants(matching: .any)["Ce que disent les vibrations"].firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 30))
+        scroll { guide.isHittable }
+        guide.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Vibrations du scan"].firstMatch.waitForExistence(timeout: 20)); shot("plan3d-vibrations")
+        let slow = app.buttons["Trop vite"].firstMatch
+        scroll { slow.exists && slow.isHittable }
+        slow.tap()
+        XCTAssertTrue(slow.exists)
     }
 
     // MARK: Sorties

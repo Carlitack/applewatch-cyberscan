@@ -30,7 +30,7 @@ Une app native iPhone + Apple Watch : plans 3D au LiDAR avec leur marge d'erreur
 | Onglet | Ce que vous obtenez |
 |---|---|
 | **Projets** | Vos plans, vos scans 3D et vos mesures. Plan coté et modifiable, vue 3D, fiche par pièce, vraies mesures, métré, partage en PDF à l'échelle, DXF, IFC, OBJ, CSV, USDZ, et sur la carte en GeoJSON et KML si vous notez l'endroit |
-| **Scanner** | Un bâtiment pièce par pièce et étage par étage ; un scan 3D libre d'une pièce ou d'un objet, habillé de vraies photos ; une mesure seule : longueur, hauteur, surface, volume, angle |
+| **Scanner** | Un bâtiment pièce par pièce et étage par étage ; un scan 3D libre d'une pièce ou d'un objet, habillé de vraies photos ; une mesure seule : longueur, hauteur, surface, volume, angle, diamètre. Un scan se compare à un autre, se dessine à l'échelle, donne le volume d'un tas et se prépare pour l'impression 3D |
 | **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
 | **Outils** | Radar Bluetooth avec guide « chaud / froid », réglages, diagnostic |
 
@@ -38,8 +38,8 @@ Une app native iPhone + Apple Watch : plans 3D au LiDAR avec leur marge d'erreur
 
 ### Sur l'Apple Watch
 
-- **Plan 3D** : télécommande du scan, vibration si vous allez trop vite, liste de vos plans.
-- **Carte et sorties GPS** : marche, course, vélo ; tracé sur plan ou photo aérienne, guidage, retour au départ, écran éteint.
+- **Plan 3D** : ouvre et pilote le scan de l'iPhone, un rythme de vibration par consigne, flèche vers le mur qui manque, note dictée posée au bon endroit.
+- **Carte et sorties GPS** : marche, course, vélo ; surface du terrain dont on fait le tour ; tracé sur plan ou photo aérienne, guidage, retour au départ, écran éteint.
 - **Cymatique** : figures de vibration et accords de six roses de cathédrales, avec le son.
 - **Radar Bluetooth** et balayage d'une pièce, sans l'iPhone.
 - **Outils** : niveau, magnétomètre, boussole, baromètre, sonomètre, podomètre, chronomètre, lampe, fréquence cardiaque, retour au point.

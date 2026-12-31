@@ -59,19 +59,26 @@ public struct Comparison: Sendable {
         }
         for i in cores.indices { cores[i].at /= cores[i].count }
         let list = cores, a = Cells(before, side: 0.05), b = Cells(after, side: 0.05), most = Quality.Grade.allCases.map { (Float(Quality.gap($0, shapes.0).most), Float(Quality.gap($0, shapes.1).most)) }
-        let found: [(state: State, gap: Float)] = Painter.gathered(list.count) { i in
+        let found: [(state: State, gap: Float, deep: Float)] = Painter.gathered(list.count) { i in
             let c = list[i]
             // Direction de la surface alentour : un seul point penche au gré du bruit.
             var look = F3.zero, l = length(c.look)
-            guard l > 0 else { return (.unknown, .nan) }
+            guard l > 0 else { return (.unknown, .nan, 0) }
             let first = c.look / l
             b.each(around: c.at, within: 0.06) { k, _ in let q = after.normals[k]; if dotted(q, first) > 0.5 { look += q } }
             l = length(look)
             let n = l > 0 ? look / l : first
-            guard let own = Self.layer(b, after, c.at, n, facing: 1) else { return (.unknown, .nan) }
-            guard let old1 = Self.before(a, before, c.at + n * own.at, n) else { return (.unknown, .nan) }
+            guard let own = Self.layer(b, after, c.at, n, facing: 1) else { return (.unknown, .nan, 0) }
+            guard let old1 = Self.before(a, before, c.at + n * own.at, n) else { return (.unknown, .nan, 0) }
             let gap = -old1.at, g = old1.index < old.grades.count ? old.grades[old1.index].rawValue : 2, e = (most[g].0, most[c.grade].1), margin = (e.0 * e.0 + e.1 * e.1).squareRoot()
-            return (gap > margin ? .added : gap < -margin ? .removed : .same, gap)
+            guard gap > margin else { return (gap < -margin ? .removed : .same, gap, abs(gap)) }
+            // Un meuble au milieu de la pièce s'arrête à son autre face, pas au mur du fond.
+            var d: Float = 0.04
+            while d < gap {
+                if let h = Self.layer(b, after, c.at - n * d, n, facing: -1) { return (.added, gap, max(0.01, min(gap, d - h.at))) }
+                d += 0.04
+            }
+            return (.added, gap, gap)
         }
 
         // Des points voisins qui ont bougé dans le même sens forment un seul changement. Un point tout seul n'est que du bruit.
@@ -97,7 +104,7 @@ public struct Comparison: Sendable {
             let area = g.reduce(0.0) { $0 + areas[$1] }
             guard g.count >= 8, area >= 0.01 else { continue }
             var low = F3(repeating: .infinity), high = -low
-            for i in g { for p in [list[i].at, list[i].at - list[i].look / max(length(list[i].look), 1e-9) * found[i].gap] { low = pointwiseMin(low, p); high = pointwiseMax(high, p) } }
+            for i in g { for p in [list[i].at, list[i].at - list[i].look / max(length(list[i].look), 1e-9) * (found[i].gap < 0 ? -1 : 1) * found[i].deep] { low = pointwiseMin(low, p); high = pointwiseMax(high, p) } }
             boxes.append((low, high, found[g[0]].state == .added, g))
         }
         // Le dossier et l'assise d'une même chaise se touchent presque : un seul objet.
@@ -114,15 +121,15 @@ public struct Comparison: Sendable {
         }
         var kept: [Change] = []
         for b in boxes {
-            let area = b.members.reduce(0.0) { $0 + areas[$1] }, shifts = b.members.map { abs(Double(found[$0].gap)) }.sorted(), shift = shifts[shifts.count / 2]
+            let area = b.members.reduce(0.0) { $0 + areas[$1] }, shifts = b.members.map { Double(found[$0].deep) }.sorted(), shift = shifts[shifts.count / 2]
             guard area >= 0.02 else { continue }
             // Deux faces d'un même objet comptent le même volume : on remplit des petits cubes, chacun une fois.
             var cubes: Set<Cell> = []
             for i in b.members {
-                let c = list[i], n = c.look / max(length(c.look), 1e-9), d = found[i].gap, steps = max(1, Int(abs(d) / 0.02))
+                let c = list[i], n = c.look / max(length(c.look), 1e-9), d = found[i].gap < 0 ? -found[i].deep : found[i].deep, steps = max(1, Int(abs(d) / 0.02))
                 for s in 0..<steps { let p = (c.at - n * d * ((Float(s) + 0.5) / Float(steps))) / 0.05; cubes.insert(Cell(x: Int32(p.x.rounded(.down)), y: Int32(p.y.rounded(.down)), z: Int32(p.z.rounded(.down)))) }
             }
-            let sum = b.members.reduce(0.0) { $0 + areas[$1] * abs(Double(found[$1].gap)) }
+            let sum = b.members.reduce(0.0) { $0 + areas[$1] * Double(found[$1].deep) }
             kept.append(Change(id: 0, isAdded: b.isAdded, centre: V3((b.low + b.high) / 2), size: V3(b.high - b.low), area: area, shift: shift, volume: min(sum, Double(cubes.count) * 0.000_125), height: Double((b.low.y + b.high.y) / 2 - ground)))
         }
         kept.sort { $0.volume > $1.volume }

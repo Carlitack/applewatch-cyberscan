@@ -341,6 +341,27 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(after, .survey(.closed))
         XCTAssertEqual(m.shots.count, 1)
     }
+    /// La montre ouvre un écran de l'iPhone seulement quand il est visible, et jamais par-dessus un scan.
+    func testWatchOpensAScreenOnlyWhenItCanBeSeen() throws {
+        let a = try app()
+        XCTAssertEqual(remote(.status, a), .survey(.closed))
+        XCTAssertNotNil(remote(.openMeter, a)); XCTAssertTrue(a.scannerPath.isEmpty)
+        var asked: [Door.Kind] = []
+        a.survey.isVisible = true
+        a.survey.onOpen = { asked.append($0.kind); return true }
+        XCTAssertEqual(remote(.status, a), .survey(.doors))
+        _ = remote(.openScan, a); _ = remote(.openMeter, a)
+        XCTAssertEqual(asked, [.scan, .meter])
+        let m = MeterModel(a.survey)
+        a.survey.open(m)
+        _ = remote(.openPlan, a)
+        XCTAssertEqual(asked.count, 2, "un écran de mesure est déjà ouvert")
+        // Une note sans scan en cours est refusée, et la montre le dit.
+        guard case .failure? = a.watch.handle(WatchMessage(.action(.note(try XCTUnwrap(SurveyNote("Fuite"))))))?.payload else { return XCTFail("refus attendu") }
+    }
+    func testLaserTextStaysPlain() {
+        XCTAssertTrue(LaserModel.text(2.3456).contains("2,34") || LaserModel.text(2.3456).contains("2,35"))
+    }
     func testShakyPointIsRefused() throws {
         let m = MeterModel(try app().survey)
         // Une image isolée, sans demande, ne compte pas.
