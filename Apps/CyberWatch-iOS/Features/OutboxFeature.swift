@@ -8,7 +8,7 @@ import UIKit
 /// Ce que l'app savait à la fin d'un scan, joint à la surface. Ni nom, ni endroit, ni photo.
 struct ScanNote: Codable {
     var app: String, system: String, seconds: Double, finish: String
-    var items: [String] = [], seen: Double?, holes: Int?, isHot: Bool
+    var items: [String] = [], seen: Double? = nil, holes: Int? = nil, isHot: Bool
 }
 
 /// Envoi automatique des scans terminés vers le dépôt GitHub privé de la personne. Éteint tant qu'elle ne l'a pas réglé.
