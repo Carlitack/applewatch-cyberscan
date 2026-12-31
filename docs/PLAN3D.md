@@ -237,7 +237,7 @@ La conversion est comparée à PROJ sur sept lieux du monde (écart sous 1 mm). 
 | PDF | imprimer : 1 niveau par page A4, à l'échelle exacte si l'on imprime à 100 % ; puis les pièces, le métré, les portes et fenêtres, et chaque mur vu de face |
 | DXF | logiciels de dessin, unité : le mètre, un calque par famille |
 | IFC | maquette d'architecte (IFC4) : étages, pièces, murs, ouvertures, équipements et mobilier |
-| SH3D | Sweet Home 3D, logiciel gratuit d'aménagement : étages, murs, pièces, portes, fenêtres, meubles, équipements et trajets, à modifier sur ordinateur |
+| SH3D | Sweet Home 3D, logiciel gratuit d'aménagement : étages, murs, pièces, portes, fenêtres, meubles, équipements et trajets, à modifier sur ordinateur. Ouvert dans la version 7.2 : tout s'y retrouve, aux bonnes dimensions |
 | GeoJSON, KML | plan posé sur la Terre, pour QGIS et Google Earth, si l'endroit est connu |
 | OBJ | logiciels 3D |
 | CSV | tableur : mesures, métré, portes et fenêtres |
