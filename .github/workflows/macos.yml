@@ -38,15 +38,26 @@ concurrency:
 jobs:
   moteurs:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'moteurs' }}
-    name: Moteurs
+    name: Moteurs (${{ matrix.part.nom }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 20
+    # Quatre parts en même temps. La dernière prend tout ce que les autres ne nomment pas : aucun test n'est oublié.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { nom: plan, choix: "--filter RefinerTests" }
+          - { nom: photos, choix: "--filter PainterTests|QualityTests|DraftTests" }
+          - { nom: scan, choix: "--filter FootageTests|LiveRoomTests|SmoothTests" }
+          - { nom: reste, choix: "--skip RefinerTests|PainterTests|QualityTests|DraftTests|FootageTests|LiveRoomTests|SmoothTests" }
+    env:
+      CHOIX: ${{ matrix.part.choix }}
     steps:
       - uses: actions/checkout@v4
       - name: Tests, dont SwiftData et Wikipédia en direct
         run: |
           set -o pipefail
-          CW_LIVE=1 swift test 2>&1 | tee test.log | grep -E 'error:|warning: |skipped|Executed|failed' || { tail -40 test.log; exit 1; }
+          CW_LIVE=1 swift test ${CHOIX%% *} "${CHOIX#* }" 2>&1 | tee test.log | grep --line-buffered -E 'error:|warning: |skipped|Executed|failed|Test Case .*(started|passed)' || { tail -40 test.log; exit 1; }
 
   apps:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","un-ecran","jumeles"]'), inputs.quoi) }}
