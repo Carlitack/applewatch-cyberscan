@@ -4,6 +4,8 @@ extension FloorPlan {
     /// Porte, fenêtre ou passage posé ou corrigé à la main, compté depuis le début du mur.
     public struct Hole: Codable, Sendable, Equatable {
         public var wall: UUID, kind: Opening.Kind, along: Double, width: Double, sill: Double, height: Double
+        /// Nombre de cloisons ajoutées ou enlevées quand elle a été posée.
+        var stage: Int? = nil
         /// `along` : du début du mur au bord le plus proche. `sill` : du sol au bas de l'ouverture.
         public init(wall: UUID, kind: Opening.Kind, along: Double, width: Double, sill: Double, height: Double) {
             self.wall = wall; self.kind = kind; self.along = along; self.width = width; self.sill = sill; self.height = height
@@ -40,7 +42,7 @@ extension FloorPlan {
         }
         public var id: UUID, kind: Kind, room: UUID, wall: UUID? = nil
         /// Sur un mur : distance depuis son début. Sinon : place dans le plan non corrigé.
-        var along = 0.0, spot = V2.zero
+        var along = 0.0, spot = V2.zero, stage: Int? = nil
         public var height: Double, note = ""
         /// Place sur le plan affiché.
         public internal(set) var position = V2.zero, storey = 0
@@ -56,17 +58,39 @@ extension FloorPlan {
         var fixtures: [Fixture] = []
         /// Épaisseur des murs dont l'autre face n'a pas été scannée.
         var thickness: [UUID: Double] = [:]
+        /// Cloisons ajoutées ou enlevées, et nom des pièces qui en naissent.
+        var works: [Work] = [], names: [UUID: String] = [:]
+        /// Trajets de câbles et de tuyaux.
+        var routes: [Route] = []
         public init() {}
+
+        private enum CodingKeys: String, CodingKey { case pushes, holes, removed, fixtures, thickness, works, names, routes }
+        /// Un plan gardé par une version plus ancienne n'a pas tout.
+        public init(from d: any Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            pushes = try c.decodeIfPresent([UUID: Double].self, forKey: .pushes) ?? [:]
+            holes = try c.decodeIfPresent([UUID: Hole].self, forKey: .holes) ?? [:]
+            removed = try c.decodeIfPresent(Set<UUID>.self, forKey: .removed) ?? []
+            fixtures = try c.decodeIfPresent([Fixture].self, forKey: .fixtures) ?? []
+            thickness = try c.decodeIfPresent([UUID: Double].self, forKey: .thickness) ?? [:]
+            works = try c.decodeIfPresent([Work].self, forKey: .works) ?? []
+            names = try c.decodeIfPresent([UUID: String].self, forKey: .names) ?? [:]
+            routes = try c.decodeIfPresent([Route].self, forKey: .routes) ?? []
+        }
         public var isEmpty: Bool { self == Edits() }
     }
 
     public enum EditError: LocalizedError, Equatable {
-        case tooSmall, hidesOpening, doesNotFit
+        case tooSmall, hidesOpening, doesNotFit, startsAway, leavesRoom, noPlace, remade
         public var errorDescription: String? {
             switch self {
             case .tooSmall: "Impossible : la pièce deviendrait trop petite."
             case .hidesOpening: "Impossible : une porte ou une fenêtre du mur voisin n'aurait plus sa place."
             case .doesNotFit: "L'ouverture ne tient pas dans ce mur."
+            case .startsAway: "Commencez la cloison contre un mur."
+            case .leavesRoom: "Une cloison ne traverse pas les murs : restez dans une seule pièce."
+            case .noPlace: "Impossible : une cloison ajoutée ou enlevée n'aurait plus sa place."
+            case .remade: "Ce mur touche une cloison ajoutée ou enlevée. Mesurez plutôt un mur d'origine."
             }
         }
     }
@@ -87,27 +111,36 @@ extension FloorPlan {
         return seen
     }
     /// Épaisseur mesurée entre deux pièces, ou saisie.
-    public func thickness(of wall: UUID) -> Double? { backs[wall]?.map(\.thickness).min() ?? edits.thickness[wall] }
+    public func thickness(of wall: UUID) -> Double? { work(of: wall)?.partition?.thickness ?? backs[wall]?.map(\.thickness).min() ?? edits.thickness[root(wall)] }
 
     /// Déplace un mur vers l'extérieur de sa pièce (positif) ou vers l'intérieur. `whole` : toutes ses faces suivent.
     public mutating func push(_ wall: UUID, by d: Double, whole: Bool = true) throws {
         guard let out = outward(wall) else { return }
-        let faces = whole ? faces(of: wall) : [wall]
+        let faces = whole ? faces(of: wall) : [wall], k = scale
         try change { e, p in
-            for f in faces { if let o = p.outward(f) { e.pushes[f, default: 0] += d * (dotted(o, out) < 0 ? -1 : 1) } }
+            // Les morceaux d'un même mur ne bougent qu'une fois, et une cloison ajoutée se déplace d'un bloc.
+            var moved: Set<UUID> = []
+            for f in faces {
+                if let x = p.traces.faces[f] { if moved.insert(x.work).inserted { e.shift(x, by: out * d / k) } }
+                else if moved.insert(p.root(f)).inserted, let o = p.outward(f) { e.pushes[p.root(f), default: 0] += d * (dotted(o, out) < 0 ? -1 : 1) }
+            }
             e.pushes = e.pushes.filter { abs($0.value) > 5e-4 }
         }
     }
     /// Entre deux pièces, chaque face recule ou avance de moitié. Sinon l'épaisseur est seulement dessinée.
     public mutating func setThickness(_ wall: UUID, _ t: Double) throws {
         guard t >= 0.01, t <= 1.5 else { throw EditError.tooSmall }
-        guard let b = backs[wall]?.min(by: { $0.thickness < $1.thickness }) else { return try change { e, _ in e.thickness[wall] = t } }
-        try change { e, _ in for f in [wall, b.wall] { e.pushes[f, default: 0] -= (t - b.thickness) / 2 } }
+        if let w = work(of: wall), var q = w.partition {
+            q.thickness = t
+            return try change { e, _ in if let i = e.works.firstIndex(where: { $0.id == w.id }) { e.works[i].action = .build(q) } }
+        }
+        guard let b = backs[wall]?.min(by: { $0.thickness < $1.thickness }), work(of: b.wall) == nil else { return try change { e, p in e.thickness[p.root(wall)] = t } }
+        try change { e, p in for f in [wall, b.wall] { e.pushes[p.root(f), default: 0] -= (t - b.thickness) / 2 } }
     }
     /// Donne la même épaisseur à tous les murs dont on ne connaît qu'une face.
     public mutating func setOuterThickness(_ t: Double) throws {
         guard t >= 0.01, t <= 1.5 else { throw EditError.tooSmall }
-        try change { e, p in for w in p.walls where p.backs[w.id] == nil && !w.isCurved { e.thickness[w.id] = t } }
+        try change { e, p in for w in p.walls where p.backs[w.id] == nil && !w.isCurved && p.traces.faces[w.id] == nil { e.thickness[p.root(w.id)] = t } }
     }
 
     // MARK: Ouvertures
@@ -140,9 +173,10 @@ extension FloorPlan {
             let t = (v.end - v.start) / v.length, from = min(dotted(a - v.start, t), dotted(b - v.start, t))
             if from >= -0.02, from + h.width <= v.length + 0.02 { other = (known ?? UUID(), Hole(wall: v.id, kind: h.kind, along: max(0, from), width: h.width, sill: h.sill, height: h.height)); break }
         }
+        let stage = self.stage
         try change { e, _ in
-            e.holes[own] = h
-            if let other { e.holes[other.0] = other.1 } else if let known { e.holes[known] = nil; e.removed.insert(known) }
+            e.holes[own] = h; e.holes[own]?.stage = stage
+            if let other { e.holes[other.0] = other.1; e.holes[other.0]?.stage = stage } else if let known { e.holes[known] = nil; e.removed.insert(known) }
         }
         return own
     }
@@ -163,24 +197,25 @@ extension FloorPlan {
             guard let r = inside else { return nil }
             var f = Fixture(id: UUID(), kind: kind, room: r.id, height: min(kind.usualHeight, r.height))
             if kind != .drain { f.height = r.height }
-            f.spot = p / scale
+            f.spot = p / scale; f.stage = stage
             try? change { e, _ in e.fixtures.append(f) }
             return f.id
         }
         // Entre deux pièces, le mur de celle où l'on a touché.
         let w = walls.filter { $0.room == inside?.id && $0.length > 0.05 }.min { Self.gap(p, $0) < Self.gap(p, $1) } ?? near.0
         var f = Fixture(id: UUID(), kind: kind, room: w.room, wall: w.id, height: min(kind.usualHeight, w.height))
-        f.along = Self.along(p, w)
+        f.along = Self.along(p, w); f.stage = stage
         try? change { e, _ in e.fixtures.append(f) }
         return f.id
     }
     /// Glisse un équipement jusqu'au point touché, sans changer de mur ni de pièce.
     public mutating func move(_ fixture: UUID, to p: V2) {
         guard let f = fixtures.first(where: { $0.id == fixture }) else { return }
-        let w = walls.first { $0.id == f.wall }, k = scale
+        let w = walls.first { $0.id == f.wall }, k = scale, stage = stage
         if w == nil, let r = rooms.first(where: { $0.id == f.room }), !Polygon.contains(r.outline, p) { return }
         try? change { e, _ in
             guard let i = e.fixtures.firstIndex(where: { $0.id == fixture }) else { return }
+            e.fixtures[i].wall = f.wall; e.fixtures[i].room = f.room; e.fixtures[i].stage = stage
             if let w { e.fixtures[i].along = Self.along(p, w) } else { e.fixtures[i].spot = p / k }
         }
     }
@@ -206,11 +241,12 @@ extension FloorPlan {
             try place(h, as: target)
             return true
         }
+        if traces.remade.contains(target), walls.contains(where: { $0.id == target }) { throw EditError.remade }
         guard stretched.contains(target), let w = walls.first(where: { $0.id == target }), w.length > 0 else { return false }
         guard actual.isFinite, 0.5...2 ~= actual / w.length else { throw CheckError.unlikely(w.length) }
         let u = (w.end - w.start) / w.length
         // Le mur déplacé qui ferme celui-ci.
-        guard let end = walls.filter({ $0.room == w.room && $0.id != target && edits.pushes[$0.id] != nil }).min(by: { min(Self.gap(w.start, $0), Self.gap(w.end, $0)) < min(Self.gap(w.start, $1), Self.gap(w.end, $1)) }),
+        guard let end = walls.filter({ $0.room == w.room && $0.id != target && edits.pushes[root($0.id)] != nil }).min(by: { min(Self.gap(w.start, $0), Self.gap(w.end, $0)) < min(Self.gap(w.start, $1), Self.gap(w.end, $1)) }),
               let out = outward(end.id), abs(dotted(out, u)) > 0.2 else { return false }
         try push(end.id, by: (actual - w.length) / abs(dotted(out, u)))
         return true
@@ -233,9 +269,9 @@ extension FloorPlan {
     public func marginText(wall id: UUID) -> String { isEdited(id) ? "modifié" : "± " + Units.centimetres(margin(wall: id)) }
     public func marginText(area room: UUID) -> String { isEdited(room) ? "modifié" : "± " + Units.squareMetres(margin(area: room)) }
     public func marginText(opening o: Opening) -> String { isEdited(o.id) ? "saisi" : "± " + Units.centimetres(margin(opening: o)) }
-    public var areaMarginText: String { edits.pushes.isEmpty ? "± " + Units.squareMetres(areaMargin) : "avec des murs déplacés à la main" }
+    public var areaMarginText: String { !edits.works.isEmpty ? "avec des cloisons changées à la main" : edits.pushes.isEmpty ? "± " + Units.squareMetres(areaMargin) : "avec des murs déplacés à la main" }
     /// Nombre de choses changées ou ajoutées à la main.
-    public var editCount: Int { edits.pushes.count + edits.holes.count + edits.removed.count + edits.fixtures.count + edits.thickness.count }
+    public var editCount: Int { edits.pushes.count + edits.holes.count + edits.removed.count + edits.fixtures.count + edits.thickness.count + edits.works.count + edits.routes.count }
 
     // MARK: Annuler
 
@@ -243,16 +279,18 @@ extension FloorPlan {
 
     /// Vrai si cette longueur ou cette surface dépend d'un mur déplacé à la main : la marge du scan ne vaut plus.
     public func isEdited(_ target: UUID) -> Bool {
-        if rooms.contains(where: { $0.id == target }) { return walls.contains { $0.room == target && edits.pushes[$0.id] != nil } }
+        if traces.remade.contains(target) { return true }
+        if rooms.contains(where: { $0.id == target }) { return walls.contains { $0.room == target && edits.pushes[root($0.id)] != nil } }
         if openings.contains(where: { $0.id == target }) { return edits.holes[target] != nil }
-        return stretched.contains(target)
+        return stretched.contains(root(target))
     }
 
     // MARK: Calcul
 
-    private static func along(_ p: V2, _ w: Wall) -> Double { min(w.length, max(0, dotted(p - w.start, (w.end - w.start) / w.length))) }
-    private static func gap(_ p: V2, _ w: Wall) -> Double { norm(p - w.start - (w.end - w.start) / w.length * along(p, w)) }
-    private var scale: Double { 1 + bias.scale }
+    static func along(_ p: V2, _ w: Wall) -> Double { min(w.length, max(0, dotted(p - w.start, (w.end - w.start) / w.length))) }
+    static func gap(_ p: V2, _ w: Wall) -> Double { norm(p - w.start - (w.end - w.start) / w.length * along(p, w)) }
+    var scale: Double { 1 + bias.scale }
+    private var stage: Int? { edits.works.isEmpty ? nil : edits.works.count }
 
     /// Direction qui sort de la pièce, pour tirer un mur au doigt.
     public func outward(of wall: UUID) -> V2? { outward(wall) }
@@ -263,47 +301,30 @@ extension FloorPlan {
     }
 
     /// Applique un changement, ou n'en fait rien s'il rend le plan absurde.
-    private mutating func change(_ body: (inout Edits, FloorPlan) -> Void) throws {
+    mutating func change(_ body: (inout Edits, FloorPlan) -> Void) throws {
         let old = self
         body(&edits, old)
         adjust()
         if let e = flaw(since: old) { self = old; throw e }
     }
     private func flaw(since old: FloorPlan) -> EditError? {
-        for (a, b) in zip(old.walls, walls) where !a.isCurved && a.length > 0.05 {
+        for w in edits.works where !traces.done.contains(w.id) { return traces.problems[w.id] ?? .noPlace }
+        let now = Dictionary(walls.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), fresh = traces.remade.subtracting(old.traces.remade)
+        for a in old.walls where !a.isCurved && a.length > 0.05 && !fresh.contains(a.id) {
+            guard let b = now[a.id] else { continue }
             // Un mur retourné ou réduit à rien : la pièce s'est refermée sur elle-même.
             if dotted(b.end - b.start, a.end - a.start) / a.length < min(0.3, a.length - 1e-6) { return .tooSmall }
         }
-        for (a, b) in zip(old.rooms, rooms) where a.area > 0.1 && (b.area < 0.3 || Polygon.signedArea(a.outline) * Polygon.signedArea(b.outline) < 0) { return .tooSmall }
+        for a in old.rooms where a.area > 0.1 {
+            guard let b = rooms.first(where: { $0.id == a.id }) else { continue }
+            if b.area < 0.3 || Polygon.signedArea(a.outline) * Polygon.signedArea(b.outline) < 0 { return .tooSmall }
+        }
         for o in openings {
             guard let w = walls.first(where: { $0.id == o.wall }), w.length > 0, let h = hole(o.id), let before = old.hole(o.id), let v = old.walls.first(where: { $0.id == o.wall }) else { continue }
             func out(_ h: Hole, _ l: Double) -> Double { max(0, -h.along) + max(0, h.along + h.width - l) }
             if out(h, w.length) > out(before, v.length) + 0.02 { return .hidesOpening }
         }
         return nil
-    }
-
-    /// Ouvertures, meubles et équipements d'après les retouches, une fois les murs en place.
-    static func dress(_ s: inout Shape, _ e: Edits, scale: Double) -> [Fixture] {
-        s.openings.removeAll { e.removed.contains($0.id) }
-        s.items.removeAll { e.removed.contains($0.id) }
-        for (id, h) in e.holes.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
-            guard let w = s.walls.first(where: { $0.id == h.wall }), w.length > 0 else { continue }
-            let u = (w.end - w.start) / w.length, a = w.start + u * h.along
-            let o = Opening(id: id, room: w.room, kind: h.kind, start: a, end: a + u * h.width, base: w.base + h.sill, height: h.height, storey: w.storey, wall: w.id)
-            if let i = s.openings.firstIndex(where: { $0.id == id }) { s.openings[i] = o } else { s.openings.append(o) }
-        }
-        return e.fixtures.compactMap { f in
-            var f = f
-            if let id = f.wall {
-                guard let w = s.walls.first(where: { $0.id == id }), w.length > 0 else { return nil }
-                f.position = w.start + (w.end - w.start) / w.length * min(max(0, f.along), w.length); f.storey = w.storey
-            } else {
-                guard let r = s.rooms.first(where: { $0.id == f.room }) else { return nil }
-                f.position = f.spot * scale; f.storey = r.storey
-            }
-            return f
-        }
     }
 
     /// Repère les faces qui se tournent le dos : c'est là que l'épaisseur d'un mur se mesure.
@@ -323,15 +344,16 @@ extension FloorPlan {
 
     /// Matière des murs d'un niveau : contours à remplir entre deux faces, ou derrière une face d'épaisseur connue.
     public func solids(storey: Int) -> [[V2]] {
-        var out: [[V2]] = []
+        var out = traces.fills.filter { $0.storey == storey }.map(\.outline)
         for w in walls where w.storey == storey && w.length > 0 {
             let u = (w.end - w.start) / w.length
             guard let n = outward(w.id) else { continue }
-            for b in backs[w.id] ?? [] where w.id.uuidString < b.wall.uuidString {
+            guard traces.faces[w.id] == nil else { continue }
+            for b in backs[w.id] ?? [] where w.id.uuidString < b.wall.uuidString && traces.faces[b.wall] == nil {
                 let p = w.start + u * b.from, q = w.start + u * b.to
                 out.append([p, q, q + n * b.thickness, p + n * b.thickness])
             }
-            guard backs[w.id] == nil, let t = edits.thickness[w.id], let r = rooms.first(where: { $0.id == w.room }) else { continue }
+            guard backs[w.id] == nil, let t = edits.thickness[root(w.id)], let r = rooms.first(where: { $0.id == w.room }) else { continue }
             // Aux coins saillants, le mur continue jusqu'à la face extérieure du voisin.
             let before = Polygon.contains(r.outline, w.start - u * 0.05 - n * 0.02) ? 0 : t, after = Polygon.contains(r.outline, w.end + u * 0.05 - n * 0.02) ? 0 : t
             let p = w.start - u * before, q = w.end + u * after

@@ -3,8 +3,8 @@ import Foundation
 extension FloorPlan {
     /// Dessin 2D au format DXF R12, un calque par famille. Unité : le mètre. Les niveaux sont posés côte à côte.
     public var dxf: String {
-        var out = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n8\n"
-        for (name, color) in [("MURS", 7), ("PORTES", 3), ("FENETRES", 5), ("MOBILIER", 8), ("PIECES", 2), ("COTES", 1), ("EPAISSEURS", 9), ("EQUIPEMENTS", 6)] { out += "0\nLAYER\n2\n\(name)\n70\n0\n62\n\(color)\n6\nCONTINUOUS\n" }
+        var out = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n9\n"
+        for (name, color) in [("MURS", 7), ("PORTES", 3), ("FENETRES", 5), ("MOBILIER", 8), ("PIECES", 2), ("COTES", 1), ("EPAISSEURS", 9), ("EQUIPEMENTS", 6), ("RESEAUX", 30)] { out += "0\nLAYER\n2\n\(name)\n70\n0\n62\n\(color)\n6\nCONTINUOUS\n" }
         out += "0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
         func n(_ v: Double) -> String { String(format: "%.4f", v) }
         func line(_ layer: String, _ a: V2, _ b: V2) { out += "0\nLINE\n8\n\(layer)\n10\n\(n(a.x))\n20\n\(n(-a.y))\n30\n0.0\n11\n\(n(b.x))\n21\n\(n(-b.y))\n31\n0.0\n" }
@@ -25,6 +25,11 @@ extension FloorPlan {
                 let c = f.position + shift
                 out += "0\nCIRCLE\n8\nEQUIPEMENTS\n10\n\(n(c.x))\n20\n\(n(-c.y))\n30\n0.0\n40\n0.0600\n"
                 text("EQUIPEMENTS", c + V2(0, 0.2), 0.1, 0, f.kind.mark)
+            }
+            for r in routes where r.storey == s {
+                let p = path(of: r)
+                for (a, b) in zip(p, p.dropFirst()) { line("RESEAUX", a + shift, b + shift) }
+                if p.count > 1 { text("RESEAUX", (p[0] + p[1]) / 2 + shift + V2(0, -0.08), 0.1, 0, "\(r.kind.title) \(Units.metres(run(of: r).total))") }
             }
             for i in items where i.storey == s { let c = i.corners; for k in 0..<4 { line("MOBILIER", c[k] + shift, c[(k + 1) % 4] + shift) } }
             for r in rooms where r.storey == s { text("PIECES", r.center + shift, 0.18, 0, "\(r.name) \(Units.squareMetres(r.area))") }
@@ -64,6 +69,12 @@ extension FloorPlan {
         if !fixtures.isEmpty {
             out += "\nNiveau;Pièce;Équipement;Hauteur du sol (m);Distance au coin (m);Note\n"
             for r in rooms { for f in fixtures where f.room == r.id { out += "\(r.storey + 1);\(cell(r.name));\(f.kind.title);\(Units.number(f.height, 2));\(corner(of: f).map { Units.number($0, 2) } ?? "");\(cell(f.note))\n" } }
+        }
+        if !routes.isEmpty {
+            out += "\nNiveau;Trajet;À l'horizontale (m);Montées et descentes (m);Total (m);Hauteur du passage (m);Note\n"
+            for r in routes { let l = run(of: r); out += "\(r.storey + 1);\(cell(title(route: r)));" + [l.flat, l.vertical, l.total, r.height].map { Units.number($0, 2) }.joined(separator: ";") + ";\(cell(r.note))\n" }
+            out += "\nTrajets;Nombre;Longueur (m);À commander, avec 10 % de chutes (m)\n"
+            for x in supplies { out += "\(x.kind.title);\(x.count);\(Units.number(x.length, 2));\(Units.number(x.ordered, 2))\n" }
         }
         out += "\nNiveau;Pièce;Sol (m²);Plafond (m²);Murs sans les ouvertures (m²);Ouvertures (m²);Plinthes (m);Tour du plafond (m)\n"
         for t in takeoffs { out += "\(t.storey + 1);\(cell(t.name));" + [t.floor, t.ceiling, t.walls, t.holes, t.skirting, t.coving].map { Units.number($0, 2) }.joined(separator: ";") + "\n" }

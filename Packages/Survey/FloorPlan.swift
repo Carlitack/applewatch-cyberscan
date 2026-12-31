@@ -112,6 +112,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     /// Autres faces de chaque mur, et murs dont la longueur dépend d'un mur déplacé.
     private(set) var backs: [UUID: [Back]] = [:]
     private(set) var stretched: Set<UUID> = []
+    /// Ce que les cloisons ajoutées ou enlevées ont changé.
+    private(set) var traces = Traces()
 
     public var walls: [Wall] { shape.walls }
     public var openings: [Opening] { shape.openings }
@@ -257,7 +259,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public mutating func rename(_ room: UUID, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, let i = rooms.firstIndex(where: { $0.id == room }) else { return }
-        shape.rooms[i].name = String(n.prefix(60)); surveyed.rooms[i].name = shape.rooms[i].name
+        shape.rooms[i].name = String(n.prefix(60))
+        // Une pièce née d'une cloison n'existe pas dans le relevé.
+        if let k = surveyed.rooms.firstIndex(where: { $0.id == room }) { surveyed.rooms[k].name = shape.rooms[i].name } else { edits.names[room] = shape.rooms[i].name }
     }
 
     public enum CheckError: LocalizedError, Equatable {
@@ -342,11 +346,15 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             let o = shape.openings[i], middle = (o.start + o.end) / 2, half = (o.end - o.start) / o.width * (c.actual / 2)
             shape.openings[i].start = middle - half; shape.openings[i].end = middle + half
         } }
-        fixtures = Self.dress(&shape, edits, scale: 1 + x[n - 1])
+        let whole = shape
+        var covers: [UUID: Cover] = [:]
+        for (i, r) in shape.rooms.enumerated() { covers[r.id] = ceilings[r.id].map { Cover(ceiling: $0, scale: rooms[i].height > 0 ? r.height / rooms[i].height : 1) } }
+        let site = Site(shape, edits, scale: 1 + x[n - 1], covers: covers)
+        shape = site.shape; fixtures = site.fixtures; traces = site.traces
         stretched = Set(w.indices.filter { i in [frame.corners[i].start, frame.corners[i].end].contains { $0.map { pushes[$0] != 0 } == true } }.map { w[$0].id })
         backs = [:]
         backs = pairs()
-        let v = values(shape), j = slopes(v), sd = j.map { Update.variance(left, $0) }, r = rooms.count
+        let v = values(whole), j = slopes(v), sd = j.map { Update.variance(left, $0) }, r = rooms.count
         for k in checks.indices { if let t = targets[k] { checks[k].gap = asScanned[t] - checks[k].actual } }
         margins = Margins()
         for i in w.indices { margins.walls[w[i].id] = 2 * (sd[i] + Double(frame.loose[i]) * 0.03 * 0.03 + (w[i].isSure ? 0 : 0.03 * 0.03)).squareRoot() }
@@ -359,7 +367,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         margins.total = 2 * (sd[w.count + 2 * r] + rooms.filter { !$0.isComplete }.reduce(0) { $0 + pow(0.05 * $1.area, 2) }).squareRoot()
         bias = Bias(scale: x[n - 1], sigma: Update.variance(left, (0..<n).map { $0 == n - 1 ? 1 : 0 }).squareRoot())
         headrooms = [:]
-        for (i, r) in shape.rooms.enumerated() { headrooms[r.id] = ceilings[r.id]?.headroom(in: r.outline, scale: rooms[i].height > 0 ? r.height / rooms[i].height : 1) }
+        for r in shape.rooms { headrooms[r.id] = traces.covers[r.id].flatMap { $0.ceiling.headroom(in: r.outline, scale: $0.scale) } }
     }
 
     /// « Mur 2, Salon », comme dans la liste de la pièce.
@@ -379,7 +387,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         case ambiguous(Double)
     }
     public func survey(of wall: UUID) -> Survey {
-        guard let w = precision?.walls.first(where: { $0.id == wall }), w.views > 0 else { return .asScanned }
+        guard let w = precision?.walls.first(where: { $0.id == root(wall) }), w.views > 0 else { return .asScanned }
         return w.rival.map { .ambiguous($0) } ?? .remeasured
     }
 
@@ -400,14 +408,10 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             return (s.0 + r.area - (h?.low ?? 0), s.1 + (h?.low ?? 0), s.2 + (h?.margin ?? 0))
         }
     }
-    /// Hauteur d'une pièce telle que scannée.
-    func surveyed(_ room: UUID) -> Double? { surveyed.rooms.first { $0.id == room }?.height }
     /// Plafonds, trois points par triangle, vus d'en dessous : avec leurs pentes là où elles ont été relevées.
     public var ceilingTriangles: [V3] {
         rooms.flatMap { r -> [V3] in
-            if headroom(of: r.id) != nil, let c = ceilings[r.id], let old = surveyed.rooms.first(where: { $0.id == r.id }), old.height > 0 {
-                return c.sheet(in: r.outline, scale: r.height / old.height).map { V3($0.x, $0.y + r.base, $0.z) }
-            }
+            if headroom(of: r.id) != nil, let c = traces.covers[r.id] { return c.ceiling.sheet(in: r.outline, scale: c.scale).map { V3($0.x, $0.y + r.base, $0.z) } }
             return Polygon.triangles(r.outline).flatMap { a, b, c -> [V3] in
                 let isDown = cross(b - a, c - a) > 0
                 return (isDown ? [a, b, c] : [a, c, b]).map { V3($0.x, r.base + r.height, $0.y) }
@@ -416,9 +420,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     }
     /// Hauteur moyenne d'un mur jusqu'au plafond : sous un rampant, un pignon n'est pas un rectangle.
     func meanHeight(of w: Wall) -> Double {
-        guard headroom(of: w.room) != nil, let c = ceilings[w.room], let out = outward(w.id), let old = surveyed.rooms.first(where: { $0.id == w.room }), old.height > 0, let new = rooms.first(where: { $0.id == w.room }) else { return w.height }
-        let h = c.profile(from: w.start, to: w.end, inward: -out)
-        return h.isEmpty ? w.height : h.reduce(0, +) / Double(h.count) * new.height / old.height
+        guard headroom(of: w.room) != nil, let c = traces.covers[w.room], let out = outward(w.id) else { return w.height }
+        let h = c.ceiling.profile(from: w.start, to: w.end, inward: -out)
+        return h.isEmpty ? w.height : h.reduce(0, +) / Double(h.count) * c.scale
     }
 
     /// Ce que les vraies mesures de ce plan, à elles seules, disent de l'échelle de l'iPhone.

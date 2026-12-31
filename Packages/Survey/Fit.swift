@@ -173,8 +173,8 @@ extension FloorPlan {
 
     /// Hauteur sous plafond en tout point d'une pièce.
     func headroomReader(of r: Room) -> ((V2) -> Double)? {
-        guard headroom(of: r.id) != nil, let c = ceilings[r.id], let old = surveyed(r.id), old > 0 else { return nil }
-        return c.reader(scale: r.height / old)
+        guard headroom(of: r.id) != nil, let c = traces.covers[r.id] else { return nil }
+        return c.ceiling.reader(scale: c.scale)
     }
 }
 

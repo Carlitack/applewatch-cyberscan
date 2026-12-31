@@ -107,7 +107,7 @@ struct Ifc {
             if !spaces.isEmpty { _ = root("IFCRELAGGREGATES", Self.link(key, 1), "", "$,\(level),\(Self.list(spaces))") }
             for w in plan.walls where w.storey == s && w.length > 0.01 && w.height > 0.01 {
                 guard let out = plan.outward(w.id) else { continue }
-                let known = plan.thickness(of: w.id), t = plan.faces(of: w.id).count > 1 ? (known ?? 0.1) / 2 : known ?? Self.assumed
+                let known = plan.thickness(of: w.id), t = plan.faces(of: w.id).count > 1 || plan.work(of: w.id) != nil ? (known ?? 0.1) / 2 : known ?? Self.assumed
                 let note = (known == nil ? "Épaisseur supposée. " : "") + (w.isSure ? "" : "Relevé incertain. ") + "Marge de longueur : \(Units.centimetres(plan.margin(wall: w.id)))"
                 let own = place(0, in: at), shape = solid([w.start, w.end, w.end + out * t, w.start + out * t], w.base - base, w.height, c.body)
                 let wall = root("IFCWALL", w.id, plan.title(of: w.id), "\(Self.text(note)),$,\(own),\(shape),$,$")
