@@ -3,10 +3,12 @@ import Foundation
 /// Le plan en maquette : murs épais, portes, fenêtres, sols et meubles à leur vraie place et à leurs vraies dimensions.
 /// Le modèle d'un meuble est choisi d'après son type : son dessin est une image, ses dimensions sont relevées.
 public struct Dollhouse: Sendable {
-    public enum Layer: String, CaseIterable, Sendable { case floors, walls, frames, leaves, furniture, ceilings }
+    public enum Layer: String, CaseIterable, Sendable { case floors, walls, frames, leaves, furniture, ceilings, shades }
     public enum Matter: String, CaseIterable, Sendable {
         case planks, tiles, wall, crown, ceiling, trim, door, glass, metal, steel, dark, screen
         case oak, walnut, lacquer, worktop, ceramic, fabric, cushion, linen, duvet, stone, soot, plain
+        /// Ombre douce au pied des murs et sous les meubles, pour l'écran seulement : les fichiers n'en ont pas.
+        case shade
     }
     public struct Piece: Sendable, Identifiable {
         public var id: String { "\(layer.rawValue) \(matter.rawValue) \(storey) \(owner?.uuidString ?? "")" }
@@ -24,12 +26,12 @@ public struct Dollhouse: Sendable {
 
     public init(_ plan: FloorPlan, storey: Int? = nil) {
         for s in plan.storeys where storey == nil || s == storey {
-            var floors = Shaper(), ceilings = Shaper()
+            var floors = Shaper(), ceilings = Shaper(), shades = Shaper()
             for r in plan.rooms where r.storey == s {
                 floors.sheet(Self.isWet(r, plan) ? .tiles : .planks, r.outline, y: r.base)
-                Rampart(plan, r).build(into: &self, &floors)
+                Rampart(plan, r).build(into: &self, &floors, &shades)
             }
-            take(floors, .floors, s)
+            take(floors, .floors, s); take(shades, .shades, s)
             let t = plan.ceilingTriangles(storey: s)
             for i in stride(from: 0, to: t.count, by: 3) { ceilings.triangle(.ceiling, t[i], t[i + 1], t[i + 2]) }
             take(ceilings, .ceilings, s)
@@ -134,7 +136,9 @@ private struct Rampart {
         return out.sorted { $0.x0 < $1.x0 }
     }
 
-    func build(into house: inout Dollhouse, _ floors: inout Shaper) {
+    func build(into house: inout Dollhouse, _ floors: inout Shaper, _ ground: inout Shaper) {
+        // Largeur de l'ombre au sol, plus fine dans un couloir.
+        let reach = min(0.42, room.area / max(room.perimeter, 0.1) * 0.8)
         for (k, s) in sides.enumerated() {
             let before = sides[(k + sides.count - 1) % sides.count], after = sides[(k + 1) % sides.count]
             for (i, t) in s.stretches.enumerated() {
@@ -186,11 +190,46 @@ private struct Rampart {
                     if end - x > 0.03 { put(&frames, .trim, s, base, x, end, 0, 0.075, -0.012, 0) }
                     x = h.kind == .door ? h.x1 + 0.06 : h.x1
                 }
+                var dusk = Shaper()
+                shade(s, before, after, t, holes, base, reach, &ground, &dusk)
                 let out = t.isOuter ? V3(s.out.x, 0, s.out.y) : nil, owner = t.isOuter ? w.id : nil
+                house.take(dusk, .shades, room.storey, owner: owner, outward: out)
                 house.take(body, .walls, room.storey, owner: owner, outward: out)
                 house.take(frames, .frames, room.storey, owner: owner, outward: out)
                 house.take(leaves, .leaves, room.storey, owner: owner, outward: out)
             }
+        }
+    }
+    /// Ombres douces : au sol le long du mur, au pied du mur, et dans ses angles.
+    private func shade(_ s: Side, _ before: Side, _ after: Side, _ t: Stretch, _ holes: [Hole], _ base: Double, _ reach: Double, _ ground: inout Shaper, _ dusk: inout Shaper) {
+        func at(_ x: Double, _ y: Double, _ d: Double) -> V3 { let p = s.start + s.way * x + s.out * d; return V3(p.x, y, p.y) }
+        // Bord intérieur de l'ombre au coin : les deux murs s'y rejoignent.
+        func mitre(_ o: V2) -> Double { let k = 1 + dotted(o, s.out); return k > 0.15 ? dotted(o + s.out, s.way) / k * -reach : 0 }
+        let isFirst = t.from < 1e-6, isLast = s.length - t.to < 1e-6, y = room.base + 0.003
+        var x = t.from
+        for h in holes.filter({ $0.kind == .opening && $0.y0 < 0.1 }) + [Hole(kind: .opening, isMine: true, x0: t.to, x1: t.to, y0: 0, y1: 0)] {
+            if h.x0 - x > 0.02 {
+                var a = x < 1e-6 ? mitre(before.out) : x, b = s.length - h.x0 < 1e-6 ? s.length + mitre(after.out) : h.x0
+                if a > b { a = (a + b) / 2; b = a }
+                ground.shade([at(x, y, 0), at(h.x0, y, 0), at(b, y, -reach), at(a, y, -reach)], [V2(0, 0), V2(0, 0), V2(1, 0), V2(1, 0)])
+            }
+            x = h.x1
+        }
+        let low = 0.34, top = max(t.wall.height, 0.1), d = -0.003
+        x = t.from
+        for h in holes.filter({ $0.y0 < low }) + [Hole(kind: .opening, isMine: true, x0: t.to, x1: t.to, y0: 0, y1: 0)] {
+            if h.x0 - x > 0.02 { dusk.shade([at(x, base, d), at(h.x0, base, d), at(h.x0, base + min(low, top), d), at(x, base + min(low, top), d)], [V2(0, 0), V2(0, 0), V2(1, 0), V2(1, 0)]) }
+            x = h.x1
+        }
+        // Un angle rentrant seulement : sur un angle sortant, la lumière passe.
+        func isInner(_ a: Side, _ b: Side) -> Bool { dotted(a.out, b.way) > 0.25 }
+        if isFirst, !before.stretches.isEmpty, isInner(before, s) {
+            let e = min(0.34, t.to - t.from, (holes.first?.x0 ?? .infinity) - 0.07)
+            if e > 0.08 { dusk.shade([at(0, base, d), at(0, base + top, d), at(e, base + top, d), at(e, base, d)], [V2(0, 0), V2(0, 0), V2(1, 0), V2(1, 0)]) }
+        }
+        if isLast, !after.stretches.isEmpty, isInner(s, after) {
+            let e = min(0.34, t.to - t.from, s.length - (holes.map(\.x1).max() ?? -.infinity) - 0.07)
+            if e > 0.08 { let l = s.length; dusk.shade([at(l, base, d), at(l, base + top, d), at(l - e, base + top, d), at(l - e, base, d)], [V2(0, 0), V2(0, 0), V2(1, 0), V2(1, 0)]) }
         }
     }
     /// Où finit la face extérieure au coin, comptée le long de ce côté. `nil` : pas de mur voisin, le bout se ferme.

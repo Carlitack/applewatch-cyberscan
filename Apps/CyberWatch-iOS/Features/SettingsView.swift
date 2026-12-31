@@ -39,6 +39,9 @@ private struct SettingsForm: View {
             Section {
                 Toggle("Flouter les visages", isOn: $hidesFaces).cyberRow()
             } header: { Text("Photos") } footer: { Text("Pour les prochains scans 3D et les photos ajoutées à une note. Le flou est définitif. L'iPhone peut manquer un visage : regardez les photos avant de les partager.") }
+            Section {
+                NavigationLink("Nom et logo") { LetterheadView() }.cyberRow()
+            } header: { Text("Documents") } footer: { Text("En haut des dossiers et des estimations que vous partagez.") }
             BackupSection()
             Section("Apple Watch") {
                 LabeledContent("App installée", value: app.watch.link.isCounterpartInstalled ? "Oui" : "Non").cyberRow()

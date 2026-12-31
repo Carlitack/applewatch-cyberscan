@@ -1,4 +1,5 @@
 import Atlas
+import AVFoundation
 import BluetoothAnalyzer
 import CyberCore
 @testable import CyberWatch
@@ -298,6 +299,85 @@ final class AppTests: XCTestCase {
         let a = XCTAttachment(data: PlanDrawing.pdf(b), uniformTypeIdentifier: "com.adobe.pdf")
         a.name = "plan.pdf"; a.lifetime = .keepAlways
         add(a)
+    }
+    /// Dossier complet : couverture au nom de la personne, meubles, mesures gardées et estimation, en plus du plan habituel.
+    func testReportHasACoverTheItemsAndTheQuote() async throws {
+        var b = Building(name: "Appartement témoin", plan: .home), q = Quote(lines: [.init(title: "Peinture des murs", unit: .walls, price: 25), .init(title: "Déplacement", unit: .fixed, price: 80)])
+        q.tax = 10
+        b.quote = q; b.rulers = [KeptRuler(name: "Niche du salon", ruler: Ruler([V3(0, 0, 0), V3(1.234, 0, 0)], isClosed: false), storey: nil)]
+        let cover = await Dollhouse.picture(b.plan, size: CGSize(width: 1569, height: 960))
+        XCTAssertNotNil(cover)
+        let logo = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 100)).image { _ in UIColor.darkGray.setFill(); UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 300, height: 100), cornerRadius: 20).fill() }
+        let r = Report(cover: cover, hasCover: true, hasItems: true, hasFronts: false, hasNotes: true, hasQuote: true, head: Letterhead(name: "Atelier Dupont", contact: "1 rue de l'Exemple, 75000 Paris"), logo: logo), data = PlanDrawing.pdf(b, report: r)
+        let pdf = try XCTUnwrap(PDFDocument(data: data)), pages = (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }, all = pages.joined(separator: "\n"), t = q.totals(b.plan)
+        XCTAssertTrue(pages[0].contains("Atelier Dupont") && pages[0].contains("Appartement témoin") && pages[0].contains(Units.squareMetres(b.plan.area)), pages[0])
+        XCTAssertTrue(pages[1].contains("Échelle 1:"), pages[1])
+        XCTAssertTrue(all.contains("Meubles et équipements") && all.contains("Niche du salon") && all.contains("1,23 m"))
+        XCTAssertFalse(all.contains("Murs vus de face"), "la partie décochée est restée")
+        XCTAssertTrue(pages.last?.contains("Estimation de travaux") == true && pages.last?.contains("Peinture des murs") == true, pages.last ?? "")
+        // Les espaces insécables ne se lisent pas pareil d'un système à l'autre.
+        func bare(_ s: String) -> String { s.filter { !$0.isWhitespace } }
+        XCTAssertTrue(bare(pages.last ?? "").contains(bare(Units.euros(t.all))), "\(Units.euros(t.all)) manque : \(pages.last ?? "")")
+        let a = XCTAttachment(data: data, uniformTypeIdentifier: "com.adobe.pdf")
+        a.name = "dossier.pdf"; a.lifetime = .keepAlways
+        add(a)
+    }
+    /// Vidéo de la maquette : un vrai fichier, à la bonne taille et à la bonne durée, qui montre quelque chose.
+    func testHouseFilmIsWritten() async throws {
+        for (move, name) in [(FilmMove.turn, "video-tour.png"), (.rooms, "video-pieces.png")] {
+            let made = await Dollhouse.film(.home, storey: nil, move, ratio: 1)
+            let (studio, whole) = try XCTUnwrap(made)
+            var film = whole
+            film.shots = Array(whole.shots.prefix(24))
+            studio.scene.background.contents = UIColor.white
+            let url = URL.temporaryDirectory.appending(path: "\(name).mp4")
+            try await FilmWriter.write(film, studio, width: 480, height: 480, to: url) { _ in }
+            let asset = AVURLAsset(url: url), tracks = try await asset.loadTracks(withMediaType: .video), track = try XCTUnwrap(tracks.first), size = try await track.load(.naturalSize), length = try await asset.load(.duration)
+            XCTAssertEqual(size, CGSize(width: 480, height: 480)); XCTAssertEqual(length.seconds, 0.8, accuracy: 0.05)
+            let still = AVAssetImageGenerator(asset: asset)
+            still.requestedTimeToleranceBefore = .zero; still.requestedTimeToleranceAfter = .zero
+            let image = UIImage(cgImage: try await still.image(at: CMTime(value: 12, timescale: 30)).image)
+            XCTAssertGreaterThan(spread(image), 60, "\(name) : image unie")
+            let shown = XCTAttachment(image: image)
+            shown.name = name; shown.lifetime = .keepAlways
+            add(shown)
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+    /// Écart entre le plus clair et le plus sombre d'une image.
+    private func spread(_ i: UIImage) -> Int {
+        guard let source = i.cgImage else { return 0 }
+        var p = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(source, in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        let green = stride(from: 1, to: p.count, by: 4).map { Int(p[$0]) }
+        return (green.max() ?? 0) - (green.min() ?? 0)
+    }
+    /// L'image réglée à l'écran et celle des fichiers partagés viennent du même calcul.
+    func testImageSettingsLookTheSameOnScreenAndInFiles() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), scene = SCNScene(), camera = SCNNode(), r = SCNRenderer(device: gpu)
+        camera.camera = SCNCamera(); camera.camera?.usesOrthographicProjection = true; camera.camera?.orthographicScale = 0.5
+        camera.position = SCNVector3(0.5, 0.5, 3)
+        scene.rootNode.addChildNode(camera)
+        r.scene = scene; r.pointOfView = camera
+        var p = Painting()
+        p.positions = [F3(0, 0, 0), F3(1, 0, 0), F3(1, 1, 0), F3(0, 1, 0)]; p.spots = [SIMD2(0, 1), SIMD2(1, 1), SIMD2(1, 0), SIMD2(0, 0)]
+        p.triangles = [0, 1, 2, 0, 2, 3]; p.pages = [0..<6]; p.side = 16
+        var bright = Finish(), soft = Finish()
+        bright.light = 0.5; bright.contrast = 0.4; bright.warmth = -0.3; bright.colour = 0.3
+        soft.light = -0.4; soft.contrast = -0.3; soft.warmth = 0.6; soft.colour = -0.4
+        for finish in [Finish.original, bright, soft] {
+            for colour in [[200, 120, 60], [90, 140, 180], [235, 232, 225], [30, 28, 26]] as [[UInt8]] {
+                let page = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { c in UIColor(red: CGFloat(colour[0]) / 255, green: CGFloat(colour[1]) / 255, blue: CGFloat(colour[2]) / 255, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 16, height: 16)) }
+                let n = SCNNode(geometry: SkinScene.form(p, [page], finish))
+                scene.rootNode.addChildNode(n)
+                defer { n.removeFromParentNode() }
+                let image = try XCTUnwrap(r.snapshot(atTime: 0, with: CGSize(width: 32, height: 32), antialiasingMode: .none).cgImage)
+                var seen = [UInt8](repeating: 0, count: 32 * 32 * 4), asked = colour
+                seen.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+                finish.develop(&asked)
+                for k in 0..<3 { XCTAssertEqual(Int(seen[(16 * 32 + 16) * 4 + k]), Int(asked[k]), accuracy: 6, "\(colour) \(finish)") }
+            }
+        }
     }
     func testPlansAreKeptRenamedAndDeleted() throws {
         let s = try app().survey, id = try XCTUnwrap(s.buildings.first?.id), room = try XCTUnwrap(s.buildings.first?.plan.rooms.first?.id)

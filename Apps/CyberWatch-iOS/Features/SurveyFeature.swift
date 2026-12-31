@@ -144,6 +144,8 @@ struct BuildingView: View {
     @State private var isDeleting = false
     @State private var isEditing = false
     @State private var isPlacing = false
+    @State private var isReporting = false
+    @State private var isFilming = false
     @State private var notes = 0
 
     var body: some View {
@@ -151,7 +153,7 @@ struct BuildingView: View {
     }
 
     private func content(_ b: Building) -> some View {
-        List {
+        shown(List {
             drawing(b.plan).cyberRow()
             summary(b.plan).cyberRow()
             rooms(b.plan).cyberRow()
@@ -159,16 +161,9 @@ struct BuildingView: View {
             placing(b).cyberRow()
             sharing(b).cyberRow()
             actions(b).cyberRow()
-        }
+        }, b)
         .navigationTitle(b.name).navigationBarTitleDisplayMode(.inline).cyberScreen()
         .onAppear { notes = app.survey.archive.pins(on: .plan(id)).count }
-        .sheet(item: $file) { ShareSheet(file: $0) }
-        .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
-        .fullScreenCover(isPresented: $isExploring) { NavigationStack { HouseView(building: b.id, storey: b.plan.storeys.count > 1 ? storey : nil) } }
-        .fullScreenCover(isPresented: $isVisiting) { NavigationStack { PlanWalkView(plan: b.plan, storey: storey) } }
-        .fullScreenCover(isPresented: $isPlacing) {
-            NavigationStack { GeoEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
-        }
         .quickLookPreview($preview)
         .alert("Nom du bâtiment", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
@@ -179,12 +174,25 @@ struct BuildingView: View {
             Button("Supprimer", role: .destructive) { app.survey.delete(id); dismiss() }
         }
     }
+    /// Feuilles et écrans ouverts depuis la fiche : à part, pour que le compilateur suive.
+    private func shown(_ v: some View, _ b: Building) -> some View {
+        v
+        .sheet(item: $file) { ShareSheet(file: $0) }
+        .sheet(isPresented: $isReporting) { ReportSheet(building: b) }
+        .sheet(isPresented: $isFilming) { FilmSheet(name: b.name, moves: [.turn, .rooms]) { m, ratio in await Dollhouse.film(b.plan, storey: nil, m, ratio: ratio) } }
+        .fullScreenCover(isPresented: $isEditing) { NavigationStack { PlanEditView(building: b, storey: storey) } }
+        .fullScreenCover(isPresented: $isExploring) { NavigationStack { HouseView(building: b.id, storey: b.plan.storeys.count > 1 ? storey : nil) } }
+        .fullScreenCover(isPresented: $isVisiting) { NavigationStack { PlanWalkView(plan: b.plan, storey: storey) } }
+        .fullScreenCover(isPresented: $isPlacing) {
+            NavigationStack { GeoEditor(footprint: Footprint(b.plan), place: b.plan.place) { g in app.survey.change(id) { if let g { $0.plan.setPlace(g) } else { $0.plan.forgetPlace() } } } }
+        }
+    }
     private func drawing(_ p: FloorPlan) -> some View {
         Section {
             Picker("Vue", selection: $is3D) { Text("Plan").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).listRowSeparator(.hidden)
             if p.storeys.count > 1 { Picker("Niveau", selection: $storey) { ForEach(p.storeys, id: \.self) { Text("Niveau \($0 + 1)").tag($0) } }.pickerStyle(.segmented).listRowSeparator(.hidden) }
             Group { if is3D { HouseCard(plan: p, storey: p.storeys.count > 1 ? storey : nil) } else { PlanCanvas(plan: p, storey: storey) } }.frame(height: 340).listRowSeparator(.hidden)
-            Button { isExploring = true } label: { Label("Ouvrir la maquette", systemImage: "cube").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).listRowSeparator(.hidden)
+            Button { isExploring = true } label: { HStack { Image(systemName: "cube").accessibilityHidden(true); Text("Ouvrir la maquette") }.frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).listRowSeparator(.hidden)
             HStack {
                 Button { isEditing = true } label: { Label("Modifier le plan", systemImage: "pencil.and.ruler").frame(maxWidth: .infinity) }
                 Button { isVisiting = true } label: { Label("Visiter", systemImage: "figure.walk").frame(maxWidth: .infinity) }
@@ -200,6 +208,7 @@ struct BuildingView: View {
             }
             NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
             NavigationLink { TakeoffView(plan: p) } label: { fact("Métré", Units.squareMetres(p.takeoffs.reduce(0) { $0 + $1.walls }) + " de murs", "peinture, sol, plinthes, ouvertures") }
+            NavigationLink { QuoteView(building: id) } label: { LabeledContent { if let q = app.survey.building(id)?.quote, q.totals(p).all > 0 { Text(Units.euros(q.totals(p).all)).monospacedDigit() } } label: { Label("Estimer des travaux", systemImage: "eurosign") } }
             NavigationLink { PlanNotesView(building: id, storey: storey) } label: { Label("Notes et photos", systemImage: "mappin.and.ellipse").badge(notes) }
             NavigationLink { FitView(plan: p, storey: storey) } label: { Label("Ce meuble passe-t-il ?", systemImage: "sofa") }
             ForEach(p.checks) { c in
@@ -252,11 +261,14 @@ struct BuildingView: View {
     }
     private func sharing(_ b: Building) -> some View {
         Section("Partager") {
-            export("Plan coté (PDF)", "doc.richtext") {
+            Button("Dossier complet (PDF)", systemImage: "doc.richtext") { isReporting = true }
+            Button("Vidéo de la maquette", systemImage: "video") { isFilming = true }
+            export("Plan coté (PDF)", "doc.text") {
                 let board = PinBoard(app.survey.archive, .plan(id))
                 return app.survey.export("\(b.name).pdf", PlanDrawing.pdf(b, pins: board.pins, picture: board.picture))
             }
             export("Dessin technique (DXF)", "ruler") { app.survey.export("\(b.name).dxf", Data(b.plan.dxf.utf8)) }
+            export("Plan vectoriel (SVG)", "scribble.variable") { app.survey.export("\(b.name)-niveau-\(storey + 1).svg", Data(b.plan.svg(storey: storey, name: b.name).utf8)) }
             export("Maquette d'architecte (IFC)", "building.2") { app.survey.export("\(b.name).ifc", b.ifc) }
             export("Sweet Home 3D (SH3D)", "house") { app.survey.exportSweetHome(b) }
             if b.plan.place != nil {

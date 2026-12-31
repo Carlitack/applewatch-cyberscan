@@ -39,9 +39,9 @@ struct ReliefCard: View {
 
     /// Au-delà, la couleur ne change plus.
     private static let full = 0.02
-    /// Gris au milieu ; bleu pour un creux, orange pour une bosse : distincts même pour un œil daltonien.
+    /// Presque blanc au milieu ; bleu pour un creux, orange pour une bosse : distincts même pour un œil daltonien.
     private static func color(_ v: Double) -> Color {
-        let t = max(-1, min(1, v / full)), a = abs(t), end = t < 0 ? V3(0.25, 0.62, 1) : V3(1, 0.62, 0.2), c = V3(0.30, 0.31, 0.32) * (1 - a) + end * a
+        let t = max(-1, min(1, v / full)), a = abs(t), end = t < 0 ? V3(0, 0.48, 1) : V3(1, 0.58, 0), c = V3(0.93, 0.93, 0.94) * (1 - a) + end * a
         return Color(red: c.x, green: c.y, blue: c.z)
     }
 

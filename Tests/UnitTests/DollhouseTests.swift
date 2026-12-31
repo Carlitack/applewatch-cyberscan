@@ -6,7 +6,7 @@ import Testing
     private let plan = FloorPlan.home
 
     @Test func everyFurnitureKindIsDrawnInItsBox() throws {
-        let house = Dollhouse(plan, storey: nil), drawn = Dictionary(grouping: house.pieces.filter { $0.layer == .furniture }, by: \.owner)
+        let house = Dollhouse(plan, storey: nil), drawn = Dictionary(grouping: house.pieces.filter { $0.layer == .furniture && $0.matter != .shade }, by: \.owner)
         for i in plan.items {
             // L'évier encastré est dessiné par le meuble qui le porte.
             if i.kind == .sink, drawn[i.id] == nil { continue }
@@ -37,6 +37,24 @@ import Testing
         #expect(area > plan.area * 0.99 && area < plan.area * 1.15)
         #expect(Set(floors.map(\.matter)).isSuperset(of: [.planks, .tiles]))
     }
+    /// Les ombres se posent sur le sol et les murs, sans passer dans la pièce d'à côté, et les fichiers partagés n'en ont pas.
+    @Test func shadesStayInTheirRoom() throws {
+        let house = Dollhouse(plan, storey: nil), shades = house.pieces.filter { $0.matter == .shade }
+        #expect(shades.contains { $0.layer == .shades && $0.outward == nil } && shades.contains { $0.layer == .shades && $0.outward != nil } && shades.contains { $0.layer == .furniture })
+        for p in shades {
+            #expect(p.uvs.allSatisfy { $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1 })
+            #expect(p.positions.allSatisfy { q in
+                let v = V2(Double(q.x), Double(q.z))
+                return plan.rooms.contains { r in r.contains(v) || r.outline.indices.contains { k in
+                    let a = r.outline[k], b = r.outline[(k + 1) % r.outline.count], t = max(0, min(1, dotted(v - a, b - a) / max(1e-9, dotted(b - a, b - a))))
+                    return norm(v - a - (b - a) * t) < 0.05
+                } }
+            }, "une ombre traverse un mur")
+        }
+        let g = Grain.shade(side: 16)
+        #expect(g.count == 16 * 16 * 4 && g[3] > 90 && g[15 * 4 + 3] == 0 && g[15 * 16 * 4 + 3] == 0)
+        #expect(!house.obj([:]).contains { $0.name.contains("shade") })
+    }
     @Test func texturesRepeatWithoutSeam() throws {
         #expect(Grain.pixels(.metal) == nil)
         let n = 128, p = try #require(Grain.pixels(.stone, side: n))
@@ -47,7 +65,7 @@ import Testing
     }
     @Test func filesHoldEverything() throws {
         let house = Dollhouse(plan, storey: nil), jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9]), images: [Dollhouse.Matter: Data] = [.planks: jpeg, .oak: jpeg]
-        let count = house.pieces.filter { $0.layer != .ceilings }.reduce(0) { $0 + $1.triangles.count / 3 }
+        let count = house.pieces.filter { $0.layer != .ceilings && $0.matter != .shade }.reduce(0) { $0 + $1.triangles.count / 3 }
         let obj = house.obj(images), text = try String(decoding: obj[0].data(), as: UTF8.self), notes = try String(decoding: obj[1].data(), as: UTF8.self)
         #expect(obj.map(\.name) == ["maquette.obj", "maquette.mtl", "planks.jpg", "oak.jpg"])
         #expect(text.split(separator: "\n").count { $0.hasPrefix("f ") } == count)

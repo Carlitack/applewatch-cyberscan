@@ -86,6 +86,26 @@ final class SmokeTests: XCTestCase {
         app.buttons["Annuler la retouche"].tap()
         XCTAssertTrue(app.staticTexts["Profondeur"].waitForNonExistence(timeout: 10), "l'annulation laisse le canapé")
         app.buttons["Vue de dessus"].tap(); sleep(2); shot("62a-dessus")
+        // Une mesure prise au doigt reste avec le bâtiment.
+        app.buttons["Mesurer"].tap()
+        let house = app.descendants(matching: .any).matching(identifier: "Vue 3D du bâtiment").allElementsBoundByIndex.last ?? volume
+        house.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.42)).tap(); sleep(1)
+        house.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.55)).tap()
+        XCTAssertTrue(app.buttons["Garder"].waitForExistence(timeout: 15), "la mesure n'est pas prise"); shot("62c-mesure")
+        app.buttons["Garder"].tap()
+        XCTAssertTrue(app.buttons["Mesures gardées (1)"].waitForExistence(timeout: 15)); shot("62c-mesure-gardee")
+        app.buttons["Mesures gardées (1)"].tap()
+        XCTAssertTrue(app.navigationBars["Mesures gardées"].waitForExistence(timeout: 15)); shot("62d-mesures"); app.buttons["OK"].firstMatch.tap()
+        app.buttons["Terminer"].tap()
+        // La vidéo se lance, avance et s'arrête quand on le demande.
+        app.buttons["Partager"].tap(); app.buttons["Vidéo"].tap()
+        XCTAssertTrue(app.navigationBars["Vidéo"].waitForExistence(timeout: 15)); shot("62e-video")
+        app.buttons["Créer la vidéo"].tap()
+        XCTAssertTrue(app.buttons["Arrêter"].waitForExistence(timeout: 20)); sleep(2); shot("62e-video-en-cours")
+        if app.buttons["Arrêter"].exists { app.buttons["Arrêter"].tap() }
+        XCTAssertTrue(app.buttons["Créer la vidéo"].waitForExistence(timeout: 30) || app.buttons["Partager la vidéo"].exists, "la vidéo ne s'arrête pas")
+        app.navigationBars["Vidéo"].buttons["Fermer"].tap()
+        XCTAssertTrue(app.navigationBars["Vidéo"].waitForNonExistence(timeout: 15))
         app.buttons["Fermer"].tap()
 
         app.buttons["Visiter"].firstMatch.tap()
@@ -119,6 +139,32 @@ final class SmokeTests: XCTestCase {
         pdf.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "la feuille de partage ne s'ouvre pas"); shot("66-feuille")
     }
+    /// Un prix écrit, une estimation chiffrée, puis le dossier complet au nom de la personne.
+    func testQuoteAndReportAreMade() {
+        let plan = app.staticTexts["Bâtiment d'essai"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 30)); plan.tap()
+        let quote = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Estimer des travaux'")).firstMatch
+        for _ in 0..<6 where !(quote.exists && quote.isHittable) { app.swipeUp(velocity: .slow) }
+        quote.tap()
+        XCTAssertTrue(app.navigationBars["Estimation"].waitForExistence(timeout: 20)); shot("74-estimation")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Prix à écrire'")).firstMatch.tap()
+        let price = app.textFields["Prix"]
+        XCTAssertTrue(price.waitForExistence(timeout: 15)); price.tap()
+        price.typeText(XCUIKeyboardKey.delete.rawValue + "25"); shot("74b-prix")
+        app.navigationBars["Ligne"].buttons["OK"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'à 25'")).firstMatch.waitForExistence(timeout: 15), "le prix n'est pas compté"); shot("74c-estimation-chiffree")
+        app.navigationBars.buttons.firstMatch.tap()
+        let whole = app.buttons["Dossier complet (PDF)"]
+        for _ in 0..<8 where !(whole.exists && whole.isHittable) { app.swipeUp(velocity: .slow) }
+        whole.tap()
+        XCTAssertTrue(app.navigationBars["Dossier complet"].waitForExistence(timeout: 20)); shot("75-dossier")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Nom et logo'")).firstMatch.tap()
+        let name = app.textFields["Nom ou entreprise"]
+        XCTAssertTrue(name.waitForExistence(timeout: 15)); name.tap(); name.typeText("Atelier d'essai"); shot("75b-nom-et-logo")
+        app.navigationBars["Vos documents"].buttons.firstMatch.tap()
+        app.buttons["Créer le dossier"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 60), "le dossier n'est pas écrit"); shot("75c-dossier-pret")
+    }
     /// Un plan déjà scanné se pose sur la photo aérienne, se tourne, puis part en fichier de carte. L'endroit s'oublie ensuite.
     func testPlanIsPlacedOnTheMap() {
         let plan = app.staticTexts["Bâtiment d'essai"]
@@ -134,7 +180,10 @@ final class SmokeTests: XCTestCase {
         app.sliders["Sens du plan"].adjust(toNormalizedSliderPosition: 0.3); shot("67-endroit")
         keep.tap()
         let fix = app.buttons["Corriger l'endroit"], map = app.buttons["Carte (GeoJSON)"]
-        XCTAssertTrue(fix.waitForExistence(timeout: 20)); sleep(3); shot("67b-endroit-garde")
+        // La carte s'ajoute au-dessus : le bouton descend, parfois hors de l'écran.
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 20)); sleep(3); shot("67b-endroit-garde")
+        for _ in 0..<4 where !(fix.exists && fix.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(fix.exists, "l'endroit n'est pas gardé")
         for _ in 0..<6 where !(map.exists && map.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(app.buttons["Google Earth (KML)"].exists); shot("67c-fichiers-de-carte")
         for _ in 0..<6 where !(fix.exists && fix.isHittable) { app.swipeDown(velocity: .slow) }
@@ -355,6 +404,11 @@ final class SmokeTests: XCTestCase {
             var isDrawn = false
             for _ in 0..<8 where !isDrawn { sleep(1); isDrawn = isPainted(volume) }
             shot("82-scan3d-\(look)"); XCTAssertTrue(isDrawn, look)
+            guard look == "Photos" else { continue }
+            app.buttons["Régler l'image"].tap()
+            let light = app.sliders["Lumière"]
+            XCTAssertTrue(light.waitForExistence(timeout: 15)); light.adjust(toNormalizedSliderPosition: 0.75); sleep(1); shot("82a-scan3d-reglage")
+            app.buttons["OK"].firstMatch.tap(); XCTAssertTrue(light.waitForNonExistence(timeout: 15))
         }
         app.buttons["Fiabilité"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sûr' AND label CONTAINS '%'")).firstMatch.waitForExistence(timeout: 60), "le contrôle du scan manque")

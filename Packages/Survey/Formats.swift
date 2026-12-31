@@ -3,15 +3,19 @@ import Foundation
 /// Fichiers d'un scan 3D. Longueurs en mètres, sauf STL.
 extension Skin {
     public enum Format: String, CaseIterable, Sendable, Identifiable {
-        case ply, glb, obj, stl, xyz, las, laz, e57
+        case ply, glb, obj, dae, stl, xyz, pts, las, laz, e57
         public var id: String { rawValue }
+        /// Une surface s'allège ; un nuage garde tous ses points.
+        public var isMesh: Bool { switch self { case .ply, .glb, .obj, .dae, .stl: true; default: false } }
         public var title: String {
             switch self {
             case .ply: "Surface en couleurs (PLY)"
             case .glb: "Modèle 3D (GLB)"
             case .obj: "Modèle 3D (OBJ)"
+            case .dae: "Modèle 3D (DAE)"
             case .stl: "Impression 3D (STL)"
             case .xyz: "Nuage de points (XYZ)"
+            case .pts: "Nuage de points (PTS)"
             case .las: "Nuage de points (LAS)"
             case .laz: "Nuage de points compressé (LAZ)"
             case .e57: "Nuage de points (E57)"
@@ -22,8 +26,10 @@ extension Skin {
             case .ply: "MeshLab, CloudCompare, Blender"
             case .glb: "Blender, Windows, sites web"
             case .obj: "La plupart des logiciels 3D"
+            case .dae: "SketchUp, Cinema 4D, Unity"
             case .stl: "En millimètres, sans couleur"
             case .xyz: "Texte simple, une ligne par point"
+            case .pts: "ReCap, Cyclone, CloudCompare"
             case .las: "Géomètres : AutoCAD, QGIS, CloudCompare"
             case .laz: "Comme LAS, en bien plus léger"
             case .e57: "Scanners laser : ReCap, Faro, Leica"
@@ -32,7 +38,7 @@ extension Skin {
     }
     /// `place` : endroit de la Terre, que seuls les nuages de points LAS et LAZ savent porter.
     public func data(_ f: Format, at place: Georeference? = nil) -> Data {
-        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .stl: stl; case .xyz: xyz; case .las: las(packed: false, place); case .laz: las(packed: true, place); case .e57: E57.data(positions.map(Self.upright), colours) }
+        switch f { case .ply: ply; case .glb: glb; case .obj: obj; case .dae: dae; case .stl: stl; case .xyz: xyz; case .pts: pts; case .las: las(packed: false, place); case .laz: las(packed: true, place); case .e57: E57.data(positions.map(Self.upright), colours) }
     }
 
     // MARK: PLY, aussi le format gardé par l'app
@@ -152,6 +158,43 @@ extension Skin {
     private var xyz: Data {
         var t = TextBytes(capacity: positions.count * 40)
         for i in positions.indices { t.add(Self.upright(positions[i]), 4); for k in 0..<3 { t.space(); t.add(Int(colours[i][k])) }; t.line() }
+        return t.data
+    }
+
+    /// Comme XYZ, avec le nombre de points en tête et une intensité, ici la clarté.
+    private var pts: Data {
+        var t = TextBytes(capacity: positions.count * 46)
+        t.add(positions.count); t.line()
+        for i in positions.indices {
+            let c = colours[i], grey = (2126 * Int(c.x) + 7152 * Int(c.y) + 722 * Int(c.z)) / 10_000
+            t.add(Self.upright(positions[i]), 4); t.space(); t.add(grey * 16 - 2048)
+            for k in 0..<3 { t.space(); t.add(Int(c[k])) }
+            t.line()
+        }
+        return t.data
+    }
+
+    /// Collada 1.4, couleurs par sommet.
+    private var dae: Data {
+        let n = positions.count, t3 = triangles.count / 3
+        var t = TextBytes(capacity: n * 80 + triangles.count * 8 + 2000)
+        t.add("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">\n<asset><contributor><authoring_tool>CYBER WATCH</authoring_tool></contributor><created>2026-01-01T00:00:00Z</created><modified>2026-01-01T00:00:00Z</modified><unit name=\"meter\" meter=\"1\"/><up_axis>Y_UP</up_axis></asset>\n")
+        t.add("<library_effects><effect id=\"mat-effet\"><profile_COMMON><technique sid=\"commun\"><lambert><diffuse><color>1 1 1 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>\n<library_materials><material id=\"mat\" name=\"scan\"><instance_effect url=\"#mat-effet\"/></material></library_materials>\n<library_geometries><geometry id=\"scan\" name=\"scan\"><mesh>\n")
+        func source(_ id: StaticString, _ names: StaticString, _ value: (inout TextBytes, Int) -> Void) {
+            t.add("<source id=\""); t.add(id); t.add("\"><float_array id=\""); t.add(id); t.add("-v\" count=\""); t.add(n * 3); t.add("\">")
+            for i in 0..<n { if i > 0 { t.space() }; value(&t, i) }
+            t.add("</float_array><technique_common><accessor source=\"#"); t.add(id); t.add("-v\" count=\""); t.add(n); t.add("\" stride=\"3\">"); t.add(names); t.add("</accessor></technique_common></source>\n")
+        }
+        let axes: StaticString = "<param name=\"X\" type=\"float\"/><param name=\"Y\" type=\"float\"/><param name=\"Z\" type=\"float\"/>"
+        source("points", axes) { t, i in t.add(positions[i], 4) }
+        source("normales", axes) { t, i in t.add(normals[i], 3) }
+        source("couleurs", "<param name=\"R\" type=\"float\"/><param name=\"G\" type=\"float\"/><param name=\"B\" type=\"float\"/>") { t, i in
+            for k in 0..<3 { if k > 0 { t.space() }; t.add(Double(colours[i][k]) / 255, 3) }
+        }
+        t.add("<vertices id=\"sommets\"><input semantic=\"POSITION\" source=\"#points\"/></vertices>\n<triangles material=\"mat\" count=\""); t.add(t3)
+        t.add("\"><input semantic=\"VERTEX\" source=\"#sommets\" offset=\"0\"/><input semantic=\"NORMAL\" source=\"#normales\" offset=\"0\"/><input semantic=\"COLOR\" source=\"#couleurs\" offset=\"0\"/><p>")
+        for (i, v) in triangles.enumerated() { if i > 0 { t.space() }; t.add(Int(v)) }
+        t.add("</p></triangles>\n</mesh></geometry></library_geometries>\n<library_visual_scenes><visual_scene id=\"scene\"><node id=\"objet\" name=\"scan\"><instance_geometry url=\"#scan\"><bind_material><technique_common><instance_material symbol=\"mat\" target=\"#mat\"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>\n<scene><instance_visual_scene url=\"#scene\"/></scene>\n</COLLADA>\n")
         return t.data
     }
 

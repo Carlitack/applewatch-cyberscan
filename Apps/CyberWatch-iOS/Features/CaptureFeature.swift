@@ -211,6 +211,8 @@ struct CaptureView: View {
     @State private var isHiding = false
     @State private var hidden: Int?
     @State private var isDeveloping = false
+    @State private var isFilming = false
+    @State private var isLight = false
     @AppStorage(Backdrop.key) private var backdrop = Backdrop.system.rawValue
 
     var body: some View {
@@ -234,6 +236,7 @@ struct CaptureView: View {
     private func noted(_ v: some View, _ c: Capture) -> some View {
         v
         .fullScreenCover(isPresented: $isJoining) { NavigationStack { JoinView(c) } }
+        .sheet(isPresented: $isFilming) { FilmSheet(name: c.name, moves: [.turn, .path]) { m, ratio in film(c, m, ratio) } }
         .sheet(isPresented: $isDeveloping, onDismiss: { app.survey.setFinish(id, scene.finish == scene.automatic ? nil : scene.finish) }) { FinishSheet(scene: scene) }
         .sheet(isPresented: $isListing) { if let board { NavigationStack { ScanNotesView(board: board, add: { scene.clear(); isPinning = true }, open: { n in Task { try? await Task.sleep(for: .milliseconds(400)); note = n } }) } } }
         .sheet(item: $note, onDismiss: showNotes) { n in if let board { NavigationStack { PinEditor(board: board, pin: n) } } }
@@ -259,10 +262,11 @@ struct CaptureView: View {
             Menu {
                 if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
                 if let board, !board.pins.isEmpty { Section("Notes") { Button("Notes et photos (PDF)") { file = app.survey.export("\(c.name) - notes.pdf", PlanDrawing.notes(of: c, board.pins, picture: board.picture)) } } }
-                Section("Surface seule, en mètres") { ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
+                Section("Surface seule, en mètres") { Toggle("Copie légère", systemImage: "leaf", isOn: $isLight); ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
             } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
+                Button("Créer une vidéo", systemImage: "video") { isFilming = true }.disabled(!scene.isReady)
                 if app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { complete(c) }.disabled(isOpening) }
                 Button("Recadrer et nettoyer", systemImage: "crop") { isEditing = true }.disabled(!scene.isReady)
                 Button("Réunir avec un autre scan", systemImage: "square.on.square") { isJoining = true }.disabled(!scene.isReady)
@@ -385,6 +389,10 @@ struct CaptureView: View {
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }
+    private func film(_ c: Capture, _ m: FilmMove, _ ratio: Float) -> (Studio, Film)? {
+        guard let s = scene.studio() else { return nil }
+        return (s, m == .path ? Film.path(app.survey.archive.viewpoints(c.id, c.shape).map { $0.scaled(c.factor) }) : Film.around(s.low, s.high, ratio: ratio))
+    }
     private func export(_ c: Capture, _ f: PhotoFormat) {
         isExporting = true
         Task { file = await app.survey.export(c, f); isExporting = false }
@@ -396,11 +404,11 @@ struct CaptureView: View {
     private func export(_ c: Capture, _ f: Skin.Format) {
         guard let skin = scene.skin else { return }
         isExporting = true
-        let place = c.place
+        let place = c.place, isLight = isLight && f.isMesh
         Task {
             // Jusqu'à une centaine de mégaoctets : l'écran reste libre pendant la conversion.
-            let d = await Task.detached(priority: .userInitiated) { skin.data(f, at: place) }.value
-            file = app.survey.export("\(c.name).\(f.rawValue)", d)
+            let d = await Task.detached(priority: .userInitiated) { (isLight ? skin.lightened(tolerance: 0.004) : skin).data(f, at: place) }.value
+            file = app.survey.export("\(c.name)\(isLight ? "-leger" : "").\(f.rawValue)", d)
             isExporting = false
         }
     }
@@ -588,6 +596,14 @@ final class SkinScene {
         view.defaultCameraController.target = middle
         dress()
         isReady = true
+    }
+
+    /// Ce qui est affiché, pour une vidéo : l'écran garde sa propre caméra.
+    func studio() -> Studio? {
+        guard isReady, let g = body.geometry?.copy() as? SCNGeometry else { return nil }
+        let (scene, camera, _) = Self.stage(bounds, SCNNode(geometry: g)), b = box
+        camera.camera?.fieldOfView = CGFloat(Film.field); camera.camera?.zNear = 0.03
+        return Studio(scene: scene, camera: camera, low: pointwiseMax(bounds.min, b.low), high: pointwiseMin(bounds.max, b.high), isLit: true)
     }
 
     // MARK: Notes
@@ -800,7 +816,7 @@ final class SkinScene {
         } else { e = SCNGeometryElement(data: s.triangles.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: s.triangles.count / 3, bytesPerIndex: 4) }
         let g = SCNGeometry(sources: sources, elements: [e]), m = SCNMaterial()
         m.lightingModel = look == .relief || look == .trust || (isShaded && look == .colours) ? .lambert : .constant
-        m.diffuse.contents = look == .relief ? UIColor(white: 0.75, alpha: 1) : UIColor.white
+        m.diffuse.contents = look == .relief ? UIColor(white: 0.93, alpha: 1) : UIColor.white
         clip(m)
         g.materials = [m]
         return g
@@ -878,7 +894,7 @@ final class SkinScene {
     }
     private static func image(_ g: SCNGeometry, _ b: (min: F3, max: F3), _ side: CGFloat) -> UIImage {
         let (scene, camera, _) = stage(b, SCNNode(geometry: g)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        scene.background.contents = UIColor(white: 0.11, alpha: 1)
+        scene.background.contents = UIColor(white: 0.945, alpha: 1)
         r.scene = scene
         r.pointOfView = camera
         return r.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
@@ -898,6 +914,19 @@ enum Backdrop: String, CaseIterable {
         case .white: AnyShapeStyle(Color.white)
         case .black: AnyShapeStyle(Color.black)
         case .studio: AnyShapeStyle(LinearGradient(colors: [Color(white: 0.92), Color(white: 0.62)], startPoint: .top, endPoint: .bottom))
+        }
+    }
+    /// Le même fond, pour une scène 3D.
+    var paint: Any {
+        switch self {
+        case .system: UIColor(CW.background).resolvedColor(with: .current)
+        case .white: UIColor.white
+        case .black: UIColor.black
+        case .studio:
+            UIGraphicsImageRenderer(size: CGSize(width: 16, height: 512)).image { c in
+                let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(white: 0.92, alpha: 1).cgColor, UIColor(white: 0.62, alpha: 1).cgColor] as CFArray, locations: [0, 1])
+                if let g { c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: 512), options: []) }
+            }
         }
     }
 }

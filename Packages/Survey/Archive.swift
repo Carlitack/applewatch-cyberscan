@@ -2,6 +2,9 @@ import Foundation
 
 public struct Building: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID, name: String, createdAt: Date, plan: FloorPlan
+    /// Estimation de travaux et mesures posées sur la maquette, s'il y en a.
+    public var quote: Quote?
+    public var rulers: [KeptRuler]?
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), plan: FloorPlan) { self.id = id; self.name = name; self.createdAt = createdAt; self.plan = plan }
 }
 

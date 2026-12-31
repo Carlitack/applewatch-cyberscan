@@ -29,6 +29,11 @@ struct Shaper {
         guard l > 1e-9 else { return }
         add(m, [a, b, c], [V3](repeating: n / l, count: 3), [a, b, c].map { V2($0.x, $0.z) }, [0, 1, 2])
     }
+    /// Bout d'ombre : de 0, tout contre, à 1, où elle a disparu.
+    mutating func shade(_ p: [V3], _ uv: [V2]) {
+        let n = cross(p[1] - p[0], p[2] - p[0]), l = norm(n)
+        add(.shade, p, [V3](repeating: l > 1e-9 ? n / l : V3(0, 1, 0), count: 4), uv, [0, 1, 2, 0, 2, 3])
+    }
     /// Contour à plat, vu du dessus ou du dessous.
     mutating func sheet(_ m: Dollhouse.Matter, _ outline: [V2], y: Double, up: Bool = true) {
         for (a, b, c) in Polygon.triangles(outline) {

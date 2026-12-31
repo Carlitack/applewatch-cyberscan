@@ -133,6 +133,7 @@ public struct Ruler: Sendable, Equatable {
     public private(set) var points: [V3] = []
     public private(set) var isClosed = false
     public init() {}
+    public init(_ points: [V3], isClosed: Bool) { self.points = points; self.isClosed = isClosed && points.count > 2 }
     public mutating func add(_ p: V3) {
         guard !isClosed else { return }
         if points.count > 2, let f = points.first, norm(p - f) < 0.02 { isClosed = true; return }

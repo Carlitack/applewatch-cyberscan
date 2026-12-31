@@ -176,7 +176,7 @@ struct CompareView: View {
     }
     private func row(_ c: Comparison.Change) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Text("\(c.id)").font(.caption.bold()).foregroundStyle(.black).frame(width: 22, height: 22).background(CW.orange, in: .circle)
+            Text("\(c.id)").font(.caption.bold()).foregroundStyle(.white).frame(width: 22, height: 22).background(CW.tint, in: .circle)
             VStack(alignment: .leading, spacing: 2) { Text(c.title).font(.callout.weight(.semibold)); Text(c.detail).font(.caption).foregroundStyle(CW.secondary) }
             Spacer(minLength: 0)
         }.contentShape(.rect).accessibilityElement(children: .combine)

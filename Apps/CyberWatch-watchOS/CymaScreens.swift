@@ -80,7 +80,7 @@ struct CymaScreen: View {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 38, height: 38)
                 .background(on ? AnyShapeStyle(CW.tint) : AnyShapeStyle(.ultraThinMaterial), in: Circle()).contentShape(Circle())
         }
-        .buttonStyle(.plain).foregroundStyle(on ? .black : CW.tint).accessibilityLabel(label)
+        .buttonStyle(.plain).foregroundStyle(on ? .white : CW.tint).accessibilityLabel(label)
     }
 }
 

@@ -223,7 +223,7 @@ struct PinRow: View {
     var place: String?
     var body: some View {
         HStack(spacing: 12) {
-            Text("\(board.number(pin))").font(.caption.bold().monospacedDigit()).foregroundStyle(.black).frame(width: 26, height: 26).background(CW.orange, in: .circle)
+            Text("\(board.number(pin))").font(.caption.bold().monospacedDigit()).foregroundStyle(.white).frame(width: 26, height: 26).background(CW.tint, in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(pin.name(board.number(pin))).foregroundStyle(CW.ink).lineLimit(2)
                 HStack(spacing: 8) {

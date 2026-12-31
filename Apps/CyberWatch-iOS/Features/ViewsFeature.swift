@@ -157,7 +157,7 @@ struct ViewsView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Vue", selection: $model.face) { ForEach(ViewsModel.Face.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-            Slider(value: $model.depth, in: 0...0.95) { Text("Coupe") }.onChange(of: model.depth) { model.draw() }.accessibilityLabel("Coupe").accessibilityValue(model.cutText)
+            Slider(value: $model.depth, in: 0...0.95) { Text("Coupe") }.onChange(of: model.depth) { model.draw() }.accessibilityValue(model.cutText)
             HStack { Text(model.cutText).font(.callout); Spacer(); if model.isWorking { ProgressView() } }
             HStack {
                 Picker("Échelle", selection: $model.scale) {

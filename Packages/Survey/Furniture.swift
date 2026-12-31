@@ -6,6 +6,7 @@ struct Furniture {
     /// Largeur, profondeur, hauteur, dans le repère où l'avant regarde vers +z.
     private var w: Double, d: Double, h: Double, y: Double, center: V2, angle: Double
     private var q = Shaper()
+    private let room: FloorPlan.Room?
 
     /// Le même meuble, l'avant vers +z et le dos au mur : le point de départ d'une correction à la main.
     static func settled(_ i: FloorPlan.Item, _ plan: FloorPlan) -> FloorPlan.Item {
@@ -17,8 +18,8 @@ struct Furniture {
         return s
     }
     init(_ i: FloorPlan.Item, _ plan: FloorPlan, among all: [FloorPlan.Item]) {
-        item = i
-        floor = plan.rooms.first { $0.id == i.room }?.base ?? i.base
+        item = i; room = plan.rooms.first { $0.id == i.room }
+        floor = room?.base ?? i.base
         let wet: Set<FloorPlan.Item.Kind> = [.stove, .oven, .dishwasher, .refrigerator]
         isKitchen = all.contains { $0.room == i.room && wet.contains($0.kind) }
         others = all.filter { $0.id != i.id && $0.room == i.room }
@@ -65,6 +66,7 @@ struct Furniture {
     private mutating func draw() {
         q.origin = V3(center.x, y, center.y); q.angle = angle
         guard w > 0.03, d > 0.02 else { return }
+        if abs(y - floor) < 0.02, item.kind != .stairs { shade() }
         switch item.kind {
         case .storage: storage()
         case .refrigerator: refrigerator()
@@ -84,6 +86,20 @@ struct Furniture {
         case .stairs: stairs()
         case .other: q.box(.plain, V3(-w / 2, 0, -d / 2), V3(w / 2, h, d / 2), round: 0.02)
         }
+    }
+
+    /// Ombre douce au sol autour du meuble, plus claire sous un meuble à pieds. Elle ne passe pas de l'autre côté d'un mur.
+    private mutating func shade() {
+        let isOpen = item.kind == .table || item.kind == .chair, most = isOpen ? 0.24 : 0.16, core = isOpen ? 0.25 : 0.0
+        func edge(_ x: Double, _ z: Double) -> Double {
+            guard let room else { return 0.03 }
+            let p = V2(x + (x == 0 ? 0 : x > 0 ? most : -most), z + (z == 0 ? 0 : z > 0 ? most : -most))
+            return room.contains(center + V2(p.x * cos(angle) - p.y * sin(angle), p.x * sin(angle) + p.y * cos(angle))) ? most : 0.03
+        }
+        let xs = [-w / 2 - edge(-w / 2, 0), -w / 2, w / 2, w / 2 + edge(w / 2, 0)], zs = [-d / 2 - edge(0, -d / 2), -d / 2, d / 2, d / 2 + edge(0, d / 2)], t = [1, core, core, 1]
+        for i in 0..<3 { for j in 0..<3 {
+            q.shade([V3(xs[i], 0.004, zs[j]), V3(xs[i], 0.004, zs[j + 1]), V3(xs[i + 1], 0.004, zs[j + 1]), V3(xs[i + 1], 0.004, zs[j])], [V2(t[i], t[j]), V2(t[i], t[j + 1]), V2(t[i + 1], t[j + 1]), V2(t[i + 1], t[j])])
+        } }
     }
 
     // MARK: Pièces communes
@@ -257,14 +273,15 @@ struct Furniture {
         if isSet { return }
         let a = -w / 2, b = w / 2, k = -d / 2, z = d / 2, t = min(0.13, h * 0.8), top = h
         if y - floor < 0.05, h > 0.5 {
-            q.box(.oak, V3(a + 0.01, 0.12, k), V3(b - 0.01, top - t, z - 0.03), round: 0.003)
+            q.box(.oak, V3(a + 0.01, 0.12, k), V3(b - 0.01, top - t - 0.012, z - 0.03), round: 0.003)
             fronts(.oak, a + 0.01, b - 0.01, 0.12, top - t - 0.004, z: z - 0.012, columns: max(1, Int((w / 0.5).rounded())), rows: h > 0.7 ? 2 : 1, .level)
         }
         let e = 0.035, back = min(0.1, d * 0.25), x0 = a + max(e, (w - 0.6) / 2), x1 = b - max(e, (w - 0.6) / 2)
         // Vasque : quatre bords, puis la cuve.
         q.box(.ceramic, V3(a, top - t, k), V3(b, top, k + back), round: 0.006); q.box(.ceramic, V3(a, top - t, z - e), V3(b, top, z), round: 0.008)
         q.box(.ceramic, V3(a, top - t, k + back - 0.004), V3(x0, top, z - e + 0.004), round: 0.004); q.box(.ceramic, V3(x1, top - t, k + back - 0.004), V3(b, top, z - e + 0.004), round: 0.004)
-        q.box(.ceramic, V3(x0 - 0.004, top - t, k + back - 0.004), V3(x1 + 0.004, top - 0.002, z - e + 0.004), round: 0.03, isHollow: true)
+        q.box(.ceramic, V3(x0 - 0.004, top - t + 0.008, k + back - 0.004), V3(x1 + 0.004, top - 0.002, z - e + 0.004), round: 0.03, isHollow: true)
+        q.bar(.metal, V3((x0 + x1) / 2, top - t + 0.008, 0), V3((x0 + x1) / 2, top - t + 0.012, 0), 0.022)
         q.box(.ceramic, V3(x0, top - t - 0.004, k + back), V3(x1, top - t, z - e), round: 0)
         tap(V3(0, top, k + back / 2), reach: min(0.13, d * 0.3), rise: 0.12)
     }

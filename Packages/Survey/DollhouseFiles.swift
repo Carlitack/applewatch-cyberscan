@@ -6,7 +6,7 @@ extension Dollhouse {
     func bundles(_ layers: Set<Layer>) -> [Bundle] {
         var out: [Bundle] = []
         for l in Layer.allCases where layers.contains(l) {
-            for m in Matter.allCases {
+            for m in Matter.allCases where m != .shade {
                 var b = Bundle(matter: m, layer: l)
                 let span = Float(Grain(m).span > 0 ? Grain(m).span : 1)
                 for p in pieces where p.layer == l && p.matter == m {

@@ -24,7 +24,7 @@ public enum MeasureKind: String, Codable, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
     public var title: String { switch self { case .distance: "Longueur"; case .height: "Hauteur"; case .area: "Surface"; case .volume: "Volume"; case .angle: "Angle"; case .diameter: "Diamètre" } }
     /// Pour une rangée de six boutons.
-    public var short: String { self == .diameter ? "Rond" : title }
+    public var short: String { switch self { case .diameter: "Rond"; case .distance: "Ligne"; default: title } }
     public var symbol: String { switch self { case .distance: "ruler"; case .height: "arrow.up.and.down"; case .area: "square.dashed"; case .volume: "cube"; case .angle: "angle"; case .diameter: "circle.dashed" } }
     /// Points à partir desquels un résultat existe, et nombre au-delà duquel on n'en ajoute plus.
     public var needed: Int { switch self { case .distance, .height: 2; case .area, .angle, .diameter: 3; case .volume: 4 } }

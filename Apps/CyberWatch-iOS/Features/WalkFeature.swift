@@ -27,7 +27,6 @@ final class WalkModel {
         ground = g; skin = s; view = v; walk = w; outside = v.pointOfView
         let lens = SCNCamera()
         lens.zNear = 0.05; lens.zFar = 200; lens.fieldOfView = 75
-        lens.screenSpaceAmbientOcclusionIntensity = 0.9; lens.screenSpaceAmbientOcclusionRadius = 0.3
         camera.camera = lens
         v.scene?.rootNode.addChildNode(camera)
         v.allowsCameraControl = false

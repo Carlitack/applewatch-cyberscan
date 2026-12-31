@@ -144,8 +144,8 @@ enum PlanDrawing {
     /// Numéro d'une note, sur une pastille.
     static func badge(_ n: Int, at p: CGPoint, side: CGFloat) {
         let r = side * 0.95
-        UIColor(CW.orange).setFill(); UIBezierPath(arcCenter: p, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
-        write([("\(n)", .systemFont(ofSize: side * (n > 99 ? 0.75 : 1), weight: .bold), .black)], at: p)
+        UIColor(CW.tint).setFill(); UIBezierPath(arcCenter: p, radius: r, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
+        write([("\(n)", .systemFont(ofSize: side * (n > 99 ? 0.75 : 1), weight: .bold), .white)], at: p)
     }
 
     /// Équipement : un rond pour l'éclairage, un demi-rond pour une prise, sinon son abréviation. Dessiné du côté de la pièce.
@@ -212,7 +212,7 @@ enum PlanDrawing {
     static func perMetre(scale n: Double) -> Double { 72 / 0.0254 / n }
 
     /// Un niveau par page A4, à une échelle exacte si l'on imprime à 100 %, puis le tableau des mesures.
-    static func pdf(_ b: Building, pins: [Pin] = [], picture: (UUID) -> UIImage? = { _ in nil }) -> Data {
+    static func pdf(_ b: Building, pins: [Pin] = [], picture: (UUID) -> UIImage? = { _ in nil }, report: Report = .plan) -> Data {
         let plan = b.plan, date = b.createdAt.formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
         let note = "Relevé au LiDAR d'un iPhone, le \(date). Les marges tiennent dans environ 9 cas sur 10. Ne remplace pas un relevé de géomètre."
         let title = UIFont.systemFont(ofSize: 16, weight: .bold), small = UIFont.systemFont(ofSize: 7.5), body = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
@@ -220,6 +220,7 @@ enum PlanDrawing {
 
         let data = NSMutableData()
         UIGraphicsBeginPDFContextToData(data, .zero, nil)
+        if report.hasCover { cover(b, report, date: date) }
         for storey in plan.storeys {
             let candidates = [CGSize(width: 595, height: 842), CGSize(width: 842, height: 595)].map { page -> (CGSize, CGRect, CGFloat) in
                 let area = CGRect(x: 36, y: 78, width: page.width - 72, height: page.height - 146)
@@ -276,14 +277,28 @@ enum PlanDrawing {
             row([("Portes et fenêtres", 36), ("largeur × hauteur", 280), ("bas au-dessus du sol", 400)], strong)
             for h in holes { row([(h.mark, 50), (h.kind.title, 80), (h.rooms.joined(separator: " / "), 140), ("\(Units.metres(h.width)) × \(Units.metres(h.height))", 280), (Units.metres(h.sill), 400)], body) }
         }
+        if report.hasItems, !plan.items.isEmpty {
+            if y > 700 { y = .infinity } else { y += 8 }
+            row([("Meubles et équipements", 36), ("largeur", 280), ("profondeur", 360), ("hauteur", 440)], strong)
+            for i in plan.items {
+                let d = plan.dimensions(of: i), room = plan.rooms.first { $0.id == i.room }?.name ?? ""
+                row([(plan.title(of: i), 50), (room, 160), (Units.metres(d.width), 280), (Units.metres(d.depth), 360), (Units.metres(d.height), 440)], body)
+            }
+        }
+        if let kept = b.rulers, !kept.isEmpty {
+            if y > 700 { y = .infinity } else { y += 8 }
+            row([("Mesures gardées", 36)], strong)
+            for k in kept { row([(k.name, 50), (k.value, 280)], body) }
+        }
         if !plan.routes.isEmpty {
             if y > 700 { y = .infinity } else { y += 8 }
             row([("Câbles et tuyaux", 36), ("à l'horizontale", 280), ("montées", 370), ("total", 440)], strong)
             for r in plan.routes { let l = plan.run(of: r); row([(plan.title(route: r) + (r.note.isEmpty ? "" : ", \(r.note)"), 50), (Units.metres(l.flat), 280), (Units.metres(l.vertical), 370), (Units.metres(l.total), 440)], body) }
             for x in plan.supplies { row([("\(x.kind.title), en tout", 50), (Units.metres(x.length), 440), ("avec 10 % de chutes : \(Units.metres(x.ordered))", 36 + 250)], strong) }
         }
-        if !pins.isEmpty { notes("Notes · \(b.name)", pins, note, where: { p in plan.room(of: p)?.name }, picture: picture) }
-        fronts(plan, "Murs vus de face · \(b.name)", note)
+        if report.hasNotes, !pins.isEmpty { notes("Notes · \(b.name)", pins, note, where: { p in plan.room(of: p)?.name }, picture: picture) }
+        if report.hasFronts { fronts(plan, "Murs vus de face · \(b.name)", note) }
+        if report.hasQuote, let q = b.quote { quotePages(b, q, report) }
         UIGraphicsEndPDFContext()
         return data as Data
     }

@@ -34,12 +34,23 @@ public struct Grain: Sendable {
         case .stone: set(0.86, 0.84, 0.80, 0.7, span: 0.9)
         case .soot: set(0.09, 0.08, 0.08, 1)
         case .plain: set(0.80, 0.80, 0.81, 0.8)
+        case .shade: set(0.06, 0.05, 0.045, 1, opacity: 0.46)
         }
     }
     private init(colour: SIMD3<Double>, roughness: Double, metalness: Double, opacity: Double, span: Double) {
         self.colour = colour; self.roughness = roughness; self.metalness = metalness; self.opacity = opacity; self.span = span
     }
 
+    /// Opacité d'une ombre, `side` pixels par côté : forte contre le mur, puis elle fond.
+    public static func shade(side n: Int = 64) -> [UInt8] {
+        let g = Grain(.shade)
+        func fade(_ i: Int) -> Double { let t = 1 - Double(i) / Double(n - 1); return t * t * (0.55 + 0.45 * t) }
+        return (0..<n * n).flatMap { i -> [UInt8] in
+            let a = g.opacity * fade(i % n) * fade(i / n)
+            func b(_ v: Double) -> UInt8 { UInt8((v * a * 255).rounded()) }
+            return [b(g.colour.x), b(g.colour.y), b(g.colour.z), b(1)]
+        }
+    }
     /// Motif carré de `side` pixels, rouge vert bleu et opacité, ligne par ligne. `nil` : matière unie.
     public static func pixels(_ m: Dollhouse.Matter, side n: Int = 512) -> [UInt8]? {
         let g = Grain(m)

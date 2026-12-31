@@ -28,6 +28,8 @@ struct HouseView: View {
     @State private var isVisiting = false
     @State private var isFromAbove = false
     @State private var isWorking = false
+    @State private var isFilming = false
+    @State private var isListing = false
     @State private var file: ExportFile?
     @State private var augmented: URL?
 
@@ -35,10 +37,10 @@ struct HouseView: View {
     private struct Key: Equatable { var plan: FloorPlan?, storey: Int? }
 
     var body: some View {
-        ZStack {
+        shown(ZStack {
             Hosted(view: model.view).ignoresSafeArea()
             if !model.isReady || isWorking { ProgressView().controlSize(.large) }
-        }
+        })
         .overlay(alignment: .top) { if let p = plan, p.storeys.count > 1 { floors(p) } }
         .overlay(alignment: .trailing) { tools.padding(.trailing, 12) }
         .safeAreaInset(edge: .bottom) { if let p = plan { panel(p) } }
@@ -48,15 +50,23 @@ struct HouseView: View {
             if !past.isEmpty { ToolbarItem(placement: .primaryAction) { Button("Annuler la retouche", systemImage: "arrow.uturn.backward", action: undo) } }
             ToolbarItem(placement: .primaryAction) { share }
         }
-        .task(id: Key(plan: plan, storey: storey)) { if let p = plan { await model.show(p, storey: storey) } }
+        .task(id: Key(plan: plan, storey: storey)) { model.isFramed = true; if let p = plan { await model.show(p, storey: storey) } }
+        .onChange(of: kept, initial: true) { model.kept = kept }
         .onAppear { model.onMove = { id, p in edit { $0.move(item: id, to: p) } } }
-        .sheet(isPresented: $isAdding) { ModelPicker(title: "Ajouter un meuble") { add($0) } }
-        .sheet(isPresented: $isResizing) { if case .item(let id) = model.choice { ItemSheet(plan: plan, item: id, change: edit) } }
-        .sheet(item: $file) { ShareSheet(file: $0) }
-        .fullScreenCover(isPresented: $isVisiting) { if let p = plan { NavigationStack { PlanWalkView(plan: p, storey: storey ?? p.storeys.first ?? 0) } } }
         .quickLookPreview($augmented)
         .sensoryFeedback(.selection, trigger: model.choice)
         .sensoryFeedback(.impact, trigger: model.ruler.points.count)
+    }
+
+    /// Feuilles : à part, pour que le compilateur suive.
+    private func shown(_ v: some View) -> some View {
+        v
+        .sheet(isPresented: $isAdding) { ModelPicker(title: "Ajouter un meuble") { add($0) } }
+        .sheet(isPresented: $isResizing) { if case .item(let id) = model.choice { ItemSheet(plan: plan, item: id, change: edit) } }
+        .sheet(item: $file) { ShareSheet(file: $0) }
+        .sheet(isPresented: $isFilming) { if let p = plan { FilmSheet(name: name, moves: [.turn, .rooms]) { m, ratio in await Dollhouse.film(p, storey: storey, m, ratio: ratio) } } }
+        .sheet(isPresented: $isListing) { KeptSheet(building: building) }
+        .fullScreenCover(isPresented: $isVisiting) { if let p = plan { NavigationStack { PlanWalkView(plan: p, storey: storey ?? p.storeys.first ?? 0) } } }
     }
 
     // MARK: Commandes
@@ -74,6 +84,7 @@ struct HouseView: View {
                 Toggle("Portes", systemImage: "door.left.hand.closed", isOn: $model.showsDoors)
                 Toggle("Murs", systemImage: "square.split.2x1", isOn: $model.showsWalls)
                 Toggle("Plafond", systemImage: "rectangle.tophalf.filled", isOn: $model.showsCeilings)
+                if !kept.isEmpty { Toggle("Mesures gardées", systemImage: "ruler", isOn: $model.showsKept) }
             } label: { round("square.3.layers.3d", false) }.accessibilityLabel("Couches")
             button("Toutes les cotes", "arrow.left.and.right", model.showsSizes) { model.showsSizes.toggle() }
             button("Mesurer", "ruler", model.isMeasuring) { model.isMeasuring.toggle() }
@@ -92,6 +103,7 @@ struct HouseView: View {
     private var share: some View {
         Menu("Partager", systemImage: "square.and.arrow.up") {
             Button("Photo de la maquette", systemImage: "camera") { if let d = model.picture().pngData() { file = app.survey.export("\(name)-maquette.png", d) } }
+            Button("Vidéo", systemImage: "video") { isFilming = true }
             Button("Voir chez soi en réalité augmentée", systemImage: "arkit") { make(.usdz) { augmented = $0.url } }
             Button("Fichier USDZ", systemImage: "cube.transparent") { make(.usdz) { file = $0 } }
             Button("Fichier OBJ avec matières", systemImage: "cube") { make(.obj) { file = $0 } }
@@ -166,11 +178,24 @@ struct HouseView: View {
             if let a = r.area { small("Surface : \(Units.squareMetres(a))") }
         }
         HStack {
-            Button("Dernier point", systemImage: "arrow.uturn.backward") { model.undoPoint() }.disabled(r.points.isEmpty)
+            if !r.points.isEmpty { Button("Enlever le dernier point", systemImage: "arrow.uturn.backward") { model.undoPoint() }.labelStyle(.iconOnly) }
+            if r.points.isEmpty, !kept.isEmpty { Button("Mesures gardées (\(kept.count))") { isListing = true } }
             if r.points.count > 2, !r.isClosed { Button("Fermer la surface") { model.closeRuler() } }
             Spacer()
+            if r.points.count > 1 { Button("Garder", action: keep) }
             Button(r.points.isEmpty ? "Terminer" : "Effacer") { if r.points.isEmpty { model.isMeasuring = false } else { model.clearRuler() } }
         }.buttonStyle(.bordered)
+    }
+
+    // MARK: Mesures gardées
+
+    private var kept: [KeptRuler] { app.survey.building(building)?.rulers ?? [] }
+    /// Gardée tout de suite, avec un numéro : le nom se change dans la liste.
+    private func keep() {
+        let r = model.ruler, used = Set(kept.map(\.name)), name = (1...).lazy.map { "Mesure \($0)" }.first { !used.contains($0) } ?? "Mesure"
+        app.survey.change(building) { $0.rulers = ($0.rulers ?? []) + [KeptRuler(name: name, ruler: r, storey: storey)] }
+        model.showsKept = true
+        model.clearRuler()
     }
 
     // MARK: Retouches
@@ -193,6 +218,34 @@ struct HouseView: View {
         var made: UUID?
         edit { made = $0.add(m, at: spot, storey: level) }
         if let made { model.showsFurniture = true; model.choice = .item(made) }
+    }
+}
+
+/// Mesures gardées avec le bâtiment : les renommer, les effacer.
+struct KeptSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let building: UUID
+    private var kept: [KeptRuler] { app.survey.building(building)?.rulers ?? [] }
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(kept) { k in
+                        LabeledContent { Text(k.value).font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(CW.ink) } label: { TextField("Nom", text: name(k)) }
+                    }
+                    .onDelete { i in app.survey.change(building) { $0.rulers?.remove(atOffsets: i) } }
+                } footer: { Text("Touchez un nom pour le changer. Ces mesures figurent aussi dans le dossier PDF.") }
+            }
+            .overlay { if kept.isEmpty { ContentUnavailableView("Aucune mesure gardée", systemImage: "ruler") } }
+            .navigationTitle("Mesures gardées").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }; ToolbarItem(placement: .primaryAction) { EditButton() } }
+        }.presentationDetents([.medium, .large])
+    }
+    private func name(_ k: KeptRuler) -> Binding<String> {
+        Binding { kept.first { $0.id == k.id }?.name ?? k.name } set: { v in
+            app.survey.change(building) { if let i = $0.rulers?.firstIndex(where: { $0.id == k.id }) { $0.rulers?[i].name = String(v.prefix(60)) } }
+        }
     }
 }
 
