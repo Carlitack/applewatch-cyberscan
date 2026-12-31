@@ -100,6 +100,8 @@ final class SmokeTests: XCTestCase {
         let plan = app.staticTexts["Bâtiment d'essai"]
         XCTAssertTrue(plan.waitForExistence(timeout: 30))
         plan.tap()
+        // Pendant l'ouverture, la vignette de la liste et le plan portent le même nom : on attend que la liste soit partie.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH \"Bâtiment d'essai, \"")).firstMatch.waitForNonExistence(timeout: 30), "la liste est restée")
         let drawing = app.descendants(matching: .any)["Plan du niveau 1"]
         XCTAssertTrue(drawing.waitForExistence(timeout: 30))
         XCTAssertEqual(drawing.value as? String, "Salon, 20,0 m². Chambre, 12,0 m²")
