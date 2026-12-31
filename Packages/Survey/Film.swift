@@ -3,7 +3,10 @@ import Foundation
 /// Mouvements de caméra d'une vidéo, calculés d'avance : même vidéo à chaque fois, sans à-coup.
 public struct Film: Sendable, Equatable {
     /// Une image : où est l'œil, et ce qu'il regarde.
-    public struct Shot: Sendable, Equatable { public var eye: F3, target: F3 }
+    public struct Shot: Sendable, Equatable {
+        public var eye: F3, target: F3
+        public init(eye: F3, target: F3) { self.eye = eye; self.target = target }
+    }
     public static let rate = 30
     /// Angle de vue vertical, en degrés.
     public static let field: Float = 50
