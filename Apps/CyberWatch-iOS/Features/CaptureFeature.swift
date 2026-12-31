@@ -435,7 +435,7 @@ final class SkinScene {
 
     /// Relit le scan après un réglage au mètre ruban.
     func reload(_ archive: SurveyArchive, _ c: Capture) async {
-        points = []; marks.childNodes.forEach { $0.removeFromParentNode() }
+        clear()
         grading?.cancel(); quality = nil
         skin = nil; forms = [:]; undone = []
         await load(archive, c)
