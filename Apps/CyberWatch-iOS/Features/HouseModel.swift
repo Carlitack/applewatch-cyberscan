@@ -476,7 +476,9 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
     }
     private func trace() {
         lines.childNodes.forEach { $0.removeFromParentNode() }
-        if showsKept { for k in kept where storey == nil || k.storey == nil || k.storey == storey { draw(k.ruler, UIColor.label, isOn: false) } }
+        if showsKept {
+            for k in kept where storey == nil || k.storey == nil || k.storey == storey { if k.damage == nil { draw(k.ruler, UIColor.label, isOn: false) } else { mark(k) } }
+        }
         draw(ruler, UIColor(CW.tint), isOn: true)
         watch.follow(labels: sizes.childNodes.filter { $0.name?.hasPrefix("cote ") == true } + lines.childNodes.filter { $0.name == "valeur" })
     }
@@ -493,6 +495,23 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
             n.simdPosition = F3(Float(m.x), Float(m.y + 0.06), Float(m.z)); n.name = "valeur"
             lines.addChildNode(n)
         }
+    }
+    /// Un dégât : la zone coloriée, son contour, et une seule pastille avec son nom et sa taille.
+    private func mark(_ k: KeptRuler) {
+        let r = k.ruler, colour = UIColor(CW.orange), t = r.triangles
+        if !t.isEmpty {
+            let points = t.map { SCNVector3(Float($0.x), Float($0.y), Float($0.z)) }
+            let g = SCNGeometry(sources: [SCNGeometrySource(vertices: points)], elements: [SCNGeometryElement(indices: (0..<Int32(points.count)).map { $0 }, primitiveType: .triangles)])
+            let m = Self.flat(colour.withAlphaComponent(0.38)), n = SCNNode(geometry: g)
+            m.isDoubleSided = true; g.materials = [m]
+            n.name = "trait"; n.renderingOrder = 70; n.castsShadow = false
+            lines.addChildNode(n)
+        }
+        for l in r.legs { lines.addChildNode(Self.bar(l.from, l.to, r.isClosed ? 0.008 : 0.016, colour)) }
+        guard !r.points.isEmpty else { return }
+        let n = Self.label("\(k.name) · \(k.value)", isOn: false), top = r.points.map(\.y).max() ?? 0, c = r.points.reduce(V3.zero, +) / Double(r.points.count)
+        n.simdPosition = F3(Float(c.x), Float(top + 0.1), Float(c.z)); n.name = "valeur"
+        lines.addChildNode(n)
     }
     private static func flat(_ c: UIColor) -> SCNMaterial {
         let m = SCNMaterial()

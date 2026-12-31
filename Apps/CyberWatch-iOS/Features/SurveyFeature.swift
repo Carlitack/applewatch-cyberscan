@@ -208,7 +208,7 @@ struct BuildingView: View {
             }
             NavigationLink { PrecisionSheet(plan: p) } label: { fact("Fiche de précision", p.sheet[0].value, "murs remesurés au LiDAR") }
             NavigationLink { TakeoffView(plan: p) } label: { fact("Métré", Units.squareMetres(p.takeoffs.reduce(0) { $0 + $1.walls }) + " de murs", "peinture, sol, plinthes, ouvertures") }
-            NavigationLink { QuoteView(building: id) } label: { LabeledContent { if let q = app.survey.building(id)?.quote, q.totals(p).all > 0 { Text(Units.euros(q.totals(p).all)).monospacedDigit() } } label: { Label("Estimer des travaux", systemImage: "eurosign") } }
+            NavigationLink { QuoteView(building: id) } label: { LabeledContent { if let b = app.survey.building(id), let t = b.quote?.totals(b).all, t > 0 { Text(Units.euros(t)).monospacedDigit() } } label: { Label("Estimer des travaux", systemImage: "eurosign") } }
             NavigationLink { PlanNotesView(building: id, storey: storey) } label: { Label("Notes et photos", systemImage: "mappin.and.ellipse").badge(notes) }
             NavigationLink { FitView(plan: p, storey: storey) } label: { Label("Ce meuble passe-t-il ?", systemImage: "sofa") }
             ForEach(p.checks) { c in

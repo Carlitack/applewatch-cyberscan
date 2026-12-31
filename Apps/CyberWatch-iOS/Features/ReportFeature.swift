@@ -74,7 +74,7 @@ struct ReportSheet: View {
     @State private var isWorking = false
     @State private var file: ExportFile?
 
-    private var isPriced: Bool { building.quote.map { !$0.rows(building.plan).isEmpty } ?? false }
+    private var isPriced: Bool { building.quote.map { !$0.rows(building).isEmpty } ?? false }
     var body: some View {
         NavigationStack {
             Form {
@@ -164,7 +164,7 @@ extension PlanDrawing {
     }
     static func quotePages(_ b: Building, _ q: Quote, _ r: Report) {
         let body = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), strong = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold), grey = UIColor(white: 0.45, alpha: 1)
-        let rows = q.rows(b.plan), t = q.totals(b.plan), date = Date().formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
+        let rows = q.rows(b), t = q.totals(b), date = Date().formatted(.dateTime.locale(Locale(identifier: "fr_FR")).day().month(.wide).year())
         var y = CGFloat.infinity
         func put(_ s: String, _ f: UIFont, _ x: CGFloat, _ c: UIColor = .black) { s.draw(at: CGPoint(x: x, y: y), withAttributes: [.font: f, .foregroundColor: c]) }
         func far(_ s: String, _ f: UIFont, _ x: CGFloat) { let a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor.black]; s.draw(at: CGPoint(x: x - s.size(withAttributes: a).width, y: y), withAttributes: a) }

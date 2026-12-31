@@ -280,7 +280,13 @@ enum PlanDrawing {
                 row([(plan.title(of: i), 50), (room, 160), (Units.metres(d.width), 280), (Units.metres(d.depth), 360), (Units.metres(d.height), 440)], body)
             }
         }
-        if let kept = b.rulers, !kept.isEmpty {
+        let hurt = (b.rulers ?? []).filter { $0.damage != nil }, kept = (b.rulers ?? []).filter { $0.damage == nil }
+        if !hurt.isEmpty {
+            if y > 700 { y = .infinity } else { y += 8 }
+            row([("Dégâts relevés", 36), ("pièce", 280), ("taille", 440)], strong)
+            for k in hurt { row([(k.name, 50), (plan.room(of: k)?.name ?? "", 280), (k.value, 440)], body) }
+        }
+        if !kept.isEmpty {
             if y > 700 { y = .infinity } else { y += 8 }
             row([("Mesures gardées", 36)], strong)
             for k in kept { row([(k.name, 50), (k.value, 280)], body) }

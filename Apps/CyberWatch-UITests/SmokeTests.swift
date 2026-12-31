@@ -146,6 +146,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Mesures gardées (1)"].waitForExistence(timeout: 15)); shot("62c-mesure-gardee")
         app.buttons["Mesures gardées (1)"].tap()
         XCTAssertTrue(app.navigationBars["Mesures gardées"].waitForExistence(timeout: 15)); shot("62d-mesures"); app.buttons["OK"].firstMatch.tap()
+        // Un dégât : trois points autour de la tache, puis son nom. Il se referme seul et dit sa surface.
+        for (x, y) in [(0.44, 0.44), (0.54, 0.44), (0.5, 0.54)] { house.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); sleep(1) }
+        XCTAssertTrue(app.buttons["Signaler un dégât"].waitForExistence(timeout: 15), "aucun dégât à signaler"); app.buttons["Signaler un dégât"].tap()
+        XCTAssertTrue(app.buttons["Humidité"].waitForExistence(timeout: 15)); shot("62e-degat-choix"); app.buttons["Humidité"].tap()
+        XCTAssertTrue(app.buttons["Mesures gardées (2)"].waitForExistence(timeout: 15), "le dégât n'est pas gardé"); sleep(1); shot("62e-degat")
+        app.buttons["Mesures gardées (2)"].tap()
+        XCTAssertTrue(app.staticTexts["Dégâts"].waitForExistence(timeout: 15)); shot("62e-degats-liste"); app.buttons["OK"].firstMatch.tap()
         app.buttons["Terminer"].tap()
         // Une photo se dessine au doigt : un trait rend « annuler » possible, puis l'enlève.
         app.buttons["Partager"].tap(); app.buttons["Photo à annoter"].tap()

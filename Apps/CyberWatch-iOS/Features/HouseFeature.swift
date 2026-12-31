@@ -184,14 +184,20 @@ struct HouseView: View {
             Text(r.points.isEmpty ? "Touchez un premier point. Les coins s'accrochent tout seuls." : "Touchez le point suivant.").font(.callout).foregroundStyle(CW.secondary)
         } else {
             head(r.legs.count > 1 ? "Total, \(r.legs.count) côtés" : "Distance", Units.metres(r.length))
-            if let a = r.area { small("Surface : \(Units.squareMetres(a))") }
+            HStack {
+                if let a = r.area { small("Surface : \(Units.squareMetres(a))") }
+                Spacer()
+                Menu("Signaler un dégât", systemImage: "exclamationmark.triangle") {
+                    ForEach(KeptRuler.damages(for: r), id: \.self) { d in Button(d.title, systemImage: d.symbol) { keep(d) } }
+                }.font(.callout)
+            }
         }
         HStack {
             if !r.points.isEmpty { Button("Enlever le dernier point", systemImage: "arrow.uturn.backward") { model.undoPoint() }.labelStyle(.iconOnly) }
             if r.points.isEmpty, !kept.isEmpty { Button("Mesures gardées (\(kept.count))") { isListing = true } }
             if r.points.count > 2, !r.isClosed { Button("Fermer la surface") { model.closeRuler() } }
             Spacer()
-            if r.points.count > 1 { Button("Garder", action: keep) }
+            if r.points.count > 1 { Button("Garder") { keep(nil) } }
             Button(r.points.isEmpty ? "Terminer" : "Effacer") { if r.points.isEmpty { model.isMeasuring = false } else { model.clearRuler() } }
         }.buttonStyle(.bordered)
     }
@@ -200,9 +206,9 @@ struct HouseView: View {
 
     private var kept: [KeptRuler] { app.survey.building(building)?.rulers ?? [] }
     /// Gardée tout de suite, avec un numéro : le nom se change dans la liste.
-    private func keep() {
-        let r = model.ruler, used = Set(kept.map(\.name)), name = (1...).lazy.map { "Mesure \($0)" }.first { !used.contains($0) } ?? "Mesure"
-        app.survey.change(building) { $0.rulers = ($0.rulers ?? []) + [KeptRuler(name: name, ruler: r, storey: storey)] }
+    private func keep(_ d: Damage?) {
+        let r = model.ruler, name = KeptRuler.name(d?.title ?? "Mesure", among: kept)
+        app.survey.change(building) { $0.rulers = ($0.rulers ?? []) + [KeptRuler(name: name, ruler: r, storey: storey, damage: d)] }
         model.showsKept = true
         model.clearRuler()
     }
@@ -239,17 +245,31 @@ struct KeptSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(kept) { k in
-                        LabeledContent { Text(k.value).font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(CW.ink) } label: { TextField("Nom", text: name(k)) }
-                    }
-                    .onDelete { i in app.survey.change(building) { $0.rulers?.remove(atOffsets: i) } }
-                } footer: { Text("Touchez un nom pour le changer. Ces mesures figurent aussi dans le dossier PDF.") }.cyberRow()
+                let hurt = kept.filter { $0.damage != nil }, plain = kept.filter { $0.damage == nil }
+                if !hurt.isEmpty { Section("Dégâts") { rows(hurt) }.cyberRow() }
+                if !plain.isEmpty { Section("Mesures") { rows(plain) }.cyberRow() }
+                if !kept.isEmpty { Section {} footer: { Text("Touchez un nom pour le changer. Tout figure aussi dans le dossier PDF, et un dégât peut être chiffré dans l'estimation.") } }
             }
             .overlay { if kept.isEmpty { ContentUnavailableView("Aucune mesure gardée", systemImage: "ruler") } }
             .navigationTitle("Mesures gardées").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }; ToolbarItem(placement: .primaryAction) { EditButton() } }
         }.presentationDetents([.medium, .large]).cyberSheet()
+    }
+    private func rows(_ list: [KeptRuler]) -> some View {
+        ForEach(list) { k in
+            HStack(spacing: 12) {
+                if let d = k.damage { Image(systemName: d.symbol).foregroundStyle(CW.orange).frame(width: 24).accessibilityLabel(d.title) }
+                VStack(alignment: .leading, spacing: 2) {
+                    TextField("Nom", text: name(k))
+                    if let r = app.survey.building(building)?.plan.room(of: k) { Text(r.name).font(.footnote).foregroundStyle(CW.secondary) }
+                }
+                Text(k.value).font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(CW.ink)
+            }
+        }
+        .onDelete { i in
+            let gone = Set(i.map { list[$0].id })
+            app.survey.change(building) { $0.rulers?.removeAll { gone.contains($0.id) } }
+        }
     }
     private func name(_ k: KeptRuler) -> Binding<String> {
         Binding { kept.first { $0.id == k.id }?.name ?? k.name } set: { v in

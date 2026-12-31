@@ -304,7 +304,8 @@ final class AppTests: XCTestCase {
     func testReportHasACoverTheItemsAndTheQuote() async throws {
         var b = Building(name: "Appartement témoin", plan: .home), q = Quote(lines: [.init(title: "Peinture des murs", unit: .walls, price: 25), .init(title: "Déplacement", unit: .fixed, price: 80)])
         q.tax = 10
-        b.quote = q; b.rulers = [KeptRuler(name: "Niche du salon", ruler: Ruler([V3(0, 0, 0), V3(1.234, 0, 0)], isClosed: false), storey: nil)]
+        b.quote = q; b.rulers = [KeptRuler(name: "Niche du salon", ruler: Ruler([V3(0, 0, 0), V3(1.234, 0, 0)], isClosed: false), storey: nil),
+                    KeptRuler(name: "Fissure du mur", ruler: Ruler([V3(0, 1, 0), V3(0.87, 1, 0)], isClosed: false), storey: nil, damage: .crack)]
         let cover = await Dollhouse.picture(b.plan, size: CGSize(width: 1569, height: 960))
         XCTAssertNotNil(cover)
         let logo = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 100)).image { _ in UIColor.darkGray.setFill(); UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 300, height: 100), cornerRadius: 20).fill() }
@@ -313,6 +314,7 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(pages[0].contains("Atelier Dupont") && pages[0].contains("Appartement témoin") && pages[0].contains(Units.squareMetres(b.plan.area)), pages[0])
         XCTAssertTrue(pages[1].contains("Échelle 1:"), pages[1])
         XCTAssertTrue(all.contains("Meubles et équipements") && all.contains("Niche du salon") && all.contains("1,23 m"))
+        XCTAssertTrue(all.contains("Dégâts relevés") && all.contains("Fissure du mur") && all.contains("0,87 m"))
         XCTAssertFalse(all.contains("Murs vus de face"), "la partie décochée est restée")
         XCTAssertTrue(pages.last?.contains("Estimation de travaux") == true && pages.last?.contains("Peinture des murs") == true, pages.last ?? "")
         // Les espaces insécables ne se lisent pas pareil d'un système à l'autre.

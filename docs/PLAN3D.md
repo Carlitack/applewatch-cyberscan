@@ -31,6 +31,7 @@ Le relevé d'origine reste intact : tout s'annule. Une longueur qui dépend d'un
 - Touchez un meuble pour ses dimensions, déplacez-le, tournez-le, remplacez-le ou ajoutez-en un, choisi sur son image. Tout s'annule.
 - Touchez une pièce ou un mur, puis **Sol et murs** : sept sols (parquets, bâtons rompus, carrelages, béton, moquette) et six couleurs de mur. Le choix suit dans la vidéo, le dossier et les fichiers.
 - **Mesurer** : touchez deux points ou plus, puis **Garder**. Les mesures gardées restent avec le bâtiment et partent dans le dossier.
+- **Signaler un dégât** : mesurez la tache ou la fissure, puis choisissez humidité, moisissure, fissure, peinture abîmée ou à remplacer. La zone se colorie sur la maquette, avec sa taille et sa pièce. Elle part dans le dossier, et l'estimation sait la chiffrer au m² ou au mètre.
 - Les couches (cotes, meubles, noms, mesures) s'affichent ou se cachent.
 - **Partager** : photo à annoter, vidéo, USDZ ou OBJ avec les matières.
 

@@ -53,6 +53,39 @@ final class PremiumTests: XCTestCase {
         let again = try JSONDecoder().decode(Building.self, from: JSONEncoder().encode(b))
         XCTAssertEqual(again, b); XCTAssertEqual(again.rulers?.first?.value, "3,0 m²"); XCTAssertEqual(again.rulers?.first?.ruler.length ?? 0, 7, accuracy: 1e-9)
     }
+    /// Un dégât dit sa taille et sa pièce, puis se chiffre ; une simple mesure n'est jamais comptée.
+    func testDamageIsMeasuredPlacedAndPriced() throws {
+        let plan = FloorPlan.home, room = plan.rooms[0], c = room.center, y = room.base
+        let stain = Ruler([V3(c.x, y, c.y), V3(c.x + 0.5, y, c.y), V3(c.x + 0.5, y, c.y + 0.3), V3(c.x, y, c.y + 0.3)], isClosed: false)
+        // Au mur, au bord du contour de la pièce.
+        let w = try XCTUnwrap(plan.walls.first { $0.room == room.id }), a = w.start, b = w.start + (w.end - w.start) / w.length
+        let crack = Ruler([V3(a.x, y + 1, a.y), V3(b.x, y + 1, b.y)], isClosed: false)
+        XCTAssertEqual(KeptRuler.damages(for: crack), [.crack]); XCTAssertEqual(KeptRuler.damages(for: stain).count, Damage.allCases.count); XCTAssertTrue(KeptRuler.damages(for: Ruler()).isEmpty)
+        var home = Building(name: "Maison", plan: plan)
+        let first = KeptRuler(name: KeptRuler.name("Humidité", among: []), ruler: stain, storey: 0, damage: .damp)
+        XCTAssertTrue(first.isClosed, "une tache se referme seule"); XCTAssertEqual(first.value, "0,15 m²"); XCTAssertEqual(KeptRuler.name("Humidité", among: [first]), "Humidité 2")
+        home.rulers = [first, KeptRuler(name: "Fissure 1", ruler: crack, storey: nil, damage: .crack), KeptRuler(name: "Mesure 1", ruler: Ruler(stain.points, isClosed: true), storey: 0)]
+        XCTAssertEqual(home.rulers?[1].value, "1,00 m"); XCTAssertEqual(home.rulers?.map { plan.room(of: $0)?.id }, [room.id, room.id, room.id])
+        var q = Quote(lines: [.init(title: "Traitement", unit: .damaged, price: 100), .init(title: "Rebouchage", unit: .cracks, price: 20), .init(title: "Ailleurs", unit: .damaged, price: 100, room: plan.rooms[1].id)])
+        XCTAssertEqual(q.rows(home).map(\.total), [15, 20], "la pièce sans dégât ne compte pas"); XCTAssertEqual(q.totals(home).all, 35)
+        q.lines[2].room = room.id; XCTAssertEqual(q.rows(home).count, 3)
+        XCTAssertTrue(q.rows(plan).isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(Building.self, from: JSONEncoder().encode(home)), home)
+        // Un ancien fichier n'a pas le dégât.
+        let old = #"{"id":"\#(UUID().uuidString)","name":"Tapis","points":[[0,0,0],[1,0,0]],"isClosed":false}"#
+        XCTAssertNil(try JSONDecoder().decode(KeptRuler.self, from: Data(old.utf8)).damage)
+    }
+    /// La zone coloriée couvre exactement le contour, au sol, au mur et en L.
+    func testDamageIsFilledExactly() {
+        let l = [V2(0, 0), V2(2, 0), V2(2, 1), V2(1, 1), V2(1, 2), V2(0, 2)]
+        for put in [{ V3($0.x, 0, $0.y) }, { V3($0.x, $0.y, 3) }, { V3(3, $0.x, $0.y) }, { V3($0.x * 0.6, $0.y, $0.x * 0.8) }] as [(V2) -> V3] {
+            let r = Ruler(l.map(put), isClosed: true), t = r.triangles
+            XCTAssertEqual(t.count, 12)
+            let sum = stride(from: 0, to: t.count, by: 3).reduce(0.0) { $0 + (Ruler([t[$1], t[$1 + 1], t[$1 + 2]], isClosed: true).area ?? 0) }
+            XCTAssertEqual(sum, 3, accuracy: 1e-9); XCTAssertEqual(r.area ?? 0, 3, accuracy: 1e-9)
+        }
+        XCTAssertTrue(Ruler([V3(0, 0, 0), V3(1, 0, 0), V3(2, 0, 0)], isClosed: true).triangles.isEmpty, "trois points alignés n'ont pas de surface")
+    }
     func testVectorPlanIsWellFormedAndComplete() throws {
         var plan = FloorPlan.home
         plan.rename(plan.rooms[0].id, to: "Salon & <bar>")

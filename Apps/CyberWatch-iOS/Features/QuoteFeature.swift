@@ -15,11 +15,11 @@ struct QuoteView: View {
         if let b = app.survey.building(building) { content(b, quote) }
     }
     private func content(_ b: Building, _ q: Quote) -> some View {
-        let rows = q.rows(b.plan), t = q.totals(b.plan)
+        let rows = q.rows(b), t = q.totals(b)
         return List {
             Section {
                 ForEach(q.lines) { l in
-                    Button { opened = l } label: { line(l, rows.first { $0.id == l.id }, b.plan) }.foregroundStyle(CW.ink)
+                    Button { opened = l } label: { line(l, rows.first { $0.id == l.id }, b) }.foregroundStyle(CW.ink)
                 }
                 .onDelete { i in change { $0.lines.remove(atOffsets: i) } }
                 Button("Ajouter une ligne", systemImage: "plus") { let l = Quote.Line(title: "", unit: .fixed); change { $0.lines.append(l) }; opened = l }
@@ -37,11 +37,11 @@ struct QuoteView: View {
             }
         }
         .navigationTitle("Estimation").navigationBarTitleDisplayMode(.inline).cyberScreen()
-        .sheet(item: $opened) { l in QuoteLineSheet(line: l, plan: b.plan, quote: q) { n in change { c in if let i = c.lines.firstIndex(where: { $0.id == n.id }) { c.lines[i] = n } } } }
+        .sheet(item: $opened) { l in QuoteLineSheet(line: l, building: b, quote: q) { n in change { c in if let i = c.lines.firstIndex(where: { $0.id == n.id }) { c.lines[i] = n } } } }
         .sheet(item: $file) { ShareSheet(file: $0) }
     }
-    private func line(_ l: Quote.Line, _ r: Quote.Row?, _ p: FloorPlan) -> some View {
-        let detail: String = if let r { "\(r.amount) à \(Units.euros(r.price))" } else { "\(Units.number(quote.quantity(l, on: p), 1)) \(l.unit.title)" }
+    private func line(_ l: Quote.Line, _ r: Quote.Row?, _ b: Building) -> some View {
+        let detail: String = if let r { "\(r.amount) à \(Units.euros(r.price))" } else { "\(Units.number(quote.quantity(l, on: b), l.unit.digits)) \(l.unit.title)" }
         let place: String = r?.place.map { ", \($0)" } ?? ""
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -66,7 +66,7 @@ struct QuoteView: View {
 private struct QuoteLineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var line: Quote.Line
-    let plan: FloorPlan, quote: Quote, save: (Quote.Line) -> Void
+    let building: Building, quote: Quote, save: (Quote.Line) -> Void
     /// Un texte, et pas un nombre : un zéro déjà écrit changerait 25 en 250.
     @State private var price = ""
     @FocusState private var isTyping: Bool
@@ -75,14 +75,14 @@ private struct QuoteLineSheet: View {
             Form {
                 Section {
                     TextField("Travaux", text: $line.title).focused($isTyping)
-                    Picker("Compter", selection: $line.unit) { ForEach(Quote.Unit.allCases, id: \.self) { Text($0.title).tag($0) } }
-                    Picker("Où", selection: $line.room) { Text("Partout").tag(UUID?.none); ForEach(plan.rooms) { Text($0.name).tag(UUID?.some($0.id)) } }
+                    Picker("Compter", selection: $line.unit) { ForEach(units, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Où", selection: $line.room) { Text("Partout").tag(UUID?.none); ForEach(building.plan.rooms) { Text($0.name).tag(UUID?.some($0.id)) } }
                 }.cyberRow()
                 Section {
                     LabeledContent("Prix hors taxes") {
                         HStack { TextField("0", text: $price).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isTyping).accessibilityLabel("En euros"); Text("€").foregroundStyle(CW.secondary).accessibilityHidden(true) }
                     }
-                    LabeledContent("Quantité") { Text("\(Units.number(quote.quantity(line, on: plan), 1)) \(line.unit.title)").monospacedDigit() }
+                    LabeledContent("Quantité") { Text("\(Units.number(quote.quantity(line, on: building), line.unit.digits)) \(line.unit.title)").monospacedDigit() }
                 }.cyberRow()
             }
             .navigationTitle("Ligne").navigationBarTitleDisplayMode(.inline)
@@ -94,9 +94,18 @@ private struct QuoteLineSheet: View {
         }.presentationDetents([.medium, .large]).cyberSheet()
         .onAppear { if line.price > 0 { price = Units.number(line.price, line.price == line.price.rounded() ? 0 : 2) } }
     }
+    /// Les dégâts ne se proposent que s'il y en a sur la maquette.
+    private var units: [Quote.Unit] {
+        let hurt = Set((building.rulers ?? []).compactMap { $0.damage?.isLine })
+        return Quote.Unit.allCases.filter { u in u == line.unit || (u != .damaged || hurt.contains(false)) && (u != .cracks || hurt.contains(true)) }
+    }
     private func finish() {
         guard let v = Units.amount(price) else { return }
         line.price = v; line.title = String(line.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         save(line); dismiss()
     }
+}
+
+private extension Quote.Unit {
+    var digits: Int { self == .damaged || self == .cracks ? 2 : 1 }
 }
