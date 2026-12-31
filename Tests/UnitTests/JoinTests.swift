@@ -82,7 +82,8 @@ final class JoinTests: XCTestCase {
         XCTAssertEqual(archive.viewpoints(both.id).count, 7); XCTAssertEqual(try Data(contentsOf: archive.photo(both.id, 4)), Data([4, 1]))
         XCTAssertEqual(archive.pins(on: .scan(both.id)).map(\.title).sorted(), ["Deux", "Un"])
         XCTAssertEqual(archive.pins(on: .scan(both.id)).map(\.place.x).sorted(), [1.01, 2.01], accuracy: 1e-9)
-        try archive.save(both, s, joining: a, b, m, most: 3)
-        XCTAssertLessThanOrEqual(archive.viewpoints(both.id).count, 3)
+        let few = Capture(name: "Peu", skin: s, voxel: 0.05)
+        try archive.save(few, s, joining: a, b, m, most: 3)
+        XCTAssertLessThanOrEqual(archive.viewpoints(few.id).count, 3); XCTAssertGreaterThan(archive.viewpoints(few.id).count, 1)
     }
 }

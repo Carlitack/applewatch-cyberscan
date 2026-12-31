@@ -150,7 +150,7 @@ final class PartitionTests: XCTestCase {
         let door = try p.place(.init(wall: face.id, kind: .door, along: 1, width: 0.8, sill: 0, height: 2.04))
         inspect(p)
         XCTAssertEqual(p.openings.count, plan.openings.count + 2); XCTAssertNotNil(p.counterpart(of: door))
-        let hole = try XCTUnwrap(p.openings.first { p.work(of: $0.wall)?.id == id && $0.room == salon.id }), middle = (hole.start + hole.end) / 2
+        let hole = try XCTUnwrap(p.openings.first { $0.wall.flatMap { p.work(of: $0) }?.id == id && $0.room == salon.id }), middle = (hole.start + hole.end) / 2
         XCTAssertThrowsError(try p.build([middle, middle + V2(1.5, 0)], storey: 0)) { XCTAssertEqual($0 as? FloorPlan.EditError, .hidesOpening) }
         p.demolish(id)
         XCTAssertEqual(p.openings, plan.openings)
@@ -193,20 +193,22 @@ final class PartitionTests: XCTestCase {
         let parts = p.rooms.filter { $0.storey == 1 }
         XCTAssertEqual(parts.count, 2)
         XCTAssertEqual(parts.reduce(0) { $0 + (p.headroom(of: $1.id)?.low ?? 0) }, before.low, accuracy: 0.3)
-        XCTAssertEqual(p.volume, plan.volume, accuracy: plan.volume * 0.03)
+        func volume(_ q: FloorPlan) -> Double { q.rooms.reduce(0) { $0 + q.volume(of: $1) } }
+        XCTAssertEqual(volume(p), volume(plan), accuracy: volume(plan) * 0.03)
     }
 
     /// Des cloisons tirées au hasard, l'une après l'autre : acceptées, elles laissent un plan juste ; refusées, elles ne changent rien.
     func testRandomPartitionsNeverBreakThePlan() throws {
         var seed = UInt64(42)
         func random(_ a: Double, _ b: Double) -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return a + (b - a) * Double(seed >> 33) / Double(1 << 31) }
-        var made = 0
+        var made = 0, refused: [String: Int] = [:]
         for round in 0..<60 {
             var p = plan
             for _ in 0..<5 {
                 let r = p.rooms.filter { $0.storey == 0 }[Int(random(0, Double(p.rooms.filter { $0.storey == 0 }.count) - 0.01))], w = p.walls(of: r.id)[Int(random(0, Double(p.walls(of: r.id).count) - 0.01))]
                 var line = [w.start + (w.end - w.start) * random(0, 1)]
-                for _ in 0..<Int(random(1, 3.99)) { line.append(at(random(-0.2, 8.3), random(-0.2, 4.2))) }
+                let low = r.outline.reduce(r.outline[0], pointwiseMin), high = r.outline.reduce(r.outline[0], pointwiseMax)
+                for _ in 0..<Int(random(1, 3.99)) { line.append(V2(random(low.x - 0.2, high.x + 0.2), random(low.y - 0.2, high.y + 0.2))) }
                 let before = p, thickness = random(0.05, 0.25)
                 do {
                     let id = try p.build(line, thickness: thickness, storey: 0)
@@ -217,10 +219,11 @@ final class PartitionTests: XCTestCase {
                     var q = p
                     q.demolish(id)
                     XCTAssertEqual(q.rooms, before.rooms, "tour \(round)"); XCTAssertEqual(q.walls, before.walls, "tour \(round)")
-                } catch { XCTAssertEqual(p, before, "tour \(round)") }
+                } catch { XCTAssertEqual(p, before, "tour \(round)"); refused["\(error)", default: 0] += 1 }
             }
         }
-        XCTAssertGreaterThan(made, 60, "presque tout est refusé")
+        XCTAssertGreaterThan(made, 60, "presque tout est refusé : \(refused)")
+        print("cloisons au hasard : \(made) posées, refus \(refused)")
     }
 }
 

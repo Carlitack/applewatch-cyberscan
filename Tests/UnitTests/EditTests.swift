@@ -181,7 +181,7 @@ final class EditTests: XCTestCase {
         p.set(id, note: "=1+1")
         XCTAssertTrue(p.csv.contains("modifié à la main")); XCTAssertTrue(p.csv.contains("Prise;0,30;")); XCTAssertTrue(p.csv.contains("\"'=1+1\""))
         XCTAssertTrue(p.dxf.contains("0\nCIRCLE\n8\nEQUIPEMENTS")); XCTAssertTrue(p.dxf.contains("0\nLINE\n8\nEPAISSEURS"))
-        XCTAssertEqual(p.dxf.components(separatedBy: "0\nLAYER\n2\n").count - 1, 8)
+        XCTAssertEqual(p.dxf.components(separatedBy: "0\nLAYER\n2\n").count - 1, 9)
         XCTAssertTrue(p.sheet.contains { $0.title == "Retouches" }); XCTAssertEqual(p.areaMarginText, "avec des murs déplacés à la main")
         XCTAssertEqual(p.marginText(wall: partition(p).id).first, "±"); XCTAssertEqual(p.marginText(area: salon.id), "modifié")
     }
@@ -212,7 +212,7 @@ final class EditTests: XCTestCase {
     }
 }
 
-private func XCTAssertEqual(_ a: [Double], _ b: [Double], accuracy: Double, file: StaticString = #filePath, line: UInt = #line) {
+func XCTAssertEqual(_ a: [Double], _ b: [Double], accuracy: Double, file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertEqual(a.count, b.count, file: file, line: line)
     for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: accuracy, file: file, line: line) }
 }

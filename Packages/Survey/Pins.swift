@@ -15,7 +15,7 @@ public struct Pin: Codable, Sendable, Equatable, Identifiable {
     }
     /// Ce qu'on lit dans une liste : le titre, sinon le début de la note.
     public func name(_ number: Int) -> String {
-        for t in [title, note.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""] { let s = t.trimmingCharacters(in: .whitespacesAndNewlines); if !s.isEmpty { return String(s.prefix(60)) } }
+        for t in [title] + note.split(whereSeparator: \.isNewline).map(String.init) { let s = t.trimmingCharacters(in: .whitespacesAndNewlines); if !s.isEmpty { return String(s.prefix(60)) } }
         return "Note \(number)"
     }
     var files: [String] { photos.map { SurveyArchive.name($0, .photo) } + memos.map { SurveyArchive.name($0.id, .memo) } }

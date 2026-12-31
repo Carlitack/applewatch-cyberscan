@@ -202,18 +202,20 @@ struct Site {
             outlines = [Self.around(o, right.start, left.start) + Array(left.path.dropFirst()) + Array(right.path.dropFirst().reversed())]
         }
         outlines = outlines.map { Self.clean($0) }
+        // Le bout de contour caché par chaque pied de la cloison. Dans un coin, il passe d'un mur à l'autre.
+        var hidden = [Self.around(o, left.start, right.start)]
+        if let a = left.end, let b = right.end { hidden.append(Self.around(o, b, a)) }
+        func length(_ p: [V2]) -> Double { zip(p, p.dropFirst()).reduce(0) { $0 + norm($1.1 - $1.0) } }
+        guard hidden.reduce(0, { $0 + length($1) }) < room.perimeter / 2, outlines.allSatisfy(Self.isSimple) else { throw FloorPlan.EditError.noPlace }
         guard outlines.allSatisfy({ Polygon.signedArea($0) >= 0.3 }) else { throw FloorPlan.EditError.tooSmall }
         let fresh = Self.derived(id, 0), ids = outlines.count == 1 ? [room.id] : q.keepsLeft ? [room.id, fresh] : [fresh, room.id]
         func part(_ p: V2) -> UUID { ids[outlines.firstIndex { Polygon.contains($0, p) } ?? outlines.indices.min { Self.far(outlines[$0], p) < Self.far(outlines[$1], p) } ?? 0] }
 
         // Murs d'origine : coupés là où la cloison les touche.
         var walls: [FloorPlan.Wall] = [], pieces: [UUID: [Piece]] = [:], cut: Set<UUID> = [], serial = 300
-        var feet = [(left.start.at, right.start.at)]
-        if let a = left.end, let b = right.end { feet.append((a.at, b.at)) }
         for w in shape.walls {
             guard w.room == room.id, w.length > 0 else { walls.append(w); continue }
-            let u = (w.end - w.start) / w.length, m = (w.start + w.end) / 2, n = V2(-u.y, u.x), inward = Polygon.contains(o, m + n * 0.05) ? n : -n
-            let cuts = w.isCurved ? [] : feet.compactMap { Self.shadow($0.0, $0.1, on: w) }.filter { $0.1 - $0.0 > 1e-3 }
+            let u = (w.end - w.start) / w.length, cuts = w.isCurved ? [] : hidden.flatMap { p in zip(p, p.dropFirst()).compactMap { Self.shadow($0, $1, on: w) } }
             let rest = Self.rest(w.length, cuts), longest = rest.max { $0.1 - $0.0 < $1.1 - $1.0 }
             if !cuts.isEmpty { cut.insert(w.id) }
             pieces[w.id] = []
@@ -221,7 +223,8 @@ struct Site {
                 var x = w
                 if !cuts.isEmpty { x.start = w.start + u * s.0; x.end = w.start + u * s.1 }
                 if s.0 != longest?.0 { x.id = Self.derived(id, serial); serial += 1; traces.roots[x.id] = traces.roots[w.id] ?? w.id }
-                x.room = part((x.start + x.end) / 2 + inward * 0.04)
+                let m = (x.start + x.end) / 2
+                x.room = ids[outlines.indices.min { Self.far(outlines[$0], m) < Self.far(outlines[$1], m) } ?? 0]
                 if !cuts.isEmpty { traces.remade.insert(x.id) }
                 pieces[w.id]?.append(Piece(id: x.id, room: x.room, from: s.0, to: s.1))
                 walls.append(x)
@@ -469,16 +472,25 @@ struct Site {
         }
         return out
     }
-    /// Partie du mur que deux points cachent. Un seul des deux dessus : la cloison arrive dans un coin.
-    private static func shadow(_ a: V2, _ b: V2, on w: FloorPlan.Wall) -> (Double, Double)? {
-        let u = (w.end - w.start) / w.length
-        func along(_ p: V2) -> Double? {
-            let d = p - w.start, t = dotted(d, u)
-            return abs(cross(u, d)) < 0.03 && t > -0.03 && t < w.length + 0.03 ? min(w.length, max(0, t)) : nil
+    /// Vrai si aucun côté n'en croise un autre.
+    private static func isSimple(_ p: [V2]) -> Bool {
+        let n = p.count
+        guard n > 2 else { return false }
+        for i in 0..<n {
+            let a = p[i], b = p[(i + 1) % n]
+            for j in stride(from: i + 2, to: i == 0 ? n - 1 : n, by: 1) {
+                let c = p[j], d = p[(j + 1) % n]
+                if cross(b - a, c - a) * cross(b - a, d - a) < 0, cross(d - c, a - c) * cross(d - c, b - c) < 0 { return false }
+            }
         }
-        if let x = along(a), let y = along(b) { return (min(x, y), max(x, y)) }
-        guard let x = along(a) ?? along(b) else { return nil }
-        return x < w.length - x ? (0, x) : (x, w.length)
+        return true
+    }
+    /// Partie du mur que cache ce bout de contour.
+    private static func shadow(_ a: V2, _ b: V2, on w: FloorPlan.Wall) -> (Double, Double)? {
+        let u = (w.end - w.start) / w.length, d = b - a, l = norm(d)
+        guard l > 1e-3, abs(dotted(d, u)) > 0.95 * l, max(abs(cross(u, a - w.start)), abs(cross(u, b - w.start))) < 0.03 else { return nil }
+        let x = dotted(a - w.start, u), y = dotted(b - w.start, u), low = max(0, min(x, y)), high = min(w.length, max(x, y))
+        return high - low > 1e-3 ? (low, high) : nil
     }
     /// Ce qui reste d'une longueur, une fois ces parties enlevées.
     private static func rest(_ length: Double, _ cuts: [(Double, Double)], least: Double = 0.01) -> [(Double, Double)] {
