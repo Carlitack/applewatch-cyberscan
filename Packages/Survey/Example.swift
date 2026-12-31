@@ -37,8 +37,10 @@ extension FloorPlan {
             }
             return Relief(columns: c, rows: r, origin: .zero, values: v, slope: V2(0, tilt), slopeSigma: 0.005, sigma: 0.002)
         }
+        // La pièce du haut est sous les combles : 1 m contre un mur, puis 45° jusqu'à 2,50 m.
+        let attic = Ceiling(columns: 40, rows: 30, origin: .zero, values: (0..<1200).map { Int16(min(2500, 1050 + $0 / 40 * 100)) })
         let plan = FloorPlan(scans: scans, reliefs: [scans[0].surfaces[2].id: dented(V2(5, 2.5), at: V2(3.4, 1.3), 0.018, tilt: 0.016), scans[0].surfaces[3].id: dented(V2(4, 2.5), at: V2(1, 1), 0.004),
-                                                 scans[0].id: dented(V2(5, 4), at: V2(1.6, 2.6), -0.014)], place: place)
+                                                 scans[0].id: dented(V2(5, 4), at: V2(1.6, 2.6), -0.014)], ceilings: [scans[2].id: attic], place: place)
         return (plan, scans)
     }
 }

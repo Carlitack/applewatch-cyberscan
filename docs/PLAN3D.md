@@ -152,8 +152,26 @@ Dans ces essais, les murs de départ sont les vrais murs déplacés au hasard, p
 Dans un projet, **Métré** donne, pour une pièce ou pour tout le bâtiment, les surfaces de sol, de plafond et de murs (ouvertures déduites), la longueur de plinthes et le volume. L'app en tire les litres de peinture, les paquets de sol et les plinthes à prévoir ; le pouvoir couvrant, les chutes et la taille des paquets se règlent. Le tableau des portes et fenêtres donne largeur, hauteur et hauteur du bas.
 
 - Dans la fiche d'une pièce, touchez un mur pour le voir de face, coté, avec ses ouvertures et ses équipements.
-- Le plafond est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
+- Les pentes du plafond sont comptées là où il a été assez vu ; ailleurs, il est supposé plat. Portes et fenêtres viennent du scan d'Apple : mesurez au mètre avant toute commande.
 - Dans la maquette IFC, un mur dont l'épaisseur est inconnue en reçoit une de 10 cm, et le fichier le dit.
+
+## Combles et plafonds en pente
+
+Pendant le scan, visez aussi le plafond : l'app relève sa hauteur tous les 10 cm. S'il est en pente, ou s'il descend sous 1,80 m, la fiche de la pièce donne sa pente, le sol sous 1,80 m et la surface restante. Une ligne orange sur le plan montre où le plafond passe à 1,80 m. Le volume, la peinture du plafond et celle des pignons en tiennent compte.
+
+- Il faut avoir vu la moitié du plafond au moins ; sinon la pièce est comptée avec un plafond plat.
+- Le dessous d'une table ou d'une étagère n'est pas pris pour un plafond. Dans une pièce dont le sol a une marche, les hauteurs partent du sol principal.
+- La surface restante est **indicative** : un mesurage « loi Carrez » retire aussi les marches, les gaines et les embrasures, et engage celui qui le signe.
+
+Sur trois pièces mansardées comparées au scanner laser, carreaux vus par les deux :
+
+| Sol sous 1,80 m | App | Laser |
+|---|---|---|
+| Pièce 1 | 3,92 m² | 3,89 m² |
+| Pièce 2 | 3,68 m² | 3,51 m² |
+| Pièce 3 | 4,79 m² | 4,65 m² |
+
+La hauteur, elle, s'écarte de 1,4 à 7,3 cm en valeur médiane sur 14 scans, le plus souvent en moins. Un quinzième se trompe de 22 cm : la pièce a deux niveaux de sol, et l'app n'est pas partie du même que le laser. Ces scans viennent d'un iPad Pro.
 
 ## Endroit et nord
 

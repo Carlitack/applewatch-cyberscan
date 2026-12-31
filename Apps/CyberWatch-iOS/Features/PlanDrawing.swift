@@ -36,6 +36,13 @@ enum PlanDrawing {
         func stroke(_ p: UIBezierPath, _ c: UIColor, _ width: CGFloat) { c.setStroke(); p.lineWidth = width; p.stroke() }
 
         for r in plan.rooms where r.storey == storey { s.floor.setFill(); path(r.outline, closed: true).fill() }
+        // Plafond à 1,80 m : en deçà, le sol ne compte plus dans la surface.
+        for r in plan.rooms where r.storey == storey {
+            guard let h = plan.headroom(of: r.id), !h.line.isEmpty else { continue }
+            let p = UIBezierPath()
+            for i in stride(from: 0, to: h.line.count - 1, by: 2) { p.move(to: at(h.line[i])); p.addLine(to: at(h.line[i + 1])) }
+            stroke(p, UIColor(CW.orange), max(1, s.line * 0.35))
+        }
         for p in plan.solids(storey: storey) { s.solid.setFill(); path(p, closed: true).fill() }
         for i in plan.items where i.storey == storey { stroke(path(i.corners, closed: true), i.id == selected ? s.door : s.item, i.id == selected ? 2.5 : 1) }
         for w in plan.walls where w.storey == storey {
@@ -145,7 +152,7 @@ enum PlanDrawing {
             UIColor.black.setStroke(); bar.lineWidth = 1; bar.stroke()
             put("\(Int(metres)) m", body, CGPoint(x: 42 + metres * k, y: y - 9))
             put("Trait vert : porte. Double trait bleu : fenêtre. Mur en tirets : relevé incertain. Gris : épaisseur d'un mur.", small, CGPoint(x: 36, y: page.height - 38), .darkGray)
-            put(note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
+            put(plan.tallArea(storey: storey).low > 0.05 ? "Trait orange : plafond à 1,80 m. " + note : note, small, CGPoint(x: 36, y: page.height - 27), .darkGray)
         }
         var y = CGFloat.infinity
         func row(_ cells: [(String, CGFloat)], _ f: UIFont) {
@@ -166,8 +173,9 @@ enum PlanDrawing {
         for r in plan.rooms {
             // Le titre d'une pièce ne reste pas seul en bas de page.
             if y > 740 { y = .infinity } else { y += 8 }
-            row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height) + " ± " + Units.centimetres(plan.margin(height: r.id)), 280), (Units.cubicMetres(r.volume), 375), (r.isComplete ? "" : "contour incomplet", 440)], strong)
+            row([("\(r.name) (niveau \(r.storey + 1))", 36), (Units.squareMetres(r.area), 200), ("h. " + Units.metres(r.height) + " ± " + Units.centimetres(plan.margin(height: r.id)), 280), (Units.cubicMetres(plan.volume(of: r)), 375), (r.isComplete ? "" : "contour incomplet", 440)], strong)
             for (i, w) in plan.walls(of: r.id).enumerated() { row([("Mur \(i + 1)", 50), (Units.metres(w.length), 200), (plan.marginText(wall: w.id), 280), (((w.isCurved ? ["courbe (corde)"] : w.isSure ? [] : ["incertain"]) + plan.flaws(of: w.id)).joined(separator: ", "), 360)], body) }
+            if let h = plan.headroom(of: r.id) { row([("Plafond", 50), ("de \(Units.metres(h.lowest)) à \(Units.metres(h.highest))" + (h.slope.map { ", pente \(Units.number($0, 0))°" } ?? ""), 200), ("sol sous 1,80 m : \(Units.squareMetres(h.low))", 375)], body) }
             let ground = plan.flaws(of: r.id)
             if !ground.isEmpty { row([("Sol", 50), (ground.joined(separator: ", "), 200)], body) }
             for o in plan.openings where o.room == r.id { row([(o.kind.title, 50), ("\(Units.metres(o.width)) × \(Units.metres(o.height))", 200), (plan.marginText(opening: o), 280)], body) }
@@ -206,7 +214,7 @@ struct PlanCanvas: View {
             }
         }
         .accessibilityElement().accessibilityLabel("Plan du niveau \(storey + 1)")
-        .accessibilityValue(plan.rooms.filter { $0.storey == storey }.map { "\($0.name), \(Units.squareMetres($0.area))" }.joined(separator: ". "))
+        .accessibilityValue(plan.rooms.filter { $0.storey == storey }.map { r in "\(r.name), \(Units.squareMetres(r.area))" + (plan.headroom(of: r.id).map { ", dont \(Units.squareMetres($0.low)) sous 1,80 m" } ?? "") }.joined(separator: ". "))
     }
 }
 

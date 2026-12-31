@@ -48,7 +48,12 @@ extension FloorPlan {
         // Un nom qui commence par = + - @ serait lu comme une formule.
         func cell(_ s: String) -> String { "\"" + (s.first.map { "=+-@".contains($0) } == true ? "'" : "") + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         var out = "Niveau;Pièce;Surface (m²);Périmètre (m);Hauteur (m);Volume (m³);Contour complet\n"
-        for r in rooms { out += "\(r.storey + 1);\(cell(r.name));\(Units.number(r.area, 2));\(Units.number(r.perimeter, 2));\(Units.number(r.height, 2));\(Units.number(r.volume, 2));\(r.isComplete ? "oui" : "non")\n" }
+        for r in rooms { out += "\(r.storey + 1);\(cell(r.name));\(Units.number(r.area, 2));\(Units.number(r.perimeter, 2));\(Units.number(r.height, 2));\(Units.number(volume(of: r), 2));\(r.isComplete ? "oui" : "non")\n" }
+        let sloped = rooms.compactMap { r in headroom(of: r.id).map { (r, $0) } }
+        if !sloped.isEmpty {
+            out += "\nNiveau;Pièce;Sol sous 1,80 m (m²);Marge (m²);Sol restant (m²);Plafond le plus bas (m);Plafond le plus haut (m);Pente (°)\n"
+            for (r, h) in sloped { out += "\(r.storey + 1);\(cell(r.name));" + [h.low, h.margin, r.area - h.low, h.lowest, h.highest].map { Units.number($0, 2) }.joined(separator: ";") + ";\(h.slope.map { Units.number($0, 0) } ?? "")\n" }
+        }
         out += "\nNiveau;Pièce;Élément;Longueur (m);Hauteur (m);Marge estimée (m);Défauts à vérifier\n"
         for r in rooms {
             for (i, w) in walls(of: r.id).enumerated() { out += "\(r.storey + 1);\(cell(r.name));Mur \(i + 1)\(w.isCurved ? " (corde)" : "");\(Units.number(w.length, 3));\(Units.number(w.height, 3));\(isEdited(w.id) ? "" : Units.number(margin(wall: w.id), 3));\(cell(((isEdited(w.id) ? ["modifié à la main"] : []) + flaws(of: w.id)).joined(separator: ", ")))\n" }

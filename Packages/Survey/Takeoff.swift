@@ -3,12 +3,14 @@ import Foundation
 /// Métré : ce qu'il faut savoir d'une pièce pour chiffrer des travaux.
 public struct Takeoff: Sendable, Equatable, Identifiable {
     public var id: UUID, name: String, storey: Int
-    /// Mètres carrés. Le plafond est supposé plat.
+    /// Mètres carrés. Le plafond compte ses pentes si elles ont été relevées ; sinon il est supposé plat.
     public var floor: Double, ceiling: Double, gross: Double, holes: Double
     /// Mètres : plinthes sans les portes ni les passages, tour du plafond.
     public var skirting: Double, coving: Double
     public var height: Double, volume: Double
     public var isComplete: Bool
+    /// Sol sous moins de 1,80 m de plafond.
+    public var low = 0.0, isSloped = false
     /// Murs, ouvertures déduites.
     public var walls: Double { max(0, gross - holes) }
 }
@@ -31,8 +33,8 @@ extension FloorPlan {
             }
             // Une plinthe s'arrête aux ouvertures qui touchent le sol.
             let doors = cuts.filter { $0.kind != .window && $0.base - r.base < 0.15 }.reduce(0) { $0 + $1.width }
-            return Takeoff(id: r.id, name: r.name, storey: r.storey, floor: r.area, ceiling: r.area, gross: own.reduce(0) { $0 + $1.length * $1.height }, holes: holes,
-                           skirting: max(0, r.perimeter - doors), coving: r.perimeter, height: r.height, volume: r.volume, isComplete: r.isComplete)
+            return Takeoff(id: r.id, name: r.name, storey: r.storey, floor: r.area, ceiling: headroom(of: r.id)?.surface ?? r.area, gross: own.reduce(0) { $0 + $1.length * meanHeight(of: $1) }, holes: holes,
+                           skirting: max(0, r.perimeter - doors), coving: r.perimeter, height: r.height, volume: volume(of: r), isComplete: r.isComplete, low: headroom(of: r.id)?.low ?? 0, isSloped: headroom(of: r.id) != nil)
         }
     }
 

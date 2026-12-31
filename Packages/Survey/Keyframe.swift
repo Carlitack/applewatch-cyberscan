@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ce que l'iPhone garde d'une image de profondeur : des points de surfaces verticales ou horizontales, au millimètre, vus de l'appareil.
+/// Ce que l'iPhone garde d'une image de profondeur : des points de murs, de sols et de plafonds, au millimètre, vus de l'appareil.
 public struct Keyframe: Sendable {
     /// Position en millimètres et normale sur 127, dans le repère de l'appareil : 10 octets au lieu de 24.
     public struct Point: Sendable, Equatable {
@@ -20,7 +20,7 @@ public struct Keyframe: Sendable {
     /// Portée utile du LiDAR : au-delà, les mesures ne valent plus rien.
     static let reach = 0.3...4.5
 
-    /// Un point sur `step`, sûr, loin des bords d'objets, sur une surface verticale ou horizontale.
+    /// Un point sur `step`, sûr, loin des bords d'objets, sur une surface verticale, horizontale, ou qui penche au-dessus de l'iPhone (rampant).
     /// `depth` et `confidence` se lisent par ligne et colonne ; la confiance d'ARKit va de 0 à 2.
     public init(time: Double, camera c: DepthCamera, width: Int, height: Int, step: Int = 3, depth: (Int, Int) -> Double, confidence: (Int, Int) -> Int) {
         self.time = time; pose = c.pose; points = []
@@ -37,7 +37,7 @@ public struct Keyframe: Sendable {
                 let across = r - l, down = b - t, n = cross(across, down), size = norm(n)
                 guard size > 1e-9, max(norm(across), norm(down)) < 0.25 * -p.z else { continue }
                 // La normale regarde l'appareil.
-                let unit = n / (dot(n, p) > 0 ? -size : size), up = abs(pose.x.y * unit.x + pose.y.y * unit.y + pose.z.y * unit.z)
+                let unit = n / (dot(n, p) > 0 ? -size : size), up = pose.x.y * unit.x + pose.y.y * unit.y + pose.z.y * unit.z
                 if up < 0.25 || up > 0.97 { points.append(Point(p, normal: unit)) }
             }
         }

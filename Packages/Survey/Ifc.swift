@@ -100,7 +100,7 @@ struct Ifc {
             for r in rooms where r.outline.count > 2 && r.height > 0 {
                 let own = place(0, in: at), shape = solid(r.outline, r.base - base, r.height, c.body), space = root("IFCSPACE", r.id, r.name, "$,$,\(own),\(shape),\(Self.text(r.name)),.ELEMENT.,.INTERNAL.,$")
                 spaces.append(space)
-                let q = [add("IFCQUANTITYAREA('NetFloorArea',$,$,\(n(r.area)),$)"), add("IFCQUANTITYLENGTH('Height',$,$,\(n(r.height)),$)"), add("IFCQUANTITYLENGTH('NetPerimeter',$,$,\(n(r.perimeter)),$)"), add("IFCQUANTITYVOLUME('NetVolume',$,$,\(n(r.volume)),$)")]
+                let q = [add("IFCQUANTITYAREA('NetFloorArea',$,$,\(n(r.area)),$)"), add("IFCQUANTITYLENGTH('Height',$,$,\(n(r.height)),$)"), add("IFCQUANTITYLENGTH('NetPerimeter',$,$,\(n(r.perimeter)),$)"), add("IFCQUANTITYVOLUME('NetVolume',$,$,\(n(plan.volume(of: r))),$)")]
                 let set = root("IFCELEMENTQUANTITY", Self.link(r.id, 1), "Qto_SpaceBaseQuantities", "$,$,\(Self.list(q))")
                 _ = root("IFCRELDEFINESBYPROPERTIES", Self.link(r.id, 2), "", "$,(\(space)),\(set)")
             }

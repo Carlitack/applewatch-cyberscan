@@ -10,6 +10,8 @@ private struct Studio {
     var dents: [(on: Int, at: V2, radius: Double, depth: Double)] = []
     /// Inclinaison de chaque mur vers la pièce, en mètres par mètre.
     var tilts = [0.0, 0, 0, 0]
+    /// Rampant : altitude du plafond contre le mur x = 0, et pente. Il monte jusqu'au plafond plat.
+    var rake: (foot: Double, slope: Double)?
     static let room = Studio(walls: [(V2(5, 0), V2(0, 0), -1.4, 1.1), (V2(0, 0), V2(0, 4), -1.4, 1.1), (V2(0, 4), V2(5, 4), -1.4, 1.1), (V2(5, 4), V2(5, 0), -1.4, 1.1)])
 
     /// Distance le long de l'axe optique, comme ARKit.
@@ -19,6 +21,7 @@ private struct Studio {
             best = (floor - o.y) / d.y
             for x in dents where x.on == 4 && norm(V2(o.x + d.x * best, o.z + d.z * best) - x.at) < x.radius { best += x.depth / d.y; break }
         } else if d.y > 0 { best = (ceiling - o.y) / d.y }
+        if let r = rake, d.y > d.x * r.slope { best = min(best, (r.foot + o.x * r.slope - o.y) / (d.y - d.x * r.slope)) }
         for (i, (a, b, low, high)) in walls.enumerated() {
             let e = b - a, k = d.x * e.y - d.z * e.x
             guard abs(k) > 1e-12 else { continue }
@@ -71,6 +74,52 @@ private struct Dice: RandomNumberGenerator {
 }
 
 final class RefinerTests: XCTestCase {
+    /// Combles : mur bas de 1 m, rampant à 45° jusqu'au plafond de 2,50 m, sur 4 m de long.
+    func testSlopedCeilingIsMeasured() throws {
+        var s = Studio.room
+        s.rake = (-0.4, 1)
+        let plan = Recording(scans: [s.plan(shift: shift, angle: angle)], frames: s.scan(noise: 0.004, laps: 2, tip: 0.2) + s.scan(noise: 0.004, laps: 2, tip: -0.1, seed: 9).map { Keyframe(time: $0.time + 100, pose: $0.pose, points: $0.points) }).plan()
+        let room = plan.rooms[0], h = try XCTUnwrap(plan.headroom(of: room.id))
+        XCTAssertEqual(h.low, 3.2, accuracy: 0.15); XCTAssertEqual(h.margin, 0.12, accuracy: 0.04); XCTAssertEqual(try XCTUnwrap(h.slope), 45, accuracy: 2)
+        XCTAssertEqual(h.volume, 45.5, accuracy: 0.6); XCTAssertEqual(h.surface, 22.5, accuracy: 0.6); XCTAssertEqual(h.highest, 2.5, accuracy: 0.03); XCTAssertEqual(h.lowest, 1.05, accuracy: 0.08)
+        // La ligne à 1,80 m court sur toute la largeur, à 80 cm du mur bas.
+        let length = stride(from: 0, to: h.line.count, by: 2).reduce(0.0) { $0 + norm(h.line[$1 + 1] - h.line[$1]) }
+        XCTAssertEqual(length, 4, accuracy: 0.3); XCTAssertEqual(h.line.count % 2, 0)
+        let t = plan.takeoffs[0]
+        XCTAssertEqual(t.volume, h.volume); XCTAssertEqual(t.ceiling, h.surface); XCTAssertEqual(t.low, h.low); XCTAssertTrue(t.isSloped)
+        // Deux pignons de 5 m sans leur triangle, un mur de 1 m et un de 2,50 m.
+        XCTAssertEqual(t.gross, 2 * (12.5 - 1.125) + 4 + 10, accuracy: 0.5)
+        let all = plan.tallArea()
+        XCTAssertEqual(all.area + all.low, plan.area, accuracy: 1e-9); XCTAssertEqual(all.low, h.low)
+        XCTAssertEqual(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(plan)).headroom(of: room.id)?.low ?? 0, h.low, accuracy: 1e-9)
+        XCTAssertTrue(plan.csv.contains("Sol sous 1,80 m")); 
+        let ifc = String(decoding: Building(name: "Combles", plan: plan).ifc, as: UTF8.self), number = ifc.components(separatedBy: "'NetVolume',$,$,").last?.components(separatedBy: ",").first ?? ""
+        XCTAssertEqual(try XCTUnwrap(Double(number)), h.volume, accuracy: 0.01)
+    }
+    func testFlatCeilingChangesNothing() throws {
+        let s = Studio.room, plan = Recording(scans: [s.plan(shift: shift, angle: angle)], frames: s.scan(noise: 0.004, laps: 2, tip: 0.1)).plan(), room = plan.rooms[0]
+        XCTAssertNotNil(plan.ceilings[room.id]); XCTAssertNil(plan.headroom(of: room.id)); XCTAssertEqual(plan.takeoffs[0].volume, room.volume); XCTAssertEqual(plan.tallArea().low, 0); XCTAssertFalse(plan.csv.contains("1,80"))
+    }
+    /// Le dessous d'une table à 75 cm, ou d'une étagère, n'est pas un plafond bas.
+    func testFurnitureIsNotALowCeiling() throws {
+        let square = [V2(0, 0), V2(3, 0), V2(3, 3), V2(0, 3)]
+        func sheet(_ low: V2, _ high: V2, _ h: Double) -> [Ceiling.Point] {
+            stride(from: low.x + 0.0125, to: high.x, by: 0.025).flatMap { x in stride(from: low.y + 0.0125, to: high.y, by: 0.025).map { Ceiling.Point(at: V2(x, $0), height: h, slope: .zero) } }
+        }
+        // Au-dessus de la table, le plafond n'a pas été vu : l'iPhone le prolonge.
+        let hidden = sheet(V2(0, 0), V2(3, 1), 2.5) + sheet(V2(0, 1), V2(2, 3), 2.5) + sheet(V2(2, 1), V2(3, 3), 0.72)
+        let h = try XCTUnwrap(try XCTUnwrap(Ceiling.measure(hidden, outline: square)).headroom(in: square))
+        XCTAssertEqual(h.low, 0); XCTAssertFalse(h.isSloped); XCTAssertEqual(h.seen, 7.0 / 9, accuracy: 0.02); XCTAssertEqual(h.volume, 22.5, accuracy: 0.01)
+        // Vu au-dessus de l'étagère : c'est le plus haut qui compte.
+        let both = try XCTUnwrap(Ceiling.measure(sheet(V2(0, 0), V2(3, 3), 2.5) + sheet(V2(1, 1), V2(2, 2), 1.2), outline: square)?.headroom(in: square))
+        XCTAssertEqual(both.low, 0); XCTAssertEqual(both.lowest, 2.5, accuracy: 0.001)
+        // Un faux plafond 20 cm plus bas tout autour : des marches, pas une pente.
+        let step = try XCTUnwrap(Ceiling.measure(sheet(V2(0, 0), V2(3, 0.5), 2.3) + sheet(V2(0, 2.5), V2(3, 3), 2.3) + sheet(V2(0, 0.5), V2(0.5, 2.5), 2.3) + sheet(V2(2.5, 0.5), V2(3, 2.5), 2.3) + sheet(V2(0.5, 0.5), V2(2.5, 2.5), 2.5), outline: square)?.headroom(in: square))
+        XCTAssertFalse(step.isSloped); XCTAssertEqual(step.surface, 9, accuracy: 0.01); XCTAssertEqual(step.lowest, 2.3, accuracy: 0.001)
+        XCTAssertNil(Ceiling.measure(sheet(V2(0, 0), V2(3, 1), 2.5), outline: square)?.headroom(in: square), "un tiers vu ne suffit pas")
+        XCTAssertNil(Ceiling.measure([], outline: square))
+    }
+
     private let shift = [0.05, -0.04, 0.03, 0.05], angle = [1.0, -0.8, 0.6, -1]
 
     private func build(_ scan: RoomScan, _ frames: [Keyframe], line: UInt = #line) throws -> (plan: FloorPlan, precision: Precision) {

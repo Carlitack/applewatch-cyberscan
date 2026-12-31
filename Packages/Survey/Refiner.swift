@@ -24,6 +24,8 @@ public struct Refiner: Sendable {
         public var scans: [RoomScan], precision: Precision
         /// Défauts des murs, et des sols sous l'identifiant de leur pièce. Un sol est repéré dans le plan redressé.
         public var reliefs: [UUID: Relief]
+        /// Hauteur sous plafond de chaque pièce, repérée de même.
+        public var ceilings: [UUID: Ceiling] = [:]
     }
 
     /// Rend les mêmes pièces, murs et hauteurs corrigés. Un mur trop peu vu reste où il était.
@@ -70,8 +72,9 @@ public struct Refiner: Sendable {
         var covariance = flat.result.covariance
         for i in 0..<n { for j in 0..<n { covariance[i * n + j] *= (i % 2 == 1 ? signs[i / 2] : 1) * (j % 2 == 1 ? signs[j / 2] : 1) } }
         let walls = flat.result.walls.map { w in Precision.Wall(id: w.id, pivot: w.middle + V2(cos(w.angle), sin(w.angle)) * w.offset, views: w.views >= Self.minimum ? w.views : 0, rival: w.rival) }
+        let shapes = reliefs(out, flat.result.walls, samples, flat.path, rise, levels)
         return Outcome(scans: out, precision: Precision(walls: walls, covariance: covariance, drift: flat.result.drift, frames: frames.count, heights: levels.filter { $0.value.floor != nil && $0.value.ceiling != nil }.mapValues(\.sigma)),
-                       reliefs: reliefs(out, flat.result.walls, samples, flat.path, rise, levels))
+                       reliefs: shapes.reliefs, ceilings: shapes.ceilings)
     }
 
     /// `trust` : confiance dans le mur de départ, à 6 cm près.

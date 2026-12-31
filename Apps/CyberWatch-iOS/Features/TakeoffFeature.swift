@@ -22,7 +22,7 @@ struct TakeoffView: View {
                 line("Plinthes", Units.metres(sum(chosen, \.skirting)))
                 line("Volume", Units.cubicMetres(sum(chosen, \.volume)))
             } header: { Text("Quantités") } footer: {
-                Text("Le plafond est supposé plat." + (chosen.contains { !$0.isComplete } ? " Un contour est incomplet : ses quantités sont approchées." : ""))
+                Text((chosen.contains(where: \.isSloped) ? "Les pentes relevées du plafond sont comptées. Ailleurs, il est supposé plat." : "Le plafond est supposé plat.") + (chosen.contains { !$0.isComplete } ? " Un contour est incomplet : ses quantités sont approchées." : ""))
             }.cyberRow()
             Section {
                 ForEach(works.supplies(chosen)) { s in

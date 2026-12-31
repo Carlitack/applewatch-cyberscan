@@ -96,6 +96,9 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public private(set) var precision: Precision?
     /// Défauts de chaque mur remesuré, et de chaque sol sous l'identifiant de sa pièce.
     public private(set) var reliefs: [UUID: Relief] = [:]
+    /// Hauteurs sous plafond relevées, et ce qu'elles changent : les pièces où le plafond a été assez vu.
+    public private(set) var ceilings: [UUID: Ceiling] = [:]
+    private(set) var headrooms: [UUID: Ceiling.Headroom] = [:]
     public private(set) var checks: [Check] = []
     /// Endroit de la Terre, si la personne a demandé de le noter.
     public private(set) var place: Georeference?
@@ -129,7 +132,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     // MARK: Construction
 
     /// `precision` vient de `Refiner`, avec les mêmes pièces corrigées. Sans elle, les murs sont ceux du scan d'Apple.
-    public init(scans: [RoomScan], precision: Precision? = nil, reliefs: [UUID: Relief] = [:], bias: Bias = .unknown, place: Georeference? = nil) {
+    public init(scans: [RoomScan], precision: Precision? = nil, reliefs: [UUID: Relief] = [:], ceilings: [UUID: Ceiling] = [:], bias: Bias = .unknown, place: Georeference? = nil) {
         // Plan redressé : la direction dominante des murs devient horizontale. Angle × 4 : un mur et sa perpendiculaire comptent pareil.
         let turn = Self.turn(scans), ct = cos(turn), st = sin(turn)
         func flat(_ p: V3) -> V2 { V2(p.x * ct - p.z * st, p.x * st + p.z * ct) }
@@ -177,7 +180,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         self.precision = precision
         if let precision { for i in precision.walls.indices { let p = precision.walls[i].pivot; self.precision!.walls[i].pivot = flat(V3(p.x, 0, p.y)) - low } }
         self.reliefs = reliefs
-        for r in shape.rooms { self.reliefs[r.id]?.origin -= low }
+        self.ceilings = ceilings
+        for r in shape.rooms { self.reliefs[r.id]?.origin -= low; self.ceilings[r.id]?.origin -= low }
         if var g = place?.turned(turn) { g.spot -= V3(low.x, ground, low.y); self.place = g }
         prior = bias
         adjust()
@@ -212,7 +216,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Fichiers
 
-    private enum Key: String, CodingKey { case surveyed, precision, reliefs, checks, prior, edits, place }
+    private enum Key: String, CodingKey { case surveyed, precision, reliefs, ceilings, checks, prior, edits, place }
     /// Plans enregistrés avant les vraies mesures multiples.
     private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
     /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
@@ -220,6 +224,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         var c = e.container(keyedBy: Key.self)
         try c.encode(surveyed, forKey: .surveyed); try c.encodeIfPresent(precision, forKey: .precision); try c.encode(reliefs, forKey: .reliefs); try c.encode(checks, forKey: .checks); try c.encode(prior, forKey: .prior)
         if !edits.isEmpty { try c.encode(edits, forKey: .edits) }
+        if !ceilings.isEmpty { try c.encode(ceilings, forKey: .ceilings) }
         try c.encodeIfPresent(place, forKey: .place)
     }
     public init(from d: any Decoder) throws {
@@ -229,6 +234,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             if let p = precision, p.covariance.count != p.walls.count * p.walls.count * 4 { precision = nil }
             // Absents des plans d'avant ; un relief abîmé ne fait pas perdre le plan.
             reliefs = ((try? c.decodeIfPresent([UUID: Relief].self, forKey: .reliefs)) ?? [:]).filter { $0.value.isValid }
+            ceilings = ((try? c.decodeIfPresent([UUID: Ceiling].self, forKey: .ceilings)) ?? [:]).filter { $0.value.isValid }
             checks = try c.decode([Check].self, forKey: .checks); prior = try c.decode(Bias.self, forKey: .prior)
             edits = (try? c.decodeIfPresent(Edits.self, forKey: .edits)) ?? Edits()
             place = (try? c.decodeIfPresent(Georeference.self, forKey: .place)) ?? nil
@@ -352,6 +358,8 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         }
         margins.total = 2 * (sd[w.count + 2 * r] + rooms.filter { !$0.isComplete }.reduce(0) { $0 + pow(0.05 * $1.area, 2) }).squareRoot()
         bias = Bias(scale: x[n - 1], sigma: Update.variance(left, (0..<n).map { $0 == n - 1 ? 1 : 0 }).squareRoot())
+        headrooms = [:]
+        for (i, r) in shape.rooms.enumerated() { headrooms[r.id] = ceilings[r.id]?.headroom(in: r.outline, scale: rooms[i].height > 0 ? r.height / rooms[i].height : 1) }
     }
 
     /// « Mur 2, Salon », comme dans la liste de la pièce.
@@ -380,6 +388,23 @@ public struct FloorPlan: Codable, Sendable, Equatable {
     public func lean(of wall: UUID) -> (value: Double, margin: Double)? {
         guard let w = walls.first(where: { $0.id == wall }), let r = reliefs[wall], let s = r.slopeSigma else { return nil }
         return (r.slope.y * w.height, 2 * s * w.height)
+    }
+
+    /// Plafond en pente ou sol sous 1,80 m. Vide : plafond plat, ou pas assez vu.
+    public func headroom(of room: UUID) -> Ceiling.Headroom? { headrooms[room].flatMap { $0.isSloped ? $0 : nil } }
+    public func volume(of room: Room) -> Double { headroom(of: room.id)?.volume ?? room.volume }
+    /// Sol sous au moins 1,80 m de plafond, et ce qui a été retiré.
+    public func tallArea(storey: Int? = nil) -> (area: Double, low: Double, margin: Double) {
+        rooms.filter { storey == nil || $0.storey == storey }.reduce((0, 0, 0)) { s, r in
+            let h = headroom(of: r.id)
+            return (s.0 + r.area - (h?.low ?? 0), s.1 + (h?.low ?? 0), s.2 + (h?.margin ?? 0))
+        }
+    }
+    /// Hauteur moyenne d'un mur jusqu'au plafond : sous un rampant, un pignon n'est pas un rectangle.
+    func meanHeight(of w: Wall) -> Double {
+        guard headroom(of: w.room) != nil, let c = ceilings[w.room], let out = outward(w.id), let old = surveyed.rooms.first(where: { $0.id == w.room }), old.height > 0, let new = rooms.first(where: { $0.id == w.room }) else { return w.height }
+        let h = c.profile(from: w.start, to: w.end, inward: -out)
+        return h.isEmpty ? w.height : h.reduce(0, +) / Double(h.count) * new.height / old.height
     }
 
     /// Ce que les vraies mesures de ce plan, à elles seules, disent de l'échelle de l'iPhone.

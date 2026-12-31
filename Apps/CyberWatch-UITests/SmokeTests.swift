@@ -60,7 +60,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(drawing.value as? String, "Salon, 20,0 m². Chambre, 12,0 m²")
         shot("61-plan")
         app.buttons["Niveau 2"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["Plan du niveau 2"].waitForExistence(timeout: 20)); shot("61b-combles")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sans le sol sous 1,80 m'")).firstMatch.exists, "la surface sous 1,80 m n'est pas dite")
         app.buttons["Niveau 1"].tap()
         app.buttons["3D"].tap()
         let volume = app.descendants(matching: .any)["Vue 3D du bâtiment"]

@@ -176,6 +176,7 @@ struct BuildingView: View {
     private func summary(_ p: FloorPlan) -> some View {
         Section {
             fact("Surface", Units.squareMetres(p.area), p.areaMarginText)
+            if p.tallArea().low >= 0.05 { fact("Sans le sol sous 1,80 m", Units.squareMetres(p.tallArea().area), "indicatif : ne remplace pas un mesurage loi Carrez") }
             ForEach(p.storeys.dropFirst(), id: \.self) { s in
                 climb(p, to: s)
             }
@@ -294,7 +295,12 @@ struct RoomView: View {
                 LabeledContent("Surface", value: "\(Units.squareMetres(r.area)) \(p.marginText(area: r.id))")
                 LabeledContent("Hauteur", value: "\(Units.metres(r.height)) ± \(Units.centimetres(p.margin(height: r.id)))")
                 LabeledContent("Périmètre", value: Units.metres(r.perimeter))
-                LabeledContent("Volume", value: Units.cubicMetres(r.volume))
+                LabeledContent("Volume", value: Units.cubicMetres(p.volume(of: r)))
+                if let h = p.headroom(of: r.id) {
+                    LabeledContent("Plafond", value: "de \(Units.metres(h.lowest)) à \(Units.metres(h.highest))" + (h.slope.map { ", pente \(Units.number($0, 0))°" } ?? ""))
+                    LabeledContent("Sol sous 1,80 m", value: "\(Units.squareMetres(h.low)) ± \(Units.squareMetres(max(0.1, h.margin)))")
+                    LabeledContent("Surface restante", value: Units.squareMetres(r.area - h.low))
+                }
                 Button("J'ai mesuré la hauteur", systemImage: "arrow.up.and.down") { ask(r.id) }.accessibilityHint("Scannée : \(Units.metres(r.height))")
                 if !r.isComplete { Text("Il manque un mur : la surface est approchée. Rescannez la pièce pour un contour fermé.").font(.caption).foregroundStyle(CW.orange) }
             }.cyberRow()

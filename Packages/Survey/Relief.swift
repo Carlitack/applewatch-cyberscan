@@ -159,7 +159,7 @@ public struct Relief: Codable, Sendable, Equatable {
 
 extension Refiner {
     /// `scans` : pièces déjà corrigées. `rise` : correction d'altitude de chaque image.
-    func reliefs(_ scans: [RoomScan], _ walls: [Wall], _ s: Samples, _ path: Path, _ rise: [Double], _ levels: [UUID: Level]) -> [UUID: Relief] {
+    func reliefs(_ scans: [RoomScan], _ walls: [Wall], _ s: Samples, _ path: Path, _ rise: [Double], _ levels: [UUID: Level]) -> (reliefs: [UUID: Relief], ceilings: [UUID: Ceiling]) {
         let surfaces = Dictionary(uniqueKeysWithValues: scans.flatMap(\.surfaces).filter(\.isWall).map { ($0.id, $0) }), normals = walls.map { V2(cos($0.angle), sin($0.angle)) }
         let grids = walls.map { w -> (width: Double, foot: Double, height: Double) in let s = surfaces[w.id]!; return (s.width, s.pose.center.y - s.height / 2, s.height) }
         let turn = FloorPlan.turn(scans), ct = cos(turn), st = sin(turn)
@@ -177,7 +177,7 @@ extension Refiner {
             let low = corners.reduce(f, pointwiseMin), high = corners.reduce(f, pointwiseMax)
             return Ground(room: r.id, height: h, outline: o.isClosed ? o.points : [low, V2(high.x, low.y), high, V2(low.x, high.y)], low: low, high: high)
         }
-        var upright = [[Relief.Point]](repeating: [], count: walls.count), level = [[Relief.Point]](repeating: [], count: grounds.count)
+        var upright = [[Relief.Point]](repeating: [], count: walls.count), level = [[Relief.Point]](repeating: [], count: grounds.count), above = [[Ceiling.Point]](repeating: [], count: grounds.count)
         for i in s.node.indices {
             let k = Int(s.node[i]), c = V2(cos(path.correction[k * 3]), sin(path.correction[k * 3])), b = s.camera[i] - path.pivot + s.ray[i], n = s.normal[i]
             let p = V2(c.x * b.x - c.y * b.y, c.y * b.x + c.x * b.y) + path.pivot + V2(path.correction[k * 3 + 1], path.correction[k * 3 + 2]), y = s.cameraHeight[i] + s.rise[i] + (rise.isEmpty ? 0 : rise[k])
@@ -194,12 +194,19 @@ extension Refiner {
                     level[j].append(Relief.Point(image: s.node[i], at: q, gap: y - grounds[j].height))
                 }
             }
+            if s.up[i] < -0.25 {
+                let q = flat(p), m = flat(V2(c.x * n.x - c.y * n.y, c.y * n.x + c.x * n.y)) / -s.up[i]
+                for j in grounds.indices where q.x > grounds[j].low.x && q.y > grounds[j].low.y && q.x < grounds[j].high.x && q.y < grounds[j].high.y && y - grounds[j].height < 8 {
+                    above[j].append(Ceiling.Point(at: q, height: y - grounds[j].height, slope: m))
+                }
+            }
         }
         var out: [UUID: Relief] = [:]
         for j in walls.indices { out[walls[j].id] = Relief.measure(upright[j], origin: .zero, size: V2(grids[j].width, grids[j].height), share: 0.4) }
         Relief.level(&out)
         for j in grounds.indices { out[grounds[j].room] = Relief.measure(level[j], origin: grounds[j].low, size: grounds[j].high - grounds[j].low, share: 0.25)?.kept { Polygon.contains(grounds[j].outline, $0) } }
-        return out
+        let ceilings = zip(grounds, above).compactMap { g, p in Ceiling.measure(p, outline: g.outline).map { (g.room, $0) } }
+        return (out, Dictionary(uniqueKeysWithValues: ceilings))
     }
 }
 extension Relief {
