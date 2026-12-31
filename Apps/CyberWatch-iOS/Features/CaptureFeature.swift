@@ -252,6 +252,7 @@ struct CaptureView: View {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
             }
             Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+            if scene.look == .trust { TrustLegend(quality: scene.quality, shape: c.shape) }
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
                 Slider(value: $scene.cut, in: 0.02...1).accessibilityLabel("Hauteur de coupe")
@@ -276,6 +277,28 @@ struct CaptureView: View {
             file = app.survey.export("\(c.name).\(f.rawValue)", d)
             isExporting = false
         }
+    }
+}
+
+/// Ce que veulent dire les couleurs du contrôle, et la part de chacune.
+private struct TrustLegend: View {
+    let quality: Quality?, shape: Capture.Shape
+    var body: some View {
+        if let quality {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Quality.Grade.allCases) { g in
+                    let e = Quality.gap(g, shape)
+                    HStack {
+                        Image(systemName: g == .sure ? "checkmark.circle.fill" : g == .fair ? "minus.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(Color(uiColor: SkinScene.colour(g)))
+                        Text(g.title)
+                        Text("\(Units.number(quality.shares[g.rawValue] * 100, 0)) %").monospacedDigit().foregroundStyle(CW.secondary)
+                        Spacer()
+                        Text("\(Units.number(e.usual * 1000, 0)) mm, souvent moins de \(Units.number(e.most * 1000, 0)) mm").monospacedDigit().foregroundStyle(CW.secondary)
+                    }.font(.caption).accessibilityElement(children: .combine)
+                }
+                Text("Écarts constatés sur 30 pièces relevées au laser : la moitié des points font mieux que le premier chiffre, neuf sur dix mieux que le second. Une dérive de tout le scan ne se voit pas ici : vérifiez une longueur au mètre ruban.").font(.caption2).foregroundStyle(CW.secondary)
+            }
+        } else { HStack { ProgressView(); Text("Contrôle du scan…").font(.caption) } }
     }
 }
 
@@ -350,9 +373,9 @@ struct CaptureEditView: View {
 @Observable
 final class SkinScene {
     enum Look: String, CaseIterable, Identifiable {
-        case photos, colours, relief, points
+        case photos, colours, relief, points, trust
         var id: String { rawValue }
-        var title: String { switch self { case .photos: "Photos"; case .colours: "Couleurs"; case .relief: "Relief"; case .points: "Points" } }
+        var title: String { switch self { case .photos: "Photos"; case .colours: "Couleurs"; case .relief: "Relief"; case .points: "Points"; case .trust: "Fiabilité" } }
     }
     var look = Look.colours { didSet { if look != oldValue { dress() } } }
     /// Part de la hauteur gardée, en partant du bas.
@@ -369,6 +392,9 @@ final class SkinScene {
     private(set) var awaitsPhotos = false
     private(set) var isPosing = false
     var looks: [Look] { Look.allCases.filter { $0 != .photos || hasPhotos } }
+    /// Où le scan est sûr, et où il faut repasser. Prêt un instant après l'ouverture.
+    private(set) var quality: Quality?
+    @ObservationIgnored private var grading: Task<Void, Never>?
     @ObservationIgnored private(set) var skin: Skin?
     /// Surface à l'ouverture, avant la gomme.
     @ObservationIgnored private(set) var original: Skin?
@@ -403,14 +429,27 @@ final class SkinScene {
             view.defaultCameraController.target = middle
             dress()
             isReady = true
+            if withPhotos { grade(s) }
         } catch { problem = error.localizedDescription }
     }
 
     /// Relit le scan après un réglage au mètre ruban.
     func reload(_ archive: SurveyArchive, _ c: Capture) async {
         points = []; marks.childNodes.forEach { $0.removeFromParentNode() }
+        grading?.cancel(); quality = nil
         skin = nil; forms = [:]; undone = []
         await load(archive, c)
+    }
+    private func grade(_ s: Skin) {
+        let v = voxel
+        grading = Task {
+            let q = await Task.detached(priority: .utility) { Quality(s, voxel: v) }.value
+            guard !Task.isCancelled else { return }
+            quality = q
+            if look == .trust { dress() }
+            // Une mesure prise entre-temps reçoit sa vraie marge.
+            if !points.isEmpty { mark() }
+        }
     }
     /// Un habillage absent ou abîmé n'empêche pas de voir le scan.
     private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
@@ -482,11 +521,15 @@ final class SkinScene {
         let b = box
         return await Task.detached(priority: .userInitiated) { skin.cropped(low: b.low, high: b.high) }.value
     }
-    /// Marge calée sur les scans comparés au laser : 5 cm sur un mur de 4 m, 9 fois sur 10, et au moins la finesse du scan.
+    /// Marge calée sur les scans comparés au laser : 5 cm sur un mur de 4 m, 9 fois sur 10, davantage là où le scan est moins sûr.
     var measure: Measure? {
         guard let f = points.first else { return nil }
         let size = points.map { let e = $0 - f; return (e * e).sum().squareRoot() }.max() ?? 0
-        return Measure(kind, points.map { Shot(position: $0, spread: voxel / 2, range: max(1.5, size / 2)) })
+        return Measure(kind, points.map { Shot(position: $0, spread: spread($0), range: max(1.5, size / 2)) })
+    }
+    private func spread(_ p: V3) -> Double {
+        guard let skin, let g = quality?.grade(at: p, on: skin), g != .sure else { return voxel / 2 }
+        return max(voxel / 2, Quality.gap(g, .scanned).most)
     }
     /// Longueur que l'on peut vérifier au mètre ruban : d'un mur à celui d'en face si c'est le cas, sinon entre les deux points.
     private(set) var length: Double?
@@ -516,8 +559,10 @@ final class SkinScene {
     private static let far: Float = 1e6
     private func dress() {
         guard let skin else { return }
-        if forms[look] == nil { forms[look] = Self.form(skin, look) }
-        body.geometry = forms[look]
+        // En attendant le contrôle, le relief reste affiché.
+        let shown = look == .trust && quality == nil ? Look.relief : look
+        if forms[shown] == nil { forms[shown] = Self.form(skin, shown, quality) }
+        body.geometry = forms[shown]
         slice()
     }
     private func slice() { let b = box; for m in body.geometry?.materials ?? [] { Self.limit(m, b.low, b.high) } }
@@ -529,11 +574,15 @@ final class SkinScene {
     static func source(_ d: Data, _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
         SCNGeometrySource(data: d, semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: s == .color ? 4 : 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
     }
-    static func form(_ s: Skin, _ look: Look) -> SCNGeometry {
+    static func colour(_ g: Quality.Grade) -> UIColor { switch g { case .sure: UIColor(CW.green); case .fair: UIColor(CW.orange); case .weak: UIColor(CW.red) } }
+    static func form(_ s: Skin, _ look: Look, _ quality: Quality? = nil) -> SCNGeometry {
         let n = s.positions.count
         var sources = [source(s.positions.withUnsafeBytes { Data($0) }, .vertex, n)]
-        if look == .relief { sources.append(source(s.normals.withUnsafeBytes { Data($0) }, .normal, n)) }
-        else {
+        if look == .relief || look == .trust { sources.append(source(s.normals.withUnsafeBytes { Data($0) }, .normal, n)) }
+        if look == .trust, let q = quality {
+            let c = Quality.Grade.allCases.map { g in var r: CGFloat = 0, v: CGFloat = 0, b: CGFloat = 0; colour(g).getRed(&r, green: &v, blue: &b, alpha: nil); return SIMD4<Float>(powf(Float(r), 2.2), powf(Float(v), 2.2), powf(Float(b), 2.2), 1) }
+            sources.append(source(q.grades.map { c[$0.rawValue] }.withUnsafeBytes { Data($0) }, .color, n))
+        } else if look != .relief {
             // SceneKit attend des couleurs proportionnelles à la lumière, pas celles d'une image.
             let linear = (0..<256).map { i in let v = Float(i) / 255; return v <= 0.04045 ? v / 12.92 : powf((v + 0.055) / 1.055, 2.4) }
             sources.append(source(s.colours.map { SIMD4<Float>(linear[Int($0.x)], linear[Int($0.y)], linear[Int($0.z)], 1) }.withUnsafeBytes { Data($0) }, .color, n))
@@ -544,7 +593,7 @@ final class SkinScene {
             e.pointSize = 0.01; e.minimumPointScreenSpaceRadius = 1; e.maximumPointScreenSpaceRadius = 6
         } else { e = SCNGeometryElement(data: s.triangles.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: s.triangles.count / 3, bytesPerIndex: 4) }
         let g = SCNGeometry(sources: sources, elements: [e]), m = SCNMaterial()
-        m.lightingModel = look == .relief ? .lambert : .constant
+        m.lightingModel = look == .relief || look == .trust ? .lambert : .constant
         m.diffuse.contents = look == .relief ? UIColor(white: 0.75, alpha: 1) : UIColor.white
         clip(m)
         g.materials = [m]

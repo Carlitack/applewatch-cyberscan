@@ -62,6 +62,20 @@ Comparé à un scanner laser dans 15 pièces d'[ARKitScenes](https://github.com/
 
 Dans les 15 pièces, l'écart médian est plus petit que celui d'Apple. La surface d'Apple couvre parfois davantage de recoins. Sur un grand logement, préférez le plan.
 
+### Contrôler la fiabilité
+
+Dans un scan ouvert, l'aspect **Fiabilité** montre où le relevé est sûr (vert), moyen (orange) ou à revoir (rouge), avec la part de chacun. L'app regarde trois choses : la distance au bord ou au trou le plus proche, l'épaisseur de la surface, et le nombre de fois où l'endroit a été vu. Une mesure prise à un endroit moins sûr reçoit une marge plus large.
+
+Écarts au laser sur 30 pièces d'ARKitScenes :
+
+| Zone | Part de la surface | Écart médian | 9 points sur 10 | Plus de 2 cm d'écart |
+|---|---|---|---|---|
+| Sûr | 55 % | 6 mm | 21 mm | 1 point sur 10 |
+| Moyen | 26 % | 9 mm | 33 mm | 2 sur 10 |
+| À revoir | 19 % | 16 mm | 43 mm | 4 sur 10 |
+
+La règle a été écrite avec les 12 premières pièces ; les 18 autres donnent le même classement. Ce contrôle ne voit pas une dérive de tout le scan : seule une vraie longueur la révèle.
+
 ### Régler la taille au mètre ruban
 
 Un scan est souvent un peu trop petit ou trop grand : environ 2 cm sur 4 m. Une seule vraie longueur corrige tout le scan, et permet de redresser le trajet de l'iPhone.

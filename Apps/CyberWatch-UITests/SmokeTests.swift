@@ -229,6 +229,9 @@ final class SmokeTests: XCTestCase {
             for _ in 0..<8 where !isDrawn { sleep(1); isDrawn = isPainted(volume) }
             shot("82-scan3d-\(look)"); XCTAssertTrue(isDrawn, look)
         }
+        app.buttons["Fiabilité"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sûr' AND label CONTAINS '%'")).firstMatch.waitForExistence(timeout: 60), "le contrôle du scan manque")
+        sleep(1); shot("82-scan3d-Fiabilité")
         app.buttons["Couleurs"].tap()
         touch(volume, until: app.staticTexts["Touchez le second point"], "le premier point n'est pas pris")
         touch(volume, until: app.buttons["Garder"], "aucune longueur"); shot("83-scan3d-mesure")
