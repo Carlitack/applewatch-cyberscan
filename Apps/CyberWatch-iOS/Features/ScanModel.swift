@@ -61,12 +61,6 @@ final class ScanModel: SurveyStation {
         case .working(let what): SurveyStatus(stage: .working, title: what, detail: done)
         }
     }
-    /// Le plan pour la montre : les pièces finies, puis celle en cours.
-    private var chart: SurveyChart? {
-        guard let wrist, let t = ar.currentFrame?.camera.transform else { return nil }
-        let p = Pose(t)
-        return wrist.chart(eye: V2(p.center.x, p.center.z), aim: atan2(-p.z.x, p.z.z), share: nil)
-    }
     func perform(_ c: SurveyCommand) {
         switch c {
         case .startRoom: Task { await startRoom() }
@@ -324,8 +318,15 @@ final class ScanModel: SurveyStation {
         }
     }
     /// Endroit visé au centre de l'image, dans le repère d'ARKit.
+    /// Le plan pour la montre : les pièces finies, puis celle en cours.
+    private var chart: SurveyChart? {
+        guard let wrist, let t = ar.currentFrame?.camera.transform else { return nil }
+        let p = Pose(t)
+        return wrist.chart(eye: V2(p.center.x, p.center.z), aim: atan2(-p.z.x, p.z.z), share: nil)
+    }
     private func look() -> V3? { phase == .scanning ? ar.currentFrame.flatMap(MeterModel.aimed) : nil }
     #else
+    private var chart: SurveyChart? { nil }
     static let isSupported = false
     private func look() -> V3? { isDemonstration ? V3(1, 1, 1) : nil }
     func startRoom() async {}
