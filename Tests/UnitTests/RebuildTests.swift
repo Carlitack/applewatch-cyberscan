@@ -15,10 +15,12 @@ final class RebuildTests: XCTestCase {
     private func isInPatch(_ p: F3) -> Bool { abs(p.x - 3) < 0.1 && isInPatch(Double(p.y), Double(p.z)) }
 
     /// La pièce scannée. `change` : ce que devient la profondeur d'un rayon qui touche le carré.
-    private func scanned(_ change: ((Float) -> Float)? = nil) throws -> (skin: Skin, footage: Footage) {
+    /// `gaze` : images de plus, qui fixent le carré.
+    private func scanned(gaze: Int = 0, _ change: ((Float) -> Float)? = nil) throws -> (skin: Skin, footage: Footage) {
         let v = Volume(voxel: voxel), u = folder.appending(path: "\(UUID()).cwim"), w = FootageWriter(u)
-        for i in 0..<ExampleRoom.count {
-            var f = room.frame(i)
+        let more = (0..<gaze).map { i in room.frame(from: V3(0.9 + Double(i % 3) * 0.1, 1.2 + Double(i % 2) * 0.1, 1.2 + Double(i % 4) * 0.07), yaw: 0, pitch: 0, noise: 0.006, seed: 100 + i) }
+        for raw in (0..<ExampleRoom.count).map({ room.frame($0) }) + more {
+            var f = raw
             if let change {
                 for y in 0..<f.height { for x in 0..<f.width {
                     let k = y * f.width + x, p = f.camera.point(u: Double(x), v: Double(y), depth: Double(f.depth[k]))
@@ -82,7 +84,7 @@ final class RebuildTests: XCTestCase {
         func opening(_ k: FloorPlan.Opening.Kind) -> RoomScan.Surface { .init(kind: .opening(k), pose: Pose(x: V3(0, 0, 1), y: V3(0, 1, 0), z: V3(-1, 0, 0), center: V3(3, 1.2, 1.3)), width: 0.9, height: 0.9) }
         func beyond(_ s: Skin) -> Int { s.positions.filter { $0.x > 3.3 }.count }
         func with(_ o: [RoomScan.Surface]) -> [RoomScan] { var r = room.scan; r.surfaces += o; return [r] }
-        let (far, footage) = try scanned { $0 + 2 }, seen = beyond(far)
+        let (far, footage) = try scanned(gaze: 12) { $0 + 1.3 }, seen = beyond(far)
         XCTAssertGreaterThan(seen, 50)
         for (name, o) in [("miroir", []), ("vitre", [opening(.window)])] {
             let r = far.cleared(with(o), footage: footage)
@@ -90,7 +92,8 @@ final class RebuildTests: XCTestCase {
             XCTAssertEqual(r.positions.filter { $0.x < 3.05 }.count, far.positions.filter { $0.x < 3.05 }.count, "\(name) : la pièce reste entière")
         }
         XCTAssertEqual(far.cleared(with([opening(.door)]), footage: footage), far); XCTAssertEqual(far.cleared(with([]), footage: nil), far); XCTAssertEqual(far.cleared([], footage: footage), far)
-        let (niche, film) = try scanned { $0 + 0.5 }
+        let (niche, film) = try scanned(gaze: 12) { $0 + 0.5 }
+        XCTAssertGreaterThan(beyond(niche), 50)
         XCTAssertEqual(niche.cleared(with([]), footage: film), niche)
         // Une pièce sans reflet n'y perd rien.
         let (whole, clean) = try scanned()
