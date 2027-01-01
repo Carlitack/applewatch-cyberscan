@@ -147,7 +147,7 @@ nonisolated enum Dresser {
         try Task.checkCancellation()
         if !isAligned { painter.align(); try Task.checkCancellation(); try archive.save(painter.viewpoints(views), for: id, shape) }
         var pages: [Data] = []
-        let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)), most: most, picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
+        let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)).evened(), most: most, picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
         guard pages.allSatisfy({ !$0.isEmpty }) else { throw CocoaError(.fileWriteUnknown) }
         try Task.checkCancellation()
         try archive.save(p, pages: pages, for: id, shape)
@@ -182,7 +182,7 @@ extension SurveyModel {
             if let card = try await t.value { try resize(card) }
             guard capture(c.id) != nil else { return false }
             let d = try await Self.painting(archive, c)
-            if let p = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: p, for: c.id) }
+            if let p = SkinScene.thumbnail(d.shown, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: p, for: c.id) }
             try archive.note(craft: c, isDone: true)
             return true
         } catch is CancellationError { archive.forgetCraft(c) }
@@ -228,14 +228,15 @@ extension SurveyModel {
             guard archive.hasPainting(c.id, c.shape) else { return }
             try? archive.note(craft: c, isDone: true)
             let d = try await Self.painting(archive, c)
-            if let t = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: t, for: c.id) }
+            if let t = SkinScene.thumbnail(d.shown, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: t, for: c.id) }
         } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }
     }
     /// Une classe, et pas un simple groupe de valeurs : rendu tel quel par une fonction asynchrone, ce groupe fait réserver
     /// trop peu de mémoire au compilateur de Xcode 26.6, et l'app se ferme. `Scripts/async-frames.py` le vérifie.
     nonisolated final class Dressing: Sendable {
-        let painting: Painting, images: [UIImage], finish: Finish
-        init(_ painting: Painting, _ images: [UIImage], _ finish: Finish) { self.painting = painting; self.images = images; self.finish = finish }
+        /// `shown` : pour l'écran, meubles visibles aussi de dos. Les fichiers partagés gardent `painting`.
+        let painting: Painting, shown: Painting, images: [UIImage], finish: Finish
+        init(_ painting: Painting, _ shown: Painting, _ images: [UIImage], _ finish: Finish) { self.painting = painting; self.shown = shown; self.images = images; self.finish = finish }
     }
     /// L'habillage et ses images, décodées hors de l'écran.
     /// Le réglage automatique de la lumière vient avec.
@@ -243,7 +244,7 @@ extension SurveyModel {
         try await Task.detached(priority: .userInitiated) {
             let (p, pages) = try archive.painting(c.id, c.shape), images = pages.compactMap { UIImage(data: $0)?.preparingForDisplay() }
             guard images.count == p.pages.count else { throw Dresser.Unreadable() }
-            return Dressing(p, images, Dresser.light(p, pages))
+            return Dressing(p, p.twoSided(archive.loadKeptRooms(c.id), turn: c.turn ?? 0), images, Dresser.light(p, pages))
         }.value
     }
     /// Fichier avec photos, écrit hors de l'écran : il peut peser quelques centaines de mégaoctets.

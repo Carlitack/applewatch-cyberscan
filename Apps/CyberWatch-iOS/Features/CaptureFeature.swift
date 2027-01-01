@@ -624,7 +624,7 @@ final class SkinScene {
     func studio() -> Studio? {
         guard isReady, let g = body.geometry?.copy() as? SCNGeometry else { return nil }
         let (scene, camera, _) = Self.stage(bounds, SCNNode(geometry: g)), b = box
-        camera.camera?.fieldOfView = CGFloat(Film.field); camera.camera?.zNear = 0.03
+        camera.camera?.projectionDirection = .vertical; camera.camera?.fieldOfView = CGFloat(Film.field); camera.camera?.zNear = 0.03
         return Studio(scene: scene, camera: camera, low: pointwiseMax(bounds.min, b.low), high: pointwiseMin(bounds.max, b.high), isLit: true)
     }
 
@@ -684,7 +684,7 @@ final class SkinScene {
     private func takePhotos(_ archive: SurveyArchive, _ c: Capture) async {
         if archive.hasPainting(c.id, c.shape), let d = try? await SurveyModel.painting(archive, c) {
             automatic = d.finish; finish = c.finish ?? d.finish
-            forms[.photos] = Self.form(d.painting.scaled(c.factor), d.images, finish)
+            forms[.photos] = Self.form(d.shown.scaled(c.factor), d.images, finish)
             if !hasPhotos { look = .photos } else if look == .photos { dress() }
             hasPhotos = true
         }
@@ -903,23 +903,38 @@ final class SkinScene {
         """]
         limit(m, F3(repeating: -far), F3(repeating: far))
     }
-    static func stage(_ s: Skin, _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) { stage(s.bounds, body) }
+    static func stage(_ s: Skin, _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) { stage(core(s.positions), body) }
+    /// Étendue sans les quelques points perdus au loin : un reflet ne doit pas éloigner toute la pièce.
+    private static func core(_ p: [F3]) -> (min: F3, max: F3) {
+        guard !p.isEmpty else { return (.zero, .zero) }
+        let some = stride(from: 0, to: p.count, by: max(1, p.count / 20_000)).map { p[$0] }, edge = some.count / 200
+        var low = F3.zero, high = F3.zero
+        for k in 0..<3 { let v = some.map { $0[k] }.sorted(); low[k] = v[edge]; high[k] = v[v.count - 1 - edge] }
+        return (low, high)
+    }
     private static func stage(_ b: (min: F3, max: F3), _ body: SCNNode) -> (SCNScene, SCNNode, SCNVector3) {
         let scene = SCNScene(), m = (b.min + b.max) / 2, c = SCNVector3(m.x, m.y, m.z), r = max((b.max - b.min).max(), 0.1), camera = SCNNode()
         scene.rootNode.addChildNode(body)
         camera.camera = SCNCamera()
         camera.camera?.zNear = Double(r) * 0.01
         camera.camera?.zFar = Double(r) * 20
-        camera.position = SCNVector3(m.x + r * 0.55, m.y + r * 1.1, m.z + r * 0.95)
+        // La largeur commande : un téléphone tenu droit a toujours de la hauteur en trop.
+        camera.camera?.projectionDirection = .horizontal; camera.camera?.fieldOfView = 60
+        let half = (b.max - b.min) / 2, corners = (0..<8).map { (i: Int) -> F3 in F3(i & 1 == 0 ? half.x : -half.x, i & 2 == 0 ? half.y : -half.y, i & 4 == 0 ? half.z : -half.z) }, lift: Float = 0.87
+        // D'assez haut pour voir le sol derrière les murs, et au plus près sans rien couper.
+        let views = [Float(0.52), 1.05].map { a -> (F3, Float) in
+            let z = F3(sinf(a) * cosf(lift), sinf(lift), cosf(a) * cosf(lift)), x = F3(cosf(a), 0, -sinf(a)), y = F3(z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x)
+            return (z, corners.map { (c: F3) -> Float in let wide = abs((c * x).sum()), tall = abs((c * y).sum()); return max(wide, tall) * 1.82 + (c * z).sum() }.max() ?? r)
+        }
+        let (way, far) = views.min { $0.1 < $1.1 } ?? (F3(0, 1, 0), r), eye = m + way * max(far, 0.1)
+        camera.position = SCNVector3(eye.x, eye.y, eye.z)
         camera.look(at: c)
         scene.rootNode.addChildNode(camera)
         return (scene, camera, c)
     }
-    static func image(_ s: Skin, side: CGFloat) -> UIImage { image(form(s, .colours), s.bounds, side) }
+    static func image(_ s: Skin, side: CGFloat) -> UIImage { image(form(s, .colours), core(s.positions), side) }
     static func image(_ p: Painting, _ images: [UIImage], _ finish: Finish = .original, side: CGFloat) -> UIImage {
-        var s = Skin()
-        s.positions = p.positions
-        return image(form(p, images, finish), s.bounds, side)
+        image(form(p, images, finish), core(p.positions), side)
     }
     private static func image(_ g: SCNGeometry, _ b: (min: F3, max: F3), _ side: CGFloat) -> UIImage {
         let (scene, camera, _) = stage(b, SCNNode(geometry: g)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)

@@ -17,6 +17,37 @@ extension Skin {
         for p in panes { out.add(p.skin) }
         return out
     }
+    /// Bords libres adoucis le long de leur ligne : le LiDAR les rend en dents de scie. Rien d'autre ne bouge, et jamais de plus de `most`.
+    public func evened(most: Float = 0.015) -> Skin {
+        let near = Painter.neighbours(triangles)
+        var one = [Int32](repeating: -1, count: positions.count), two = one, number = [Int](repeating: 0, count: positions.count)
+        for i in near.indices where near[i] < 0 {
+            let a = Int(triangles[i]), b = Int(triangles[i % 3 == 2 ? i - 2 : i + 1])
+            for (p, q) in [(a, b), (b, a)] { if number[p] == 0 { one[p] = Int32(q) } else { two[p] = Int32(q) }; number[p] += 1 }
+        }
+        let edge = positions.indices.filter { number[$0] == 2 }
+        guard !edge.isEmpty else { return self }
+        var out = self
+        // Aller puis retour : les dents partent, la longueur reste.
+        for pass in 0..<30 {
+            let k: Float = pass >= 24 || pass % 2 == 0 ? 0.5 : -0.53, now = out.positions
+            for i in edge { out.positions[i] = now[i] + ((now[Int(one[i])] + now[Int(two[i])]) / 2 - now[i]) * k }
+        }
+        for i in edge { let d = out.positions[i] - positions[i], l = length(d); if l > most { out.positions[i] = positions[i] + d * (most / l) } }
+        // Un triangle retourné deviendrait un trou.
+        for _ in 0..<3 {
+            var bad: [Int] = []
+            for i in stride(from: 0, to: triangles.count, by: 3) {
+                let a = Int(triangles[i]), b = Int(triangles[i + 1]), c = Int(triangles[i + 2])
+                guard number[a] == 2 || number[b] == 2 || number[c] == 2 else { continue }
+                let was = crossed(positions[b] - positions[a], positions[c] - positions[a]), now = crossed(out.positions[b] - out.positions[a], out.positions[c] - out.positions[a])
+                if dotted(was, now) <= 0 { bad += [a, b, c] }
+            }
+            if bad.isEmpty { break }
+            for i in bad { out.positions[i] = positions[i] }
+        }
+        return out
+    }
     private mutating func add(_ s: Skin) {
         let n = UInt32(positions.count)
         positions += s.positions; normals += s.normals; colours += s.colours; triangles += s.triangles.map { $0 + n }
@@ -92,7 +123,7 @@ extension Skin {
     private struct Pane { var surface: RoomScan.Surface, skin: Skin, isOpening: Bool }
 
     private func panes(_ scans: [RoomScan], _ eyes: [DepthCamera], _ voxel: Float) -> [Pane] {
-        let surfaces = scans.flatMap(\.surfaces).filter { $0.isSure && !$0.isCurved && $0.width > 0.3 && $0.height > 0.3 && $0.width < 30 && $0.height < 10 }
+        let surfaces = scans.flatMap(\.surfaces).filter { $0.isSure && !$0.isCurved && $0.width > 0.3 && $0.height > 0.3 && $0.width < 30 && $0.height < ($0.isFloor ? 30 : 10) }
         let openings = surfaces.filter { if case .opening = $0.kind { true } else { false } }
         var middle = V3.zero
         for p in positions { middle += V3(p) }
@@ -103,7 +134,7 @@ extension Skin {
             case .wall: pane(s, without: openings, from, voxel)
             // Un passage sans porte n'a pas de vitre.
             case .opening(let k): k == .opening ? nil : pane(s, without: [], from, voxel)
-            case .floor: nil
+            case .floor: pane(s, without: [], from, voxel)
             }
         }
     }
@@ -111,10 +142,10 @@ extension Skin {
     /// Le plan d'un mur ou d'une ouverture, là où rien n'a été vu. Vide s'il n'y manque rien.
     private func pane(_ s: RoomScan.Surface, without openings: [RoomScan.Surface], _ eyes: [V3], _ voxel: Float) -> Pane? {
         let side = max(0.04, Double(voxel) * 2), wide = Int(s.width / side), tall = Int(s.height / side), X = F3(s.pose.x), Y = F3(s.pose.y), Z = F3(s.pose.z), O = F3(s.pose.center)
-        let isOpening = !s.isWall, left = Float(s.width) / 2, low = Float(s.height) / 2, step = (left * 2 / Float(wide), low * 2 / Float(tall))
+        let isFloor = s.isFloor, isOpening = !s.isWall && !isFloor, left = Float(s.width) / 2, low = Float(s.height) / 2, step = (left * 2 / Float(wide), low * 2 / Float(tall))
         let sides = eyes.map { dot($0 - s.pose.center, s.pose.z) }.sorted(), front: Float = sides[sides.count / 2] >= 0 ? 1 : -1
         // Ce qui a été vu sur ce plan, et derrière lui.
-        var seen = [Bool](repeating: false, count: wide * tall), behind = seen, depths: [Float] = [], colour = F3.zero
+        var seen = [Bool](repeating: false, count: wide * tall), behind = seen, above = seen, depths: [Float] = [], colour = F3.zero, tints: [Int: (F3, Float)] = [:]
         /// Carreau devant lequel se trouve ce point, et distance au plan.
         func cell(_ p: F3) -> (Int, Float)? {
             let e = p - O, h = dotted(e, Z)
@@ -131,11 +162,15 @@ extension Skin {
             seen[k] = true
             if colours[a].w == Self.rebuiltMark { made[k] = true }
         }
+        /// Grand carreau de sol, d'environ 25 cm : sa teinte sert à ce qui manque autour.
+        let coarse = max(1, Int(0.25 / side)), across = wide / coarse + 1
+        func bin(_ k: Int) -> Int { k / wide / coarse * across + k % wide / coarse }
         for i in positions.indices {
             guard let (k, h) = cell(positions[i]) else { continue }
             if abs(h) < 0.2 {
                 seen[k] = true
-                if abs(dotted(normals[i], Z)) > 0.8 { depths.append(h); let c = colours[i]; colour += F3(Float(c.x), Float(c.y), Float(c.z)) }
+                if abs(dotted(normals[i], Z)) > 0.8 { depths.append(h); let c = colours[i], t = F3(Float(c.x), Float(c.y), Float(c.z)); colour += t; if isFloor, c.w != Self.rebuiltMark { let j = bin(k), o = tints[j] ?? (.zero, 0); tints[j] = (o.0 + t, o.1 + 1) } }
+            } else if isFloor, h * front > 0, h * front < 1.6 { above[k] = true
             } else if h * front < 0 { behind[k] = true }
         }
         depths.sort()
@@ -148,6 +183,25 @@ extension Skin {
             return n * 4 >= of
         }
         var empty = seen.indices.map { (k: Int) -> Bool in !seen[k] && !isThrough(k) && !openings.contains { $0.holds(V3(centre(k)), 0.06, 0.3) } }
+        // Le sol ne continue que sous les meubles et dans ses petits trous, jamais au-delà de ce qui a été vu.
+        if isFloor {
+            let r = Int(0.4 / side), known = seen.indices.map { seen[$0] || above[$0] }
+            func grown(_ m: [Bool]) -> [Bool] {
+                var m = m
+                for (count, length, hop, line) in [(tall, wide, 1, wide), (wide, tall, wide, 1)] {
+                    let from = m
+                    for l in 0..<count {
+                        var last = -r - 1
+                        for i in 0..<length { if from[l * line + i * hop] { last = i }; if i - last <= r { m[l * line + i * hop] = true } }
+                        last = length + r
+                        for i in (0..<length).reversed() { if from[l * line + i * hop] { last = i }; if last - i <= r { m[l * line + i * hop] = true } }
+                    }
+                }
+                return m
+            }
+            let out = grown(grown(known).map { !$0 })
+            for k in empty.indices where out[k] { empty[k] = false }
+        }
         // Déjà fermée une première fois : elle arrête toujours les reflets.
         if isOpening, made.filter({ $0 }).count * 5 >= made.count * 2 { return Pane(surface: s, skin: Skin(), isOpening: true) }
         // Une ouverture est vitrée ou fermée en entier, ou elle est ouverte.
@@ -179,6 +233,15 @@ extension Skin {
             let key = y * (wide + 1) + x
             if let i = index[key] { return i }
             let i = UInt32(out.positions.count)
+            var look = look
+            if isFloor {
+                let u = min(x, wide - 1) / coarse, v = min(y, tall - 1) / coarse
+                for r in [1, 2, 4, 8, 16] {
+                    var t = F3.zero, n: Float = 0
+                    for b in max(0, v - r)...(v + r) { for a in max(0, u - r)...min(across - 1, u + r) { if let q = tints[b * across + a] { let w = 1 / Float(1 + (a - u) * (a - u) + (b - v) * (b - v)); t += q.0 * w; n += q.1 * w } } }
+                    if n > 0 { t /= n; look = SIMD4(UInt8(t.x), UInt8(t.y), UInt8(t.z), Self.rebuiltMark); break }
+                }
+            }
             out.positions.append(O + X * (Float(x) * step.0 - left) + Y * (Float(y) * step.1 - low) + Z * at + back); out.normals.append(face); out.colours.append(look)
             index[key] = i
             return i
@@ -193,6 +256,7 @@ extension Skin {
 }
 
 extension RoomScan.Surface {
+    fileprivate var isFloor: Bool { if case .floor = kind { true } else { false } }
     /// Le point est sur cette surface, agrandie de `edge`, à moins de `deep`.
     fileprivate func holds(_ p: V3, _ edge: Double, _ deep: Double) -> Bool {
         let e = p - pose.center
@@ -204,7 +268,7 @@ extension RoomScan.Surface {
 
 extension SurveyArchive {
     /// Façon de finir un scan : à augmenter quand elle s'améliore, pour que les anciens en profitent à leur ouverture.
-    static let craft: UInt8 = 1
+    static let craft: UInt8 = 2
     private func crafted(_ id: UUID, _ s: Capture.Shape) -> URL { home(id, s).appending(path: "facon") }
     private func craft(_ id: UUID, _ s: Capture.Shape) -> [UInt8] { (try? Data(contentsOf: crafted(id, s))).map(Array.init) ?? [] }
     /// Vrai si ce scan peut encore s'améliorer seul : il a toutes ses photos, et vient d'une version plus ancienne.

@@ -54,6 +54,6 @@ extension SurveyArchive {
     func keptRooms(_ id: UUID) -> URL { skin(id).deletingLastPathComponent().appending(path: "pieces.json") }
     public func save(draftRooms r: [RoomScan]) throws { try write(JSONEncoder().encode(r), to: draftRooms) }
     public func loadDraftRooms() -> [RoomScan] { rooms(draftRooms) }
-    func loadKeptRooms(_ id: UUID) -> [RoomScan] { rooms(keptRooms(id)) }
+    public func loadKeptRooms(_ id: UUID) -> [RoomScan] { rooms(keptRooms(id)) }
     private func rooms(_ u: URL) -> [RoomScan] { (try? JSONDecoder().decode([RoomScan].self, from: Data(contentsOf: u))) ?? [] }
 }

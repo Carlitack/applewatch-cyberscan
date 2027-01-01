@@ -49,6 +49,35 @@ public struct Painting: Sendable, Equatable {
         out.grain = grain * k
         return out
     }
+    /// Pour regarder de dehors : les meubles se voient aussi de dos, au lieu de disparaître. Les murs et le plafond restent ouverts vers l'extérieur, comme une maquette.
+    /// Sans mur reconnu, rien ne change. `turn` : rotation du scan depuis les murs.
+    public func twoSided(_ scans: [RoomScan], turn: Float = 0) -> Painting {
+        let walls = scans.flatMap(\.surfaces).filter(\.isWall)
+        guard !walls.isEmpty else { return self }
+        func f(_ v: V3) -> F3 { F3(Float(v.x), Float(v.y), Float(v.z)) }
+        let c = cosf(-turn), s = sinf(-turn), top = Float(walls.map { $0.pose.center.y + $0.height / 2 }.max() ?? 0) - 0.25
+        let planes = walls.map { (s: RoomScan.Surface) -> (x: F3, y: F3, z: F3, o: F3, w: Float, h: Float) in (f(s.pose.x), f(s.pose.y), f(s.pose.z), f(s.pose.center), Float(s.width / 2) + 0.15, Float(s.height / 2) + 0.2) }
+        func back(_ p: F3) -> F3 { F3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) }
+        func isShell(_ i: Int) -> Bool {
+            let a = back(positions[Int(triangles[i])]), b = back(positions[Int(triangles[i + 1])]), d = back(positions[Int(triangles[i + 2])])
+            let m = (a + b + d) / 3, n = crossed(b - a, d - a), l = length(n)
+            if m.y > top, n.y < -0.5 * l { return true }
+            return planes.contains { p in
+                let e = m - p.o
+                return abs(dotted(e, p.z)) < 0.15 && abs(dotted(e, p.x)) < p.w && abs(dotted(e, p.y)) < p.h && abs(dotted(n, p.z)) > 0.5 * l
+            }
+        }
+        var out = self
+        out.triangles = []; out.pages = []
+        out.triangles.reserveCapacity(triangles.count * 2)
+        for page in pages {
+            let from = out.triangles.count
+            out.triangles += triangles[page]
+            for i in stride(from: page.lowerBound, to: page.upperBound, by: 3) where !isShell(i) { out.triangles += [triangles[i], triangles[i + 2], triangles[i + 1]] }
+            out.pages.append(from..<out.triangles.count)
+        }
+        return out
+    }
 }
 
 /// Habille une surface avec les photos prises pendant le scan.
@@ -258,7 +287,10 @@ public final class Painter: @unchecked Sendable {
     // MARK: Placage
 
     /// Une étendue d'une seule photo : son cadre dans la photo, puis sa place dans la page.
-    private struct Patch { var photo: Int, faces: [Int32], x = 0, y = 0, w = 0, h = 0, page = 0, u = 0, v = 0 }
+    private struct Patch { var photo: Int, faces: [Int32], x = 0, y = 0, w = 0, h = 0, page = 0, u = 0, v = 0
+        /// Pixels de la photo par mètre, et réduction à la pose.
+        var rate: Float = 1, scale: Float = 1
+    }
 
     /// `body` : la surface à habiller, souvent plus légère que celle du recalage. `side` : côté d'une page en pixels.
     /// `picture` rend la grande photo, rouge, vert, bleu ; `page` reçoit chaque page finie.
@@ -272,10 +304,18 @@ public final class Painter: @unchecked Sendable {
 
         // Rangement : du plus haut au plus bas, par étagères. Rend la hauteur prise dans chaque page, petits carrés compris, et leur début.
         patches.sort { ($0.h, $0.w, $1.photo) > ($1.h, $1.w, $0.photo) }
+        // Une photo prise de tout près est bien plus fine qu'il ne faut, et prendrait la place des autres : elle est réduite davantage.
+        let coarsest = patches.reduce(Float.infinity) { min($0, $1.rate) }, parts = patches.map { powf(coarsest / $0.rate, 0.6) }
+        func box(_ i: Int, _ side: Int, _ scale: Float) -> (w: Int, h: Int) {
+            let k = min(1, scale * parts[i])
+            return (min(side, Int((Float(patches[i].w) * k).rounded(.up)) + 4), min(side, Int((Float(patches[i].h) * k).rounded(.up)) + 4))
+        }
         func lay(_ side: Int, _ scale: Float) -> (ends: [Int], bareAt: Int) {
             var shelves: [(page: Int, v: Int, tall: Int, used: Int)] = [], ends = [0]
-            for i in patches.indices {
-                let w = min(side, Int((Float(patches[i].w) * scale).rounded(.up)) + 4), h = min(side, Int((Float(patches[i].h) * scale).rounded(.up)) + 4)
+            let boxes = patches.indices.map { box($0, side, scale) }
+            for i in patches.indices.sorted(by: { (boxes[$0].h, boxes[$0].w, $1) > (boxes[$1].h, boxes[$1].w, $0) }) {
+                let (w, h) = boxes[i]
+                patches[i].scale = min(1, scale * parts[i])
                 var spot = shelves.firstIndex { $0.used + w <= side && $0.tall >= h }
                 if spot == nil {
                     if let p = ends.firstIndex(where: { $0 + h <= side }) { shelves.append((p, ends[p], h, 0)); ends[p] += h } else { shelves.append((ends.count, 0, h, 0)); ends.append(h) }
@@ -293,11 +333,13 @@ public final class Painter: @unchecked Sendable {
             return (ends, at)
         }
         // Un petit scan tient dans une image plus petite ; un grand demande de réduire les photos.
-        var side = side, scale: Float = 1
+        var side = side, scale = 1 / max(parts.min() ?? 1, 1e-3)
         let widest = patches.reduce(0) { max($0, $1.w, $1.h) } + 4
-        while side > 512, side % 2 == 0, side / 2 >= widest, case let l = lay(side / 2, 1), l.ends.count == 1, l.ends[0] <= side / 2 { side /= 2 }
+        while side > 512, side % 2 == 0, side / 2 >= widest, case let l = lay(side / 2, scale), l.ends.count == 1, l.ends[0] <= side / 2 { side /= 2 }
+        // Inutile d'essayer de ranger ce qui dépasse déjà la place totale.
+        while scale >= 0.02, patches.indices.reduce(0, { let b = box($1, side, scale); return $0 + b.w * b.h }) > most * side * side { scale *= 0.93 }
         var laid = lay(side, scale)
-        while laid.ends.count > most, scale >= 0.1 { scale *= 0.93; laid = lay(side, scale) }
+        while laid.ends.count > most, scale >= 0.02 { scale *= 0.93; laid = lay(side, scale) }
         let pages = laid.ends.count, bareAt = laid.bareAt, row = side / tile
 
         var out = Painting(), fixes: [[F3]] = [], places: [[Int32]] = []
@@ -314,7 +356,7 @@ public final class Painter: @unchecked Sendable {
                     local[i] = Int32(verts.count); verts.append(Int32(i))
                     let s = e.see(body.positions[i])
                     out.positions.append(body.positions[i]); out.normals.append(body.normals[i])
-                    out.spots.append(SIMD2(((s.x - Float(p.x) + 0.5) * scale + 2 + Float(p.u)) / Float(side), ((s.y - Float(p.y) + 0.5) * scale + 2 + Float(p.v)) / Float(side)))
+                    out.spots.append(SIMD2(((s.x - Float(p.x) + 0.5) * p.scale + 2 + Float(p.u)) / Float(side), ((s.y - Float(p.y) + 0.5) * p.scale + 2 + Float(p.v)) / Float(side)))
                 }
                 corner.append(first + UInt32(local[i]))
             } }
@@ -329,20 +371,20 @@ public final class Painter: @unchecked Sendable {
             out.spots.append(SIMD2(Float(x) + (c == 1 ? 2.5 : 0.5), Float(y) + (c == 2 ? 2.5 : 0.5)) / Float(side))
         } }
         for l in lists { let a = out.triangles.count; out.triangles += l; out.pages.append(a..<out.triangles.count) }
-        measure(body, choice, scale, &out)
+        measure(body, choice, patches, &out)
 
         // Les pixels, une photo ouverte à la fois.
         var sheets = [[UInt8]](repeating: [UInt8](repeating: 128, count: side * side * 3), count: pages), marks = [[Bool]](repeating: [Bool](repeating: false, count: side * side), count: pages)
         for (k, list) in Dictionary(grouping: patches.indices, by: { patches[$0].photo }).sorted(by: { $0.key < $1.key }) {
             let rgb = try picture(k), w = photos[k].width, h = photos[k].height
             guard rgb.count == w * h * 3 else { continue }
-            for q in list { fill(&sheets[patches[q].page], &marks[patches[q].page], side, patches[q], scale, eyes[k], rgb, w, h, body, places[q], fixes[q]) }
+            for q in list { fill(&sheets[patches[q].page], &marks[patches[q].page], side, patches[q], patches[q].scale, eyes[k], rgb, w, h, body, places[q], fixes[q]) }
         }
         // Aux frontières, l'autre photo revient en transparence : de moitié au bord, puis plus rien à trois centimètres.
         for (k, list) in Dictionary(grouping: seams(body, patches, choice, places, fixes), by: \.photo).sorted(by: { $0.key < $1.key }) {
             let rgb = try picture(k), w = photos[k].width, h = photos[k].height
             guard rgb.count == w * h * 3 else { continue }
-            for q in list { let p = patches[q.patch]; blend(&sheets[p.page], side, p, scale, eyes[p.photo], eyes[k], rgb, w, h, body, q) }
+            for q in list { let p = patches[q.patch]; blend(&sheets[p.page], side, p, p.scale, eyes[p.photo], eyes[k], rgb, w, h, body, q) }
         }
         for (k, f) in bare.enumerated() {
             let c = (0..<3).map { i -> F3 in let v = Int(body.triangles[f * 3 + i]), t = mean[v], o = body.colours[v]; return t.x.isFinite ? t : F3(Float(o.x), Float(o.y), Float(o.z)) }
@@ -410,7 +452,7 @@ public final class Painter: @unchecked Sendable {
         return settled(calmed(choice, body, fit), body, marks, top, size)
     }
     /// Triangles voisins de chaque triangle, ou -1.
-    private static func neighbours(_ t: [UInt32]) -> [Int32] {
+    static func neighbours(_ t: [UInt32]) -> [Int32] {
         var edge: [UInt64: Int32] = [:], out = [Int32](repeating: -1, count: t.count)
         edge.reserveCapacity(t.count)
         for i in t.indices {
@@ -530,10 +572,10 @@ public final class Painter: @unchecked Sendable {
                 for e in 0..<3 { let o = Int(near[g * 3 + e]); if o >= 0, !done[o], choice[o] == choice[f] { done[o] = true; faces.append(Int32(o)) } }
             }
             let e = eyes[Int(choice[f])]
-            var low = SIMD2<Float>(repeating: .infinity), high = -low
-            for g in faces { for c in 0..<3 { let s = e.see(body.positions[Int(body.triangles[Int(g) * 3 + c])]), q = SIMD2(s.x, s.y); low = pointwiseMin(low, q); high = pointwiseMax(high, q) } }
+            var low = SIMD2<Float>(repeating: .infinity), high = -low, far: Float = 0
+            for g in faces { for c in 0..<3 { let s = e.see(body.positions[Int(body.triangles[Int(g) * 3 + c])]), q = SIMD2(s.x, s.y); far += s.z; low = pointwiseMin(low, q); high = pointwiseMax(high, q) } }
             let x = Int(low.x), y = Int(low.y)
-            out.append(Patch(photo: Int(choice[f]), faces: faces, x: x, y: y, w: Int(high.x) - x + 2, h: Int(high.y) - y + 2))
+            out.append(Patch(photo: Int(choice[f]), faces: faces, x: x, y: y, w: Int(high.x) - x + 2, h: Int(high.y) - y + 2, rate: e.fx * Float(faces.count * 3) / max(far, 0.01)))
         }
         return out
     }
@@ -765,12 +807,14 @@ public final class Painter: @unchecked Sendable {
         } }
     }
 
-    private func measure(_ body: Skin, _ choice: [Int32], _ scale: Float, _ out: inout Painting) {
+    private func measure(_ body: Skin, _ choice: [Int32], _ patches: [Patch], _ out: inout Painting) {
+        var scales = [Float](repeating: 1, count: choice.count)
+        for p in patches { for f in p.faces { scales[Int(f)] = p.scale } }
         var all = 0.0, seen = 0.0, grain = 0.0
         for f in choice.indices {
             let a = body.positions[Int(body.triangles[f * 3])], b = body.positions[Int(body.triangles[f * 3 + 1])], c = body.positions[Int(body.triangles[f * 3 + 2])], s = Double(length(crossed(b - a, c - a)))
             all += s
-            if choice[f] >= 0 { let e = eyes[Int(choice[f])]; seen += s; grain += s * Double(length(e.o - (a + b + c) / 3) / e.fx / scale) * 1000 }
+            if choice[f] >= 0 { let e = eyes[Int(choice[f])]; seen += s; grain += s * Double(length(e.o - (a + b + c) / 3) / e.fx / scales[f]) * 1000 }
         }
         out.covered = all > 0 ? seen / all : 0; out.grain = seen > 0 ? grain / seen : 0
     }
