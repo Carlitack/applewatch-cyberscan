@@ -28,8 +28,11 @@ public struct Viewpoint: Codable, Sendable, Equatable {
 public struct PhotoPicker: Sendable {
     /// Écart entre deux photos, en mètres, et nombre à ne pas dépasser.
     public let step: Double, most: Int
+    /// L'iPhone bouge trop vite pour une photo nette, et il en manque une ici.
+    public private(set) var isHurried = false
     private var kept: [(place: V3, look: V3)] = []
     private var last: (time: Double, pose: Pose)?
+    private var hurriedAt: Double?
     public init(step: Double = 0.12, most: Int = 400) { self.step = step; self.most = most }
     /// Photos déjà prises, à la reprise d'un scan.
     public mutating func remember(_ v: [Viewpoint]) { kept += v.map { ($0.camera.pose.center, $0.camera.pose.z) } }
@@ -37,15 +40,25 @@ public struct PhotoPicker: Sendable {
     /// À appeler à chaque image. `exposure` en secondes, `focal` en pixels de la photo.
     public mutating func wants(_ p: Pose, at t: Double, exposure: Double, focal: Double) -> Bool {
         defer { last = (t, p) }
-        guard kept.count < most, let last, t > last.time, t - last.time < 0.5 else { return false }
+        guard kept.count < most, let last, t > last.time, t - last.time < 0.5 else { hurry(false, t); return false }
         func angle(_ a: V3, _ b: V3) -> Double { acos(max(-1, min(1, dot(a, b)))) }
         // Flou de bougé, en pixels, sur ce qui se trouve à 1,50 m.
-        let pace = (max(angle(p.z, last.pose.z), angle(p.x, last.pose.x)) + norm(p.center - last.pose.center) / 1.5) / (t - last.time), blur = pace * exposure * focal
+        let turned = max(angle(p.z, last.pose.z), angle(p.x, last.pose.x)), moved = norm(p.center - last.pose.center) / 1.5
+        let blur = (turned + moved) / (t - last.time) * exposure * focal
         // De plus en plus espacées : un long scan garde de la place jusqu'au bout.
-        let need = 1 + Double(kept.count) / 150, gap = kept.map { norm(p.center - $0.place) / step + angle(p.z, $0.look) / (10 * .pi / 180) }.min() ?? .infinity
-        guard gap >= need, blur < 2 || (gap >= 2 * need && blur < 6) else { return false }
+        let need = 1 + Double(kept.count) / 300, gap = kept.map { norm(p.center - $0.place) / step + angle(p.z, $0.look) / (10 * .pi / 180) }.min() ?? .infinity
+        // Plus l'endroit manque de photos, plus on accepte un léger flou : une photo un peu douce vaut mieux qu'un trou.
+        let late = gap / need, limit = late < 1.5 ? 2.0 : late < 2.5 ? 4 : 7
+        hurry(late >= 2.5 && blur >= limit, t)
+        guard late >= 1, blur < limit else { return false }
         kept.append((p.center, p.z))
         return true
+    }
+    /// Un geste vif d'un instant ne compte pas.
+    private mutating func hurry(_ isFast: Bool, _ t: Double) {
+        guard isFast else { hurriedAt = nil; isHurried = false; return }
+        if hurriedAt == nil { hurriedAt = t }
+        isHurried = t - (hurriedAt ?? t) >= 0.5
     }
 }
 

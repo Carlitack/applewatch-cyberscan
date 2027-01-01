@@ -100,6 +100,7 @@ private struct FreeScanScreen: View {
             progress
             if let r = model.room, let s = r.share, !r.holes.isEmpty, !model.isPlacing { Label("\(Int((s * 100).rounded(.down))) % des murs et du sol sont vus. Il reste \(Units.squareMetres(Double(r.holes.count) * LiveRoom.tile * LiveRoom.tile)) en orange.", systemImage: "square.dashed").font(.caption).foregroundStyle(CW.secondary) }
             else if let m = model.map, m.missing >= 1, !model.isPlacing { Label("Environ \(Units.number(m.missing, 0)) m sans mur vu, en orange sur le plan : un mur oublié, ou un passage.", systemImage: "square.dashed").font(.caption).foregroundStyle(CW.secondary) }
+            if model.keepsPhotos, !model.isPlacing, let g = model.gallery { Label("\(Int((g.share * 100).rounded(.down))) % de la surface a assez de photos pour un beau rendu.", systemImage: "camera").font(.caption).foregroundStyle(CW.secondary) }
             if model.isPlacing { Text("Pour continuer, revenez là où le scan a déjà été fait, avec la même lumière.").font(.caption).foregroundStyle(CW.secondary) }
             HStack {
                 side("Reprendre", "play.fill") { Task { await model.start() } }

@@ -115,6 +115,45 @@ final class PainterTests: XCTestCase {
         for i in 0...400 where long.wants(pose(Double(i) * 0.03), at: Double(i) * 0.1, exposure: 0.001, focal: 1400) { many += 1 }
         XCTAssertEqual(many, 30)
     }
+    /// Le soir, en tournant sur place : avant, aucune photo n'était gardée.
+    func testEveningScanStillGetsItsPhotos() {
+        func look(_ a: Double) -> Pose { Pose(x: V3(cos(a), 0, -sin(a)), y: V3(0, 1, 0), z: V3(sin(a), 0, cos(a)), center: V3(0, 1.5, 0)) }
+        func tour(_ degrees: Double, _ exposure: Double) -> (taken: Int, isHurried: Bool) {
+            var p = PhotoPicker(), n = 0, hurried = false
+            for i in 0...Int(360 / degrees * 30) { let t = Double(i) / 30; if p.wants(look(t * degrees * .pi / 180), at: t, exposure: exposure, focal: 1408) { n += 1 }; hurried = hurried || p.isHurried }
+            return (n, hurried)
+        }
+        let slow = tour(15, 1.0 / 120), long = tour(15, 1.0 / 60), fast = tour(90, 1.0 / 60)
+        XCTAssertGreaterThanOrEqual(slow.taken, 20); XCTAssertFalse(slow.isHurried)
+        XCTAssertGreaterThanOrEqual(long.taken, 12); XCTAssertFalse(long.isHurried)
+        XCTAssertLessThanOrEqual(fast.taken, 1, "floue : mieux vaut le dire que la garder"); XCTAssertTrue(fast.isHurried)
+    }
+    private func view(_ at: V3, _ a: Double) -> Viewpoint {
+        Viewpoint(camera: DepthCamera(fx: 1408, fy: 1408, cx: 959.5, cy: 719.5, pose: Pose(x: V3(cos(a), 0, -sin(a)), y: V3(0, 1, 0), z: V3(sin(a), 0, cos(a)), center: at)), width: 1920, height: 1440)
+    }
+    func testPlacesWithoutEnoughPhotosAreFound() throws {
+        // Quatre murs de 4 × 4 m autour de l'origine, de 1 à 2 m de haut.
+        var cells = Set<SIMD3<Int32>>()
+        for i in Int32(-20)..<20 { for y in Int32(10)..<20 { cells.insert(SIMD3(i, y, -20)); cells.insert(SIMD3(i, y, 19)); cells.insert(SIMD3(-20, y, i)); cells.insert(SIMD3(19, y, i)) } }
+        let all = (0..<36).map { view(V3(0, 1.5, 0), Double($0) * .pi / 18) }
+        let full = try XCTUnwrap(Gallery(all, cells: cells))
+        XCTAssertGreaterThan(full.share, 0.99); XCTAssertTrue(full.spots.isEmpty)
+        // Rien que le mur du fond, vers -z : il faut aller derrière, pas devant.
+        let front = try XCTUnwrap(Gallery([-0.1, 0, 0.1].map { view(V3(0, 1.5, 0), $0) }, cells: cells))
+        XCTAssertLessThan(front.share, 0.4)
+        XCTAssertFalse(front.spots.contains { $0.at.y < -1.8 && abs($0.at.x) < 0.8 }); XCTAssertTrue(front.spots.contains { $0.at.y > 1.8 })
+        let way = try XCTUnwrap(front.way(from: V2(0, 1), aim: 0))
+        XCTAssertGreaterThan(abs(way.turn), 90)
+        XCTAssertNil(Gallery([], cells: cells)); XCTAssertNil(Gallery(all, cells: []))
+    }
+    func testAWallHidesWhatIsBehind() throws {
+        var near = Set<SIMD3<Int32>>(), far = near
+        for i in Int32(-15)..<15 { for y in Int32(0)..<30 { near.insert(SIMD3(i, y, -10)); far.insert(SIMD3(i, y, -30)) } }
+        let v = (0..<5).map { view(V3(Double($0) * 0.05, 1.5, 0), 0) }
+        XCTAssertGreaterThan(try XCTUnwrap(Gallery(v, cells: far)).share, 0.7)
+        let both = try XCTUnwrap(Gallery(v, cells: near.union(far)))
+        XCTAssertTrue(both.spots.contains { $0.at.y < -2.8 && abs($0.at.x) < 0.6 }, "caché par le mur de devant")
+    }
 
     // MARK: Fichiers
 

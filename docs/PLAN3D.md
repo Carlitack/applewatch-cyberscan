@@ -112,6 +112,8 @@ L'image est assombrie là où rien n'est encore vu. La surface relevée redevien
 
 Pendant le scan, l'app prend aussi des photos nettes, bien réparties. À la fin, elle les recale entre elles, égalise leur lumière et les pose sur la surface. Pour scanner sans photos, désactivez **Garder les photos** : le scan garde ses couleurs relevées, moins nettes.
 
+Un beau rendu demande au moins trois photos de chaque endroit, prises de places différentes. L'app guette l'instant où l'iPhone bouge le moins, raccourcit la pose quand la lumière le permet, et prévient : « Plus lentement » si les photos seraient floues, « Peu de photos à droite, à 2 m » s'il en manque. En pause, elle donne la part de la surface qui en a assez. Le soir, allumez tout : avec peu de lumière, les photos ont plus de grain. Pas encore essayé sur un vrai iPhone.
+
 L'image est travaillée toute seule : lumière égalisée, ombres débouchées, couleurs justes. **Régler l'image** change la lumière, le contraste, la chaleur et les couleurs ; les fichiers partagés suivent, et la baguette, en haut, revient au réglage automatique ou aux photos d'origine.
 
 Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.

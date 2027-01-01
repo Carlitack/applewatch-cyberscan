@@ -47,6 +47,13 @@ public struct Way: Sendable, Equatable {
     /// Degrés à tourner : positif à droite, de -180 à 180. Distance et longueur du manque, en mètres.
     public var turn: Double, distance: Double, length: Double
     public init(turn: Double, distance: Double, length: Double) { self.turn = turn; self.distance = distance; self.length = length }
+    /// Le plus proche de plusieurs manques. `aim` : direction visée, en radians depuis -z vers x.
+    static func nearest(_ gaps: [CoverageMap.Gap], from eye: V2, aim: Double) -> Way? {
+        gaps.map { g -> Way in
+            let e = g.at - eye, a = (atan2(e.x, -e.y) - aim) * 180 / .pi, t = a - (a / 360).rounded() * 360
+            return Way(turn: t, distance: norm(e), length: g.length)
+        }.min { $0.distance < $1.distance }
+    }
     public var words: String {
         let side = abs(turn) < 30 ? "devant vous" : abs(turn) > 150 ? "derrière vous" : turn > 0 ? "à droite" : "à gauche"
         return "\(side), à \(Units.number(max(1, distance.rounded()), 0)) m"
@@ -54,24 +61,19 @@ public struct Way: Sendable, Equatable {
 }
 extension CoverageMap {
     /// Le manque le plus proche. `aim` : direction visée, en radians depuis -z vers x.
-    public func way(from eye: V2, aim: Double) -> Way? {
-        gaps.map { g -> Way in
-            let e = g.at - eye, a = (atan2(e.x, -e.y) - aim) * 180 / .pi, t = a - (a / 360).rounded() * 360
-            return Way(turn: t, distance: norm(e), length: g.length)
-        }.min { $0.distance < $1.distance }
-    }
+    public func way(from eye: V2, aim: Double) -> Way? { Way.nearest(gaps, from: eye, aim: aim) }
 }
 
 /// Décide de ce qu'il faut dire pendant un scan. Une consigne attend d'être vraie un moment, puis reste un moment : rien ne clignote.
 public struct Guide: Sendable {
-    public enum Hint: Sendable, Equatable { case close, far, blind, gap(Way), complete }
+    public enum Hint: Sendable, Equatable { case close, far, blind, gap(Way), photos(Way), complete }
     /// Distances confortables, en mètres.
     public let near: Double, far: Double
     /// Le scan suit des murs : dire où il en manque a un sens. Pas autour d'un objet.
     public let hasWalls: Bool
     static let patience = 0.8, hold = 1.5, stall = 8.0
     private var candidate: Hint?, since = 0.0, shown: Hint?, until = -Double.infinity
-    private var area = 0.0, grewAt: TimeInterval?, way: Way?, isClosed = false
+    private var area = 0.0, grewAt: TimeInterval?, way: Way?, blurred: Way?, isClosed = false
 
     public init(near: Double, far: Double, hasWalls: Bool) { self.near = near; self.far = far; self.hasWalls = hasWalls }
 
@@ -83,8 +85,9 @@ public struct Guide: Sendable {
         guard let now, t - since >= Self.patience else { return }
         shown = now; until = t + Self.hold
     }
-    /// La surface relevée a été recomptée.
-    public mutating func grow(area a: Double, map: CoverageMap?, eye: V2, aim: Double, at t: TimeInterval) {
+    /// La surface relevée a été recomptée. `photos` : où il manque des photos.
+    public mutating func grow(area a: Double, map: CoverageMap?, photos: Gallery? = nil, eye: V2, aim: Double, at t: TimeInterval) {
+        blurred = photos?.way(from: eye, aim: aim)
         // Repasser sur du déjà vu ajoute toujours quelques centimètres carrés.
         if a > area + max(0.15, area * 0.01) || grewAt == nil { area = a; grewAt = t }
         guard hasWalls, let map else { way = nil; isClosed = false; return }
@@ -99,6 +102,7 @@ public struct Guide: Sendable {
         if let shown, t < until { return shown }
         guard let grewAt, t - grewAt > Self.stall else { return nil }
         if let way { return .gap(way) }
+        if let blurred { return .photos(blurred) }
         return isClosed ? .complete : nil
     }
 }

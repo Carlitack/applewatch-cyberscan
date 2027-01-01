@@ -53,6 +53,14 @@ final class GuideTests: XCTestCase {
         var done = Guide(near: 0.5, far: 4, hasWalls: true)
         done.grow(area: 40, map: room(walls: 4), eye: eye, aim: 0, at: 0)
         XCTAssertNil(done.hint(at: 5)); XCTAssertEqual(done.hint(at: 9), .complete)
+        // Tous les murs sont vus, mais l'un d'eux sans photo : on le dit avant d'annoncer la fin.
+        var bare = Guide(near: 0.5, far: 4, hasWalls: true)
+        let lone = Viewpoint(camera: DepthCamera(fx: 1408, fy: 1408, cx: 959.5, cy: 719.5, pose: Pose(x: V3(1, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, 1), center: V3(2, 1.5, 1.5))), width: 1920, height: 1440)
+        var wall = Set<SIMD3<Int32>>()
+        for i in Int32(0)..<30 { for y in Int32(0)..<24 { wall.insert(SIMD3(40, y, i)) } }
+        bare.grow(area: 40, map: room(walls: 4), photos: Gallery([lone], cells: wall), eye: eye, aim: 0, at: 0)
+        guard case .photos(let p)? = bare.hint(at: 9) else { return XCTFail("rien n'est dit") }
+        XCTAssertEqual(p.turn, 90, accuracy: 15)
         // Autour d'un objet, il n'y a pas de mur à chercher.
         var item = Guide(near: 0.2, far: 2, hasWalls: false)
         item.grow(area: 40, map: open, eye: eye, aim: 0, at: 0)
