@@ -54,6 +54,30 @@ final class LiveRoomTests: XCTestCase {
         let middle = n.applied(to: Pose(x: V3(1, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, 1), center: V3(1.5, 1.2, 1.3))).center
         for w in r.pieces where w.matter == .paintWhite { for (p, k) in zip(w.positions, w.normals) { XCTAssertGreaterThan(dot(V3(k), middle - V3(p)), 0) } }
     }
+    /// L'iPhone propose deux fois un mur et sa porte, un peu décalés : la maquette n'en montre qu'un.
+    func testAWallSeenTwiceIsDrawnOnce() throws {
+        var twice = room.scan
+        for s in room.scan.surfaces {
+            var o = s
+            o.id = UUID(); o.pose.center += V3(0.1, 0, 0.12); o.width *= 0.9; o.parent = nil
+            twice.surfaces.append(o)
+        }
+        XCTAssertEqual(twice.tidied.surfaces.count, room.scan.surfaces.count)
+        XCTAssertEqual(room.scan.tidied.surfaces.count, room.scan.surfaces.count)
+        let a = try XCTUnwrap(LiveRoom(room.scan, Coverage(), map: nil, eye: eye)), b = try XCTUnwrap(LiveRoom(twice, Coverage(), map: nil, eye: eye))
+        func size(_ r: LiveRoom) -> [Int] { r.pieces.filter { $0.layer != .furniture }.map(\.triangles.count) }
+        XCTAssertEqual(size(a), size(b)); XCTAssertEqual(a.holes.count, b.holes.count)
+    }
+    /// Contour encore ouvert : ni bloc blanc le long d'un mur déjà reconnu, ni mur oublié ailleurs.
+    func testSeenBlocksDoNotDoubleAKnownWall() throws {
+        let c = coverage(0..<ExampleRoom.count), map = c.map(eye: eye)
+        var one = room.scan
+        one.surfaces = [one.surfaces[0]]
+        func blocks(_ r: LiveRoom, _ z: ClosedRange<Float>) -> Int { r.pieces.filter { $0.matter == .paintWhite }.flatMap(\.positions).count { z.contains($0.z) && abs($0.y - 1.2) < 0.15 } }
+        let none = try XCTUnwrap(LiveRoom(nil, c, map: map, eye: eye)), some = try XCTUnwrap(LiveRoom(one, c, map: map, eye: eye))
+        XCTAssertGreaterThan(blocks(none, -0.2...0.2), 0); XCTAssertEqual(blocks(some, -0.2...0.2), 0)
+        XCTAssertGreaterThan(blocks(some, 2.3...2.9), 0)
+    }
     func testBeforeAnyWallTheFloorIsDrawn() throws {
         let c = coverage(0..<ExampleRoom.count), r = try XCTUnwrap(LiveRoom(nil, c, map: c.map(eye: eye), eye: eye))
         XCTAssertNil(r.share); XCTAssertFalse(r.pieces.isEmpty); XCTAssertTrue(r.items.isEmpty)

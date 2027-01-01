@@ -254,6 +254,7 @@ struct CaptureView: View {
                     .overlay { if walk.isWalking { WalkPad(model: walk) } }
                     .overlay(alignment: .topTrailing) { if !walk.isWalking { visit } }
                     .overlay(alignment: .topLeading) { if !walk.isWalking { notes } }
+                    .overlay { if scene.isPosing, scene.hasPhotos { ProgressView("Pose des photos…").padding().background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
                     .ignoresSafeArea(edges: .horizontal)
             }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
@@ -278,6 +279,7 @@ struct CaptureView: View {
                 Button("Vues à l'échelle", systemImage: "square.3.layers.3d.top.filled") { isViewing = true }.disabled(!scene.isReady)
                 Button("Volume et relief", systemImage: "mountain.2") { isTerrain = true }.disabled(!scene.isReady)
                 Button("Imprimer en 3D", systemImage: "printer") { isPrinting = true }.disabled(!scene.isReady)
+                if scene.hasPhotos { Button("Refaire les couleurs", systemImage: "paintbrush") { Task { await scene.pose(app.survey, c) } }.disabled(scene.isPosing || isSettling) }
                 if scene.hasPhotos || scene.awaitsPhotos { Button("Flouter les visages", systemImage: "face.dashed") { isHiding = true }.disabled(isSettling) }
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
@@ -678,7 +680,7 @@ final class SkinScene {
         if archive.hasPainting(c.id, c.shape), let d = try? await SurveyModel.painting(archive, c) {
             automatic = d.finish; finish = c.finish ?? d.finish
             forms[.photos] = Self.form(d.painting.scaled(c.factor), d.images, finish)
-            if !hasPhotos { look = .photos }
+            if !hasPhotos { look = .photos } else if look == .photos { dress() }
             hasPhotos = true
         }
         awaitsPhotos = archive.awaitsPainting(c.id, c.shape)

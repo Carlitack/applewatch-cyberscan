@@ -19,7 +19,8 @@ public struct LiveRoom: Sendable {
     /// `scan` : ce que l'iPhone a reconnu jusqu'ici. `eye` : place de l'iPhone, qui dit de quel côté d'un mur est la pièce.
     /// Vide tant que rien n'est connu, ni sol ni mur.
     public init?(_ scan: RoomScan?, _ coverage: Coverage, map: CoverageMap?, eye: V3) {
-        let walls = scan?.surfaces.filter { $0.isWall && $0.width > 0.1 && $0.height > 0.1 } ?? []
+        // Un mur proposé deux fois se dessinerait en double.
+        let scan = scan?.tidied, walls = scan?.surfaces.filter { $0.isWall && $0.width > 0.1 && $0.height > 0.1 } ?? []
         guard map != nil || !walls.isEmpty else { return nil }
         var q = Shaper()
         let feet = walls.map { $0.pose.center.y - $0.height / 2 }.sorted()
@@ -38,7 +39,7 @@ public struct LiveRoom: Sendable {
                 let outline = r.outline.map { p in let b = mount.back(V3(p.x, 0, p.y)); return V2(b.x, b.z) }
                 q.sheet(.planks, outline, y: level)
                 floor(outline, scan, cells, &seen)
-            } else if let map { ground(map, &q) }
+            } else if let map { ground(map, &q, among: walls) }
             keep(q.parts)
             var things: [Dollhouse.Matter: Shaper.Part] = [:]
             for i in plan.items {
@@ -152,13 +153,20 @@ public struct LiveRoom: Sendable {
         } }
     }
     /// Sans contour connu : le sol vu, les murs vus en petits blocs, et un trait dressé là où le bord du sol n'a pas de mur.
-    private mutating func ground(_ map: CoverageMap, _ q: inout Shaper) {
+    /// Près d'un mur déjà reconnu, pas de blocs : il serait dessiné deux fois.
+    private mutating func ground(_ map: CoverageMap, _ q: inout Shaper, among walls: [RoomScan.Surface] = []) {
         let s = CoverageMap.pitch
+        func tile(_ x: Int, _ y: Int) -> CoverageMap.Tile {
+            let t = map.tiles[y * map.columns + x]
+            guard t != .unseen, t != .floor, !walls.isEmpty else { return t }
+            let p = map.origin + V2(Double(x) + 0.5, Double(y) + 0.5) * s
+            return walls.contains { $0.reach(to: p) < 0.35 } ? .floor : t
+        }
         for y in 0..<map.rows {
             var x = 0
             while x < map.columns {
-                let t = map.tiles[y * map.columns + x], first = x
-                while x < map.columns, map.tiles[y * map.columns + x] == t { x += 1 }
+                let t = tile(x, y), first = x
+                while x < map.columns, tile(x, y) == t { x += 1 }
                 guard t != .unseen else { continue }
                 let a = map.origin + V2(Double(first), Double(y)) * s, b = map.origin + V2(Double(x), Double(y + 1)) * s
                 switch t {

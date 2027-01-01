@@ -126,6 +126,8 @@ nonisolated enum Dresser {
         }
         return Finish.automatic(p, pages: small)
     }
+    /// Images de 4096 pixels au plus. Une grande pièce serrée dans quatre images y perd en netteté ; les iPhone qui ont la mémoire en prennent davantage.
+    static var most: Int { let m = ProcessInfo.processInfo.physicalMemory; return m > 10_000_000_000 ? 8 : m > 7_000_000_000 ? 6 : 4 }
     /// `isAligned` : les positions ont déjà été recalées, c'est une copie retouchée.
     static func dress(_ archive: SurveyArchive, _ c: Capture, _ skin: Skin, isAligned: Bool) throws {
         let id = c.id, shape = c.shape, views = archive.viewpoints(id, shape)
@@ -144,7 +146,7 @@ nonisolated enum Dresser {
         let painter = Painter(archive.decor(id) ?? skin, photos: photos)
         if !isAligned { painter.align(); try archive.save(painter.viewpoints(views), for: id, shape) }
         var pages: [Data] = []
-        let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)), picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
+        let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)), most: most, picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
         guard pages.allSatisfy({ !$0.isEmpty }) else { throw CocoaError(.fileWriteUnknown) }
         try archive.save(p, pages: pages, for: id, shape)
     }

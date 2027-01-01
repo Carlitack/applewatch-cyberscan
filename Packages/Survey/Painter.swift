@@ -356,6 +356,9 @@ public final class Painter: @unchecked Sendable {
         return out
     }
 
+    /// Confiance dans une photo qui montre ici une autre couleur que les autres. Jamais nulle : un triangle noté zéro partout
+    /// donnait une division de zéro par zéro, et toutes les photos qui le montraient étaient perdues en entier.
+    static func trust(_ odd: Float) -> Float { odd < 35 ? 1 : max(0.001, exp(-(odd - 35) * (odd - 35) / 900)) }
     /// Pour chaque triangle, la photo retenue, ou -1.
     /// Peu de photos, chacune sur une grande étendue : c'est ce qui évite les raccords.
     private func choose(_ body: Skin, _ mean: [F3]) -> [Int32] {
@@ -375,7 +378,7 @@ public final class Painter: @unchecked Sendable {
                     // Pixels par mètre : au-delà d'un pixel par 0,7 mm, le téléphone n'a plus rien à montrer.
                     // Un passant, un reflet, un objet mal placé : cette photo contredit toutes les autres ici.
                     let usual = mean[Int(body.triangles[f * 3])], here = tone(k, s.0), odd = usual.x.isFinite && here.x.isFinite ? length(usual - here) : 0
-                    list.append((Int32(f), min(1400, e.fx / far * cos.squareRoot()) * (isPlain ? 1 : 0.1) * (odd < 35 ? 1 : exp(-(odd - 35) * (odd - 35) / 900)), p.detail[Int(sm.y) / Photo.cell * cw + Int(sm.x) / Photo.cell] * e.gain.x))
+                    list.append((Int32(f), min(1400, e.fx / far * cos.squareRoot()) * (isPlain ? 1 : 0.1) * Self.trust(odd), p.detail[Int(sm.y) / Photo.cell * cw + Int(sm.x) / Photo.cell] * e.gain.x))
                 }
             }
             return list

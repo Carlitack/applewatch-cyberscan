@@ -84,6 +84,18 @@ final class PainterTests: XCTestCase {
         gaps.sort()
         XCTAssertGreaterThan(gaps.count, 500); XCTAssertLessThan(gaps[gaps.count / 2], 8); XCTAssertLessThan(gaps[gaps.count * 8 / 10], 25)
     }
+    /// Des photos qui se contredisent partout servent quand même : aucune n'est perdue en entier.
+    func testPhotosThatDisagreeAreStillUsed() {
+        for odd in stride(from: Float(0), to: 3000, by: 50) { XCTAssertGreaterThan(Painter.trust(odd), 0) }
+        let photos = Self.shots.enumerated().map { i, s in var p = Self.photo(s); p.lift = i % 2 == 0 ? 400 : -400; return p }
+        let p = Painter(Self.skin, photos: photos).paint(Self.skin.lightened(tolerance: 0.008), side: 1024, most: 6, picture: { Self.shots[$0].rgb }, page: { _, _ in })
+        XCTAssertGreaterThan(p.covered, Self.painted.painting.covered - 0.02)
+    }
+    /// Plus d'images : des pixels plus fins.
+    func testMorePagesKeepMoreDetail() {
+        func grain(_ most: Int) -> Double { Painter(Self.skin, photos: Self.shots.map { Self.photo($0) }).paint(Self.skin.lightened(tolerance: 0.008), side: 512, most: most, picture: { Self.shots[$0].rgb }, page: { _, _ in }).grain }
+        XCTAssertLessThan(grain(8), grain(2) * 0.8)
+    }
     /// Sans aucune photo, la surface garde ses couleurs relevées.
     func testWithoutPhotosScanColoursRemain() {
         var pages = 0
