@@ -175,6 +175,8 @@ struct CaptureView: View {
     @State private var isWaiting = false
     @State private var augmented: URL?
     @State private var walk = WalkModel()
+    @State private var tour = VisitModel()
+    private var isInside: Bool { walk.isWalking || tour.isOn }
     @State private var board: PinBoard?
     @State private var note: Pin?
     @State private var isListing = false
@@ -198,7 +200,7 @@ struct CaptureView: View {
         if let c = app.survey.capture(id) {
             Group { if side == .plan { plan(c) } else { content(c) } }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if !walk.isWalking {
+                    if !isInside {
                         Picker("Vue", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(CW.background)
                     }
@@ -251,23 +253,23 @@ struct CaptureView: View {
             Rectangle().fill((Backdrop(rawValue: backdrop) ?? .system).fill).ignoresSafeArea()
             if scene.isReady {
                 Hosted(view: scene.view).gesture(SpatialTapGesture().onEnded { tap($0.location, c) })
-                    .overlay { if walk.isWalking { WalkPad(model: walk) } }
-                    .overlay(alignment: .topTrailing) { if !walk.isWalking { visit } }
-                    .overlay(alignment: .topLeading) { if !walk.isWalking { notes } }
+                    .overlay { if walk.isWalking { WalkPad(model: walk) } else if tour.isOn { VisitPad(model: tour) { scene.touch($0) } } }
+                    .overlay(alignment: .topTrailing) { if !isInside { visits(c) } }
+                    .overlay(alignment: .topLeading) { if !isInside { notes } }
                     .overlay(alignment: .top) { if scene.isPosing, scene.hasPhotos { HStack(spacing: 8) { ProgressView(); Text("Amélioration du scan…").font(.callout) }.padding(.horizontal, 14).padding(.vertical, 8).background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false) } }
                     .ignoresSafeArea(edges: .horizontal)
             }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
             else { ProgressView("Ouverture du scan…") }
         }
-        .safeAreaInset(edge: .bottom) { if walk.isWalking { WalkPanel(model: walk) } else if scene.isReady { panel(c) } }
+        .safeAreaInset(edge: .bottom) { if walk.isWalking { WalkPanel(model: walk) } else if tour.isOn { VisitPanel(model: tour, scene: scene) } else if scene.isReady { panel(c) } }
         .navigationTitle(c.name).navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
         .toolbar {
             Menu {
                 if scene.hasPhotos { Section("Avec les photos") { ForEach(PhotoFormat.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(f.detail) } } } }
                 if let board, !board.pins.isEmpty { Section("Notes") { Button("Notes et photos (PDF)") { file = app.survey.export("\(c.name) - notes.pdf", PlanDrawing.notes(of: c, board.pins, picture: board.picture)) } } }
                 Section("Surface seule, en mètres") { Toggle("Copie légère", systemImage: "leaf", isOn: $isLight); ForEach(Skin.Format.allCases) { f in Button { export(c, f) } label: { Text(f.title); Text(c.place != nil && (f == .las || f == .laz) ? "\(f.detail). Avec l'endroit" : f.detail) } } }
-            } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || walk.isWalking)
+            } label: { if isExporting { ProgressView() } else { Label("Partager", systemImage: "square.and.arrow.up") } }.disabled(!scene.isReady || isExporting || isInside)
             Menu {
                 if scene.hasPhotos { Button("Voir en réalité augmentée", systemImage: "arkit") { augment(c) }.disabled(isExporting) }
                 Button("Photo à annoter", systemImage: "pencil.tip.crop.circle") { shot = MarkupShot(name: c.name, image: scene.photo(on: Backdrop(rawValue: backdrop) ?? .system)) }.disabled(!scene.isReady)
@@ -283,7 +285,7 @@ struct CaptureView: View {
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
                 Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
-            } label: { Label("Plus", systemImage: "ellipsis") }.disabled(walk.isWalking)
+            } label: { Label("Plus", systemImage: "ellipsis") }.disabled(isInside)
         }
         // Le trajet se redresse pendant qu'on regarde : la version est prête quand on règle la taille au mètre ruban.
         .task { await scene.load(app.survey.archive, c); if board == nil { board = PinBoard(app.survey.archive, .scan(id)) }; showNotes(); await improve(); await app.survey.straighten(c) }
@@ -294,6 +296,7 @@ struct CaptureView: View {
         .navigationDestination(isPresented: $isCompleting) { FreeScanView(survey: app.survey, isResuming: true) }
         .alert("Un scan interrompu attend déjà", isPresented: $isWaiting) { Button("OK") {} } message: { Text("Reprenez-le ou effacez-le d'abord, dans l'onglet Scanner.") }
         .alert("Visite impossible", isPresented: Binding { walk.problem != nil } set: { if !$0 { walk.problem = nil } }) { Button("OK") {} } message: { Text(walk.problem ?? "") }
+        .alert("Visite impossible", isPresented: Binding { tour.problem != nil } set: { if !$0 { tour.problem = nil } }) { Button("OK") {} } message: { Text(tour.problem ?? "") }
         .alert("Nom du scan", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
             Button("Enregistrer") { app.survey.renameCapture(id, to: name) }
@@ -323,7 +326,7 @@ struct CaptureView: View {
     }
     /// Un numéro de note s'ouvre ; sinon le doigt épingle, ou mesure.
     private func tap(_ p: CGPoint, _ c: Capture) {
-        guard !walk.isWalking else { return }
+        guard !isInside else { return }
         if let board, let i = scene.pin(at: p), board.pins.indices.contains(i) { note = board.pins[i]; return }
         guard isPinning else { return scene.touch(p) }
         guard let at = scene.place(at: p) else { return }
@@ -336,7 +339,21 @@ struct CaptureView: View {
             scene.clear(); scene.cut = 1
             Task { await walk.start(in: scene.view, s) }
         } label: { if walk.isPreparing { ProgressView() } else { Label("Visiter", systemImage: "figure.walk") } }
-            .buttonStyle(.bordered).disabled(walk.isPreparing).padding()
+            .buttonStyle(.bordered).disabled(walk.isPreparing || tour.isPreparing)
+    }
+    private func visits(_ c: Capture) -> some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if scene.hasPhotos {
+                Button {
+                    guard let s = scene.skin else { return }
+                    let archive = app.survey.archive, id = c.id
+                    scene.clear(); scene.cut = 1
+                    Task { await tour.start(in: scene.view, s, archive.viewpoints(id, c.shape).map { $0.scaled(c.factor) }) { archive.photo(id, $0) } }
+                } label: { if tour.isPreparing { ProgressView() } else { Label("Vraies photos", systemImage: "photo.on.rectangle.angled") } }
+                    .buttonStyle(.borderedProminent).disabled(tour.isPreparing || walk.isPreparing)
+            }
+            visit
+        }.padding()
     }
     private func rule() {
         guard scene.length != nil, let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Écrivez la longueur en mètres, par exemple 4,25.") }
@@ -347,7 +364,7 @@ struct CaptureView: View {
     private func improve() async {
         guard let c = app.survey.capture(id), !isSettling, await scene.improve(app.survey, c), let now = app.survey.capture(id) else { return }
         // Une mesure, une visite ou un réglage en cours n'est pas interrompu : les photos changent, la surface suivra.
-        if scene.points.isEmpty, !walk.isWalking, !isSettling { await scene.reload(app.survey.archive, now); showNotes() } else { await scene.refresh(app.survey.archive, now) }
+        if scene.points.isEmpty, !isInside, !isSettling { await scene.reload(app.survey.archive, now); showNotes() } else { await scene.refresh(app.survey.archive, now) }
     }
     private func settle(_ change: @escaping () async -> Bool) {
         isSettling = true

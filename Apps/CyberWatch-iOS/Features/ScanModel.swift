@@ -39,6 +39,8 @@ final class ScanModel: SurveyStation {
     @ObservationIgnored private var altitude: Double?
     /// Points du LiDAR de tout le bâtiment : ils servent à remesurer chaque mur.
     @ObservationIgnored private var recorder = Recorder()
+    @ObservationIgnored private var wrist: WristPlan?
+    @ObservationIgnored private var drawnAt = Date.distantPast
     /// Heure de la dernière image avant la pièce en cours, à l'horloge d'ARKit.
     @ObservationIgnored private var before = -Double.infinity
 
@@ -55,9 +57,15 @@ final class ScanModel: SurveyStation {
         let done = rooms.isEmpty ? "Aucune pièce relevée" : "\(rooms.count) pièce\(rooms.count > 1 ? "s" : "") relevée\(rooms.count > 1 ? "s" : "")"
         return switch phase {
         case .ready: SurveyStatus(stage: .ready, title: "Pièce \(rooms.count + 1)", detail: problem ?? done, commands: Self.isSupported ? [.startRoom] + (rooms.isEmpty ? [] : [.finishBuilding]) : [])
-        case .scanning: SurveyStatus(stage: .scanning, title: "Pièce \(rooms.count + 1)", detail: summary, advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.finishRoom, .mark], cue: advice?.cue, isMarked: marked != nil, notes: seen.count)
+        case .scanning: SurveyStatus(stage: .scanning, title: "Pièce \(rooms.count + 1)", detail: summary, advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.finishRoom, .mark], cue: advice?.cue, isMarked: marked != nil, notes: seen.count, chart: chart)
         case .working(let what): SurveyStatus(stage: .working, title: what, detail: done)
         }
+    }
+    /// Le plan pour la montre : les pièces finies, puis celle en cours.
+    private var chart: SurveyChart? {
+        guard let wrist, let t = ar.currentFrame?.camera.transform else { return nil }
+        let p = Pose(t)
+        return wrist.chart(eye: V2(p.center.x, p.center.z), aim: atan2(-p.z.x, p.z.z), share: nil)
     }
     func perform(_ c: SurveyCommand) {
         switch c {
@@ -173,6 +181,7 @@ final class ScanModel: SurveyStation {
         startedAt = Date()
         before = recorder.frames.last?.time ?? -.infinity
         if rooms.isEmpty { survey.finder.begin() }
+        wrist = WristPlan(rooms)
         survey.finder.start()
         phase = .scanning
         view.captureSession.run(configuration: RoomCaptureSession.Configuration())
@@ -230,6 +239,8 @@ final class ScanModel: SurveyStation {
     /// Ce que RoomPlan ne signale pas : repérage perdu, scan trop long, iPhone trop chaud.
     private func watchOver() {
         guard phase == .scanning else { return }
+        // La flèche de la montre suit l'iPhone.
+        survey.statusChanged()
         if case .limited(let reason)? = ar.currentFrame?.camera.trackingState, reason != .initializing {
             setAdvice(reason == .excessiveMotion ? ScanAdvice("Ralentissez", isUrgent: true, .slow) : ScanAdvice("Repérage perdu : revenez vers une zone déjà vue", isUrgent: true, .lost))
         } else if let hint { setAdvice(hint) }
@@ -243,6 +254,7 @@ final class ScanModel: SurveyStation {
         case .update(let r):
             guard phase == .scanning else { return }
             counts = Counts(walls: r.walls.count, doors: r.doors.count, windows: r.windows.count, items: r.objects.count)
+            if drawnAt.timeIntervalSinceNow < -0.8 { drawnAt = Date(); wrist = WristPlan(rooms + [r.scan(altitude: nil)]) }
         case .instruction(let a): hint = a
         case .ended(let data, let error): Task { await ended(data, error) }
         }

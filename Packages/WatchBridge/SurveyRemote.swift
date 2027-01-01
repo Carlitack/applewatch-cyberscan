@@ -82,9 +82,11 @@ public struct SurveyStatus: Codable, Sendable, Equatable {
     public var isMarked: Bool
     /// Notes déjà prises pendant ce scan.
     public var notes: Int
-    public init(stage: Stage, title: String, detail: String, advice: String? = nil, isUrgent: Bool = false, commands: [SurveyCommand] = [], cue: SurveyCue? = nil, heading: Double? = nil, isMarked: Bool = false, notes: Int = 0) {
+    /// Plan du scan en cours, à dessiner au poignet.
+    public var chart: SurveyChart?
+    public init(stage: Stage, title: String, detail: String, advice: String? = nil, isUrgent: Bool = false, commands: [SurveyCommand] = [], cue: SurveyCue? = nil, heading: Double? = nil, isMarked: Bool = false, notes: Int = 0, chart: SurveyChart? = nil) {
         self.stage = stage; self.title = title; self.detail = detail; self.advice = advice; self.isUrgent = isUrgent; self.commands = commands
-        self.cue = cue; self.heading = heading; self.isMarked = isMarked; self.notes = notes
+        self.cue = cue; self.heading = heading; self.isMarked = isMarked; self.notes = notes; self.chart = chart
     }
     public static let closed = SurveyStatus(stage: .closed, title: "Scanner", detail: "Sur l'iPhone, ouvrez CYBER WATCH.")
     /// L'app est à l'écran sur l'iPhone : la montre peut y ouvrir un scan. En arrière-plan, iOS refuse la caméra.

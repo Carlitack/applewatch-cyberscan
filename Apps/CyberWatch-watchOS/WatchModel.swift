@@ -138,6 +138,11 @@ final class WatchModel {
         case "manque": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", advice: "Il manque un mur à droite, à 2 m", commands: [.pause, .mark, .finish], cue: .gap, heading: 75, notes: 2))
         case "note": show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", commands: [.pause, .mark, .finish], isMarked: true)); isNoting = true
         case "portes": show(.doors)
+        case "direct":
+            let floor = (0..<16).flatMap { y in (0..<14).flatMap { x in [x * 25 + 12, y * 25 + 12] } }
+            show(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "31,4 m² relevés", advice: "Il manque un mur à droite, à 2 m", commands: [.pause, .mark, .finish], cue: .gap, heading: 75,
+                              chart: SurveyChart(walls: [.init(0, 0, 350, 0), .init(0, 0, 0, 400), .init(0, 400, 350, 400), .init(350, 0, 350, 400)], openings: [.init(120, 400, 210, 400)], missing: [.init(350, 150, 350, 300)],
+                                                 items: [[10, 20, 190, 20, 190, 110, 10, 110], [230, 300, 320, 300, 320, 380, 230, 380]], floor: floor, gaps: [287, 62, 312, 62, 287, 87, 312, 87], x: 170, y: 250, aim: 30, share: 72)))
         default: show(SurveyStatus(stage: .scanning, title: "Pièce 2", detail: "4 murs, 1 porte, 2 fenêtres", advice: "Ralentissez", isUrgent: true, commands: [.finishRoom, .mark], cue: .slow))
         }
     }

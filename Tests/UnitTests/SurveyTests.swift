@@ -438,4 +438,55 @@ final class SurveyRemoteTests: XCTestCase {
         XCTAssertEqual(try WatchMessage(decoding: s.encoded()), s)
     }
 }
+
+/// Le plan envoyé à la montre pendant le scan.
+final class WristPlanTests: XCTestCase {
+    private let room = ExampleRoom()
+    func testLivePlanShowsWallsFurnitureAndWhatIsMissing() throws {
+        XCTAssertNil(WristPlan([])); XCTAssertNil(WristPlan([RoomScan(name: nil, surfaces: [], objects: [])]))
+        let v = Volume(voxel: 0.04), eye = V3(1, 1.3, 1.3)
+        for i in 0..<5 { v.add(room.frame(i)) }
+        var c = Coverage()
+        for u in v.updates() { c.set(u.region, u.skin) }
+        let map = c.map(eye: eye), live = try XCTUnwrap(LiveRoom(room.scan, c, map: map, eye: eye)), p = try XCTUnwrap(WristPlan([room.scan], holes: live.holes, map: map))
+        XCTAssertEqual(p.walls.count, room.scan.surfaces.filter(\.isWall).count); XCTAssertEqual(p.items.count, room.scan.objects.count)
+        XCTAssertFalse(p.missing.isEmpty); XCTAssertLessThanOrEqual(p.missing.count, WristPlan.most)
+        let size = room.size
+        for (a, b) in p.walls + p.missing { for q in [a, b] { XCTAssertGreaterThan(q.x, -0.2); XCTAssertLessThan(q.x, size.x + 0.2); XCTAssertGreaterThan(q.y, -0.2); XCTAssertLessThan(q.y, size.z + 0.2) } }
+        // Sans murs reconnus, le sol déjà vu se dessine quand même.
+        if map != nil { XCTAssertFalse(try XCTUnwrap(WristPlan([], map: map)).floor.isEmpty) }
+    }
+    func testChartCrossesTheBridgeAndStaysSmall() throws {
+        let line = SurveyChart.Line(-1234, 567, 890, -1)
+        let c = SurveyChart(walls: .init(repeating: line, count: 40), openings: .init(repeating: line, count: 20), missing: .init(repeating: line, count: 300), items: .init(repeating: [1, 2, 3, 4, 5, 6, 7, 8], count: 40),
+                            floor: .init(repeating: -1234, count: 2400), gaps: .init(repeating: 1234, count: 600), x: 10, y: -20, aim: -175, share: 64)
+        let m = WatchMessage(.survey(SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "", chart: c))), d = try m.encoded()
+        XCTAssertEqual(try WatchMessage(decoding: d), m); XCTAssertLessThan(d.count, 40_000, "un message vers la montre est limité à 64 ko")
+        let r = SurveyChart(walls: [.init(0, 0, 400, 0), .init(0, 300, 400, 300)], x: 100, y: 100).circle
+        XCTAssertEqual(r.x, 200); XCTAssertEqual(r.y, 150); XCTAssertEqual(r.radius, 270, accuracy: 0.1); XCTAssertEqual(SurveyChart().circle.radius, 150)
+    }
+}
+
+/// Visite de photo en photo.
+final class VisitTests: XCTestCase {
+    /// Une photo prise en `at`, tournée de `a` radians vers la gauche depuis -z, iPhone debout.
+    private func view(_ at: V3, _ a: Double) -> Viewpoint {
+        // Debout, l'axe x de la photo descend.
+        let back = V3(sin(a), 0, cos(a)), right = V3(cos(a), 0, -sin(a))
+        return Viewpoint(camera: DepthCamera(fx: 1300, fy: 1300, cx: 960, cy: 720, pose: Pose(x: V3(0, -1, 0), y: right, z: back, center: at)), width: 1920, height: 1440)
+    }
+    func testVisitTurnsAdvancesAndLooksCloser() throws {
+        XCTAssertNil(Visit([], middle: .zero))
+        // Devant -z ; à gauche ; à droite ; un pas devant ; et une photo de près du mur du fond.
+        let views = [view(V3(0, 1.5, 0), 0), view(V3(0.1, 1.5, 0), 0.6), view(V3(0, 1.5, 0.1), -0.6), view(V3(0, 1.5, -0.7), 0.05), view(V3(1, 1.5, -2), 0)]
+        var v = try XCTUnwrap(Visit(views, middle: V3(0, 1.2, -2)))
+        v.go(to: 0)
+        XCTAssertEqual(v.beside(isLeft: true), 1); XCTAssertEqual(v.beside(isLeft: false), 2); XCTAssertEqual(v.ahead, 3)
+        XCTAssertEqual(v.best(showing: V3(1, 1.5, -3.5)), 4)
+        XCTAssertNotEqual(v.best(showing: V3(1, 1.5, -3.5)) { $0.x < 0.5 }, 4, "cachée depuis là")
+        XCTAssertNil(v.best(showing: V3(0, 1.5, 9)), "aucune photo ne montre ce qui est derrière")
+        XCTAssertTrue(v.isUpright(0)); XCTAssertGreaterThan(v.up(0).y, 0.99)
+        v.go(to: 99); XCTAssertEqual(v.at, 0)
+    }
+}
 private func distance(_ a: V2, _ b: V2) -> Double { norm(a - b) }

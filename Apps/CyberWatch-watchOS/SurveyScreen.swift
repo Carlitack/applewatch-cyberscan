@@ -5,6 +5,7 @@ import WatchBridge
 /// Télécommande du scan : l'iPhone tient la caméra et décide ; la montre montre son état, vibre et transmet les gestes.
 struct SurveyScreen: View {
     @Environment(WatchModel.self) private var model
+    @State private var isLarge = false
     var body: some View {
         @Bindable var model = model
         ScrollView {
@@ -17,8 +18,34 @@ struct SurveyScreen: View {
         .onAppear { model.enterSurvey() }
         .onDisappear { model.leaveSurvey() }
         .sheet(isPresented: $model.isNoting) { NoteSheet() }
+        .sheet(isPresented: $isLarge) { if let c = model.survey?.chart { ChartView(chart: c).frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom) } }
     }
     @ViewBuilder private func state(_ s: SurveyStatus) -> some View {
+        if let c = s.chart { live(s, c) } else { words(s) }
+        if s.stage == .working { ProgressView() }
+        ForEach(s.commands, id: \.self) { button($0, isMain: $0 == s.commands.first) }
+        if s.stage == .closed, s.commands.isEmpty { button(.status, isMain: false) }
+        if s.chart != nil { Text(s.detail).font(.footnote).foregroundStyle(CW.secondary).multilineTextAlignment(.center) }
+        if s.notes > 0 { Label("\(s.notes) note\(s.notes > 1 ? "s" : "")", systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(CW.secondary) }
+    }
+    /// Le plan d'abord, la consigne par-dessus, et le bouton principal encore à l'écran.
+    private func live(_ s: SurveyStatus, _ c: SurveyChart) -> some View {
+        Button { isLarge = true } label: { ChartView(chart: c).frame(maxWidth: .infinity) }
+            .buttonStyle(.plain)
+            .containerRelativeFrame(.vertical) { h, _ in max(80, h * 0.62) }
+            .overlay(alignment: .topLeading) { if let p = c.share { Text("\(p) %").font(.footnote.bold().monospacedDigit()).foregroundStyle(CW.tint).accessibilityHidden(true) } }
+            .overlay(alignment: .bottom) {
+                if let a = s.advice {
+                    HStack(spacing: 6) {
+                        if let h = s.heading { Image(systemName: "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(h)).animation(.snappy, value: h).accessibilityHidden(true) }
+                        Text(a).lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    .font(.footnote.bold()).foregroundStyle(s.isUrgent ? .black : .white).padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(s.isUrgent ? CW.orange : Color.black.opacity(0.75), in: .rect(cornerRadius: 10)).allowsHitTesting(false)
+                }
+            }
+    }
+    @ViewBuilder private func words(_ s: SurveyStatus) -> some View {
         // La flèche prend la place du symbole : le bouton principal reste entier à l'écran.
         if let h = s.heading {
             HStack(spacing: 10) {
@@ -32,10 +59,6 @@ struct SurveyScreen: View {
         }
         Text(s.title).font(.system(.title2, design: .rounded).bold().monospacedDigit()).foregroundStyle(s.stage == .closed ? .white : CW.tint).multilineTextAlignment(.center).minimumScaleFactor(0.6)
         Text(s.detail).font(.footnote).foregroundStyle(CW.secondary).multilineTextAlignment(.center)
-        if s.stage == .working { ProgressView() }
-        ForEach(s.commands, id: \.self) { button($0, isMain: $0 == s.commands.first) }
-        if s.stage == .closed, s.commands.isEmpty { button(.status, isMain: false) }
-        if s.notes > 0 { Label("\(s.notes) note\(s.notes > 1 ? "s" : "")", systemImage: "mappin.and.ellipse").font(.footnote).foregroundStyle(CW.secondary) }
     }
     @ViewBuilder private var absent: some View {
         Image(systemName: "iphone.slash").font(.title).foregroundStyle(CW.orange)

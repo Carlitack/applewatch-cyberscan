@@ -50,7 +50,7 @@ final class TapTests: XCTestCase {
         shot("plan3d-sans-iphone")
     }
     func testSurveyRemoteShowsScanAndMeasure() {
-        for (kind, button, text) in [("scan", "Pièce finie", "Ralentissez"), ("mesure", "Nouvelle mesure", "± 3 cm"), ("manque", "Pause", "Il manque un mur à droite, à 2 m"), ("portes", "Scan 3D libre", "S'ouvre sur l'iPhone.")] {
+        for (kind, button, text) in [("scan", "Pièce finie", "Ralentissez"), ("mesure", "Nouvelle mesure", "± 3 cm"), ("manque", "Pause", "Il manque un mur à droite, à 2 m"), ("direct", "Pause", "Il manque un mur à droite, à 2 m"), ("portes", "Scan 3D libre", "S'ouvre sur l'iPhone.")] {
             app.terminate()
             app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-cwScreen", "survey", "-cwSurvey", kind]
             app.launch()

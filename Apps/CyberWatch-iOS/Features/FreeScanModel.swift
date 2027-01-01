@@ -38,6 +38,8 @@ final class FreeScanModel: SurveyStation {
     private(set) var map: CoverageMap?
     /// La pièce en maquette, avec ses meubles et ce qui n'a pas encore été vu.
     private(set) var room: LiveRoom?
+    /// Le même plan, réduit pour la montre.
+    @ObservationIgnored private var wrist: WristPlan?
     private(set) var eye = V2.zero
     private(set) var aim = 0.0
     var keepsPhotos = UserDefaults.standard.object(forKey: "cwScanPhotos") as? Bool ?? true { didSet { UserDefaults.standard.set(keepsPhotos, forKey: "cwScanPhotos") } }
@@ -136,11 +138,12 @@ final class FreeScanModel: SurveyStation {
         return switch phase {
         case .ready: SurveyStatus(stage: .ready, title: "Scan 3D", detail: problem ?? (isBlocked ? "Un scan interrompu attend : choisissez sur l'iPhone." : fineness.title), commands: isBlocked ? [] : [.scan])
         case .scanning: SurveyStatus(stage: .scanning, title: "Scan 3D", detail: "\(seen) relevés", advice: advice?.text, isUrgent: advice?.isUrgent ?? false, commands: [.pause, .mark, .finish],
-                                     cue: advice?.cue, heading: way.map { ($0.turn / 15).rounded() * 15 }, isMarked: marked != nil, notes: pins.count)
-        case .paused: SurveyStatus(stage: .ready, title: "En pause", detail: problem ?? "\(seen) relevés", commands: [.scan, .finish], notes: pins.count)
+                                     cue: advice?.cue, heading: way.map { ($0.turn / 15).rounded() * 15 }, isMarked: marked != nil, notes: pins.count, chart: chart)
+        case .paused: SurveyStatus(stage: .ready, title: "En pause", detail: problem ?? "\(seen) relevés", commands: [.scan, .finish], notes: pins.count, chart: chart)
         case .working(let what): SurveyStatus(stage: .working, title: what, detail: "\(seen) relevés")
         }
     }
+    private var chart: SurveyChart? { wrist?.chart(eye: eye, aim: aim, share: room?.share) }
     func perform(_ c: SurveyCommand) {
         switch c {
         case .scan: Task { await start() }
@@ -366,7 +369,7 @@ final class FreeScanModel: SurveyStation {
             view.session.pause()
             drawing.childNodes.forEach { $0.removeFromParentNode() }
             draw([]); dusk.removeFromParentNode()
-            gaps?.removeFromParentNode(); gaps = nil; room = nil
+            gaps?.removeFromParentNode(); gaps = nil; room = nil; wrist = nil
             tiles = [:]
             await builder.clear()
             await layOut(found, for: c)
@@ -535,7 +538,7 @@ final class FreeScanModel: SurveyStation {
             default: way = nil
             }
             for t in r.tiles { show(t) }
-            if let room = r.room { show(room) }
+            if let room = r.room { show(room); wrist = WristPlan(scan.map { [$0] } ?? [], holes: room.holes, map: r.map) }
             survey.statusChanged()
         }
     }
