@@ -343,7 +343,7 @@ extension SurveyArchive {
         let n = (try? Data(contentsOf: tries).count) ?? 0, turn = c.turn ?? 0
         try write(Data(count: n + 1), to: tries)
         do {
-            guard n < 2, let f = Footage(contentsOf: footage(id)), let r = try f.straightened(voxel: Float(c.voxel), reach: reach), r.skin.triangles.count >= 900 else {
+            guard n < 2, let f = Footage(contentsOf: footage(id)), let r = try f.straightened(voxel: Float(c.voxel), reach: reach, scans: loadKeptRooms(id)), r.skin.triangles.count >= 900 else {
                 try FileManager.default.removeItem(at: home(id, .straight))
                 return false
             }

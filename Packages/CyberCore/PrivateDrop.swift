@@ -8,8 +8,8 @@ public struct PrivateDrop: Sendable {
     private let key: String
     private let http: any HTTPClient
     private let isFrugal: Bool
-    /// GitHub refuse les fichiers de plus de 100 Mo, et peine bien avant.
-    public static let limit = 45_000_000
+    /// Essayé le 1er janvier 2027 : 40 Mo passent, 45 Mo sont refusés (HTTP 422). Une bonne marge évite de dépendre de ce seuil.
+    public static let limit = 25_000_000
     /// Morceaux assez petits pour être déposés. Mis bout à bout, ils redonnent le fichier.
     public static func parts(_ d: Data, limit: Int = PrivateDrop.limit) -> [Data] {
         d.count <= limit ? [d] : stride(from: 0, to: d.count, by: limit).map { d.subdata(in: (d.startIndex + $0)..<(d.startIndex + min(d.count, $0 + limit))) }

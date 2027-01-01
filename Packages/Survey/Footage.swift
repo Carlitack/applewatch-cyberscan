@@ -42,12 +42,13 @@ public struct Footage: Sendable {
 
     /// Le scan refait avec un trajet redressé, et la correction de chaque image. Vide si le trajet est trop court ou si rien ne s'améliore.
     /// S'arrête avec la tâche qui l'a lancé.
-    public func straightened(voxel: Float, reach: Float) throws -> (skin: Skin, nudges: [Nudge])? {
+    /// `scans` : murs reconnus, pour retirer les reflets.
+    public func straightened(voxel: Float, reach: Float, scans: [RoomScan] = []) throws -> (skin: Skin, nudges: [Nudge])? {
         let frames = try (0..<count).map { i in try Task.checkCancellation(); return Keyframe(frame(i), time: Double(i) * Self.pace) }
         guard let r = Straightener(frames, fresh: Set((1..<max(count, 1)).filter(isFresh)))?.solve(), r.after < r.before else { return nil }
         let v = Volume(voxel: voxel, reach: reach)
         for i in 0..<count { try Task.checkCancellation(); var f = frame(i); f.camera.pose = r.nudges[i].applied(to: f.camera.pose); v.add(f) }
-        return (v.skin().finished(voxel: voxel).rebuilt(voxel: voxel, footage: self, nudges: r.nudges), r.nudges)
+        return (v.skin().finished(voxel: voxel).cleared(scans, footage: self, nudges: r.nudges).rebuilt(voxel: voxel, footage: self, nudges: r.nudges), r.nudges)
     }
 }
 

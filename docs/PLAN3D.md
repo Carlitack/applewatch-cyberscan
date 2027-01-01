@@ -140,6 +140,8 @@ Quand l'iPhone se décale en marchant, le même mur peut être relevé deux fois
 
 ### Les trous sûrs complétés
 
+**Reflets.** Un miroir ou une vitre fait apparaître de fausses surfaces derrière le mur. À la fin du scan, l'app retire ce que le LiDAR n'a vu qu'au travers d'un mur reconnu. Ce qui est vu par une porte ou un passage reste, comme ce qui se trouve à moins de 80 cm derrière un mur sans fenêtre : ce peut être une niche.
+
 L'app prolonge les murs, le sol et le plafond derrière un lit, sous un canapé ou entre deux passages. Il faut la même surface plane sur au moins trois côtés, et 4 m² au plus. Une porte ou une fenêtre reconnue, un passage que le LiDAR a traversé ou une vitre où il s'est perdu restent ouverts. Les meubles ne sont jamais complétés.
 
 Ces parties ne sont pas mesurées : la vue du contrôle les montre en « À revoir », avec leur surface. Les couleurs y sont celles du bord. Essai du même calcul, hors de l'app, sur 3 vrais scans, avec 144 trous de 25 à 45 cm de rayon faits exprès : l'écart médian avec le vrai mur est de 1 à 2 mm, et 9 points sur 10 sont à moins de 8 mm dans la plupart des trous (4 cm au pire).

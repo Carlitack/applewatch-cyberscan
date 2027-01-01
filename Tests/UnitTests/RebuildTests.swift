@@ -77,6 +77,25 @@ final class RebuildTests: XCTestCase {
             XCTAssertEqual(inside(s.rebuilt(voxel: voxel, footage: footage)), 0, name)
         }
     }
+    /// Un miroir ou une vitre montre une fausse pièce derrière le mur. Une porte ouverte en montre une vraie, et une niche aussi.
+    func testWhatIsSeenThroughAWallIsRemoved() throws {
+        func opening(_ k: FloorPlan.Opening.Kind) -> RoomScan.Surface { .init(kind: .opening(k), pose: Pose(x: V3(0, 0, 1), y: V3(0, 1, 0), z: V3(-1, 0, 0), center: V3(3, 1.2, 1.3)), width: 0.9, height: 0.9) }
+        func beyond(_ s: Skin) -> Int { s.positions.filter { $0.x > 3.3 }.count }
+        func with(_ o: [RoomScan.Surface]) -> [RoomScan] { var r = room.scan; r.surfaces += o; return [r] }
+        let (far, footage) = try scanned { $0 + 2 }, seen = beyond(far)
+        XCTAssertGreaterThan(seen, 50)
+        for (name, o) in [("miroir", []), ("vitre", [opening(.window)])] {
+            let r = far.cleared(with(o), footage: footage)
+            XCTAssertLessThan(beyond(r) * 5, seen, name)
+            XCTAssertEqual(r.positions.filter { $0.x < 3.05 }.count, far.positions.filter { $0.x < 3.05 }.count, "\(name) : la pièce reste entière")
+        }
+        XCTAssertEqual(far.cleared(with([opening(.door)]), footage: footage), far); XCTAssertEqual(far.cleared(with([]), footage: nil), far); XCTAssertEqual(far.cleared([], footage: footage), far)
+        let (niche, film) = try scanned { $0 + 0.5 }
+        XCTAssertEqual(niche.cleared(with([]), footage: film), niche)
+        // Une pièce sans reflet n'y perd rien.
+        let (whole, clean) = try scanned()
+        XCTAssertEqual(whole.cleared(with([]), footage: clean), whole)
+    }
     func testNothingIsInventedFromAlmostNothing() {
         XCTAssertEqual(Skin().rebuilt(voxel: 0.01), Skin()); XCTAssertEqual(Skin().single(voxel: 0.01), Skin())
     }

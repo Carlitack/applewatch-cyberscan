@@ -351,7 +351,7 @@ final class FreeScanModel: SurveyStation {
         // Le brouillon contient alors tout : si l'assemblage échoue, rien n'est perdu.
         await save()
         let found = rooms
-        let (skin, turn) = await builder.finish(scan: spotter.scan?.moved(nudge), isRoom: fineness != .object)
+        let (skin, turn) = await builder.finish(scan: spotter.scan?.moved(nudge), rooms: found, isRoom: fineness != .object)
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
             phase = .paused
@@ -773,9 +773,11 @@ private actor SkinBuilder {
     func clear() { volume = Volume(voxel: 1); areas = [:]; coverage = Coverage(); footage = nil }
     /// La surface nettoyée, complétée là où c'est sûr, alignée sur les murs, et l'angle dont elle a tourné.
     /// `isRoom` : un objet n'a ni mur ni sol à compléter.
-    func finish(scan: RoomScan?, isRoom: Bool) -> (Skin, Float) {
-        let s = volume.skin().finished(voxel: volume.voxel), a = s.wallAngle
+    func finish(scan: RoomScan?, rooms: [RoomScan], isRoom: Bool) -> (Skin, Float) {
         let film = footage == nil ? nil : images.flatMap { Footage(contentsOf: $0) }
+        var s = volume.skin().finished(voxel: volume.voxel)
+        if isRoom { s = s.cleared(rooms, footage: film) }
+        let a = s.wallAngle
         return ((isRoom ? s.rebuilt(voxel: volume.voxel, scan: scan, footage: film) : s).turned(-a), -a)
     }
 }

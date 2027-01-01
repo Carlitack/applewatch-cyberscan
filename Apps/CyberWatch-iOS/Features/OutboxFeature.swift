@@ -102,10 +102,16 @@ final class Outbox {
             let drop = try PrivateDrop(repository: repository, key: key, http: http, isFrugal: isFrugal)
             // À chaque fois : le dépôt a pu devenir public depuis.
             try await drop.checkPrivate()
-            while let i = waiting.first, isOn {
+            var refused: Set<UUID> = []
+            while let i = waiting.first(where: { !refused.contains($0.id) }), isOn {
                 try Task.checkCancellation()
                 // Supprimé entre-temps : rien à envoyer.
-                if let c = survey.capture(i.id) { try await send(c, i.note, drop) }
+                do { if let c = survey.capture(i.id) { try await send(c, i.note, drop) } }
+                catch CyberError.http(let status, let host) {
+                    // Un scan refusé attend le prochain essai, sans bloquer les suivants.
+                    refused.insert(i.id); problem = "Un scan n'est pas passé. " + Self.words(CyberError.http(status: status, host: host))
+                    continue
+                }
                 // L'envoi a pu être éteint pendant ce temps.
                 guard isOn else { return }
                 waiting.removeAll { $0.id == i.id }; sent.insert(i.id); lastSent = Date()
