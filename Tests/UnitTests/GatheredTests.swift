@@ -24,7 +24,7 @@ final class GatheredTests: XCTestCase {
     func testPlanHasTheSizeOfTheRoomAndFollowsItsScale() throws {
         let frames = (0..<ExampleRoom.count).map { Keyframe(room.frame($0), time: Double($0) * Footage.pace) }
         var p = Recording(scans: [room.scan], frames: frames).plan()
-        XCTAssertEqual(p.furniture.count, 1)
+        XCTAssertEqual(p.items.count, 1)
         let before = p.walls.map(\.length)
         XCTAssertEqual(try XCTUnwrap(before.max()), 3, accuracy: 0.06)
         p.calibrate(1.02)
