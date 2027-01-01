@@ -179,13 +179,7 @@ extension SurveyModel {
         improving = t
         defer { improving = nil }
         do {
-            // La fiche a pu changer entre-temps, avec un nouveau nom : seules ses dimensions suivent.
-            if let card = try await t.value, let i = captures.firstIndex(where: { $0.id == c.id }), captures[i].shape == card.shape {
-                var now = captures[i]
-                now.size = card.size; now.area = card.area; now.points = card.points
-                try archive.save(now)
-                captures[i] = now
-            }
+            if let card = try await t.value { try resize(card) }
             guard capture(c.id) != nil else { return false }
             let d = try await Self.painting(archive, c)
             if let p = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: p, for: c.id) }

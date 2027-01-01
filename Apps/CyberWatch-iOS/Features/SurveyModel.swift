@@ -167,6 +167,14 @@ final class SurveyModel {
         c.place = g
         services.attempt { try archive.save(c); captures[i] = c }
     }
+    /// La fiche a pu changer pendant le calcul, avec un nouveau nom : seules ses dimensions suivent.
+    func resize(_ card: Capture) throws {
+        guard let i = captures.firstIndex(where: { $0.id == card.id }), captures[i].shape == card.shape else { return }
+        var now = captures[i]
+        now.size = card.size; now.area = card.area; now.points = card.points
+        try archive.save(now)
+        captures[i] = now
+    }
     /// Réglage de l'image ; vide pour laisser faire l'app.
     func setFinish(_ id: UUID, _ f: Finish?) {
         guard let i = captures.firstIndex(where: { $0.id == id }), captures[i].finish != f else { return }

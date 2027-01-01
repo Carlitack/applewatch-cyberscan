@@ -115,12 +115,24 @@ extension Skin {
         let sides = eyes.map { dot($0 - s.pose.center, s.pose.z) }.sorted(), front: Float = sides[sides.count / 2] >= 0 ? 1 : -1
         // Ce qui a été vu sur ce plan, et derrière lui.
         var seen = [Bool](repeating: false, count: wide * tall), behind = seen, depths: [Float] = [], colour = F3.zero
-        for i in positions.indices {
-            let e = positions[i] - O, h = dotted(e, Z)
-            guard abs(h) < 2.5 else { continue }
+        /// Carreau devant lequel se trouve ce point, et distance au plan.
+        func cell(_ p: F3) -> (Int, Float)? {
+            let e = p - O, h = dotted(e, Z)
+            guard abs(h) < 2.5 else { return nil }
             let x = dotted(e, X), y = dotted(e, Y)
-            guard abs(x) < left, abs(y) < low else { continue }
-            let k = min(tall - 1, Int((y + low) / step.1)) * wide + min(wide - 1, Int((x + left) / step.0))
+            guard abs(x) < left, abs(y) < low else { return nil }
+            return (min(tall - 1, Int((y + low) / step.1)) * wide + min(wide - 1, Int((x + left) / step.0)), h)
+        }
+        // Le milieu des triangles compte aussi : une surface aux grandes mailles n'a pas un point par carreau.
+        var made = [Bool](repeating: false, count: wide * tall)
+        for i in stride(from: 0, to: triangles.count, by: 3) {
+            let a = Int(triangles[i])
+            guard let (k, h) = cell((positions[a] + positions[Int(triangles[i + 1])] + positions[Int(triangles[i + 2])]) / 3), abs(h) < 0.2 else { continue }
+            seen[k] = true
+            if colours[a].w == Self.rebuiltMark { made[k] = true }
+        }
+        for i in positions.indices {
+            guard let (k, h) = cell(positions[i]) else { continue }
             if abs(h) < 0.2 {
                 seen[k] = true
                 if abs(dotted(normals[i], Z)) > 0.8 { depths.append(h); let c = colours[i]; colour += F3(Float(c.x), Float(c.y), Float(c.z)) }
@@ -136,6 +148,8 @@ extension Skin {
             return n * 4 >= of
         }
         var empty = seen.indices.map { (k: Int) -> Bool in !seen[k] && !isThrough(k) && !openings.contains { $0.holds(V3(centre(k)), 0.06, 0.3) } }
+        // Déjà fermée une première fois : elle arrête toujours les reflets.
+        if isOpening, made.filter({ $0 }).count * 5 >= made.count * 2 { return Pane(surface: s, skin: Skin(), isOpening: true) }
         // Une ouverture est vitrée ou fermée en entier, ou elle est ouverte.
         let missing = seen.filter { !$0 }.count
         if isOpening, empty.filter({ $0 }).count * 4 < missing * 3 { return nil }

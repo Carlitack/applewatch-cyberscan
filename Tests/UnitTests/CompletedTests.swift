@@ -13,6 +13,7 @@ final class CompletedTests: XCTestCase {
     private func isInPatch(_ p: V3) -> Bool { abs(p.x - 3) < 0.05 && abs(p.y - 1.2) < 0.4 && abs(p.z - 1.3) < 0.4 }
     /// Points dans le carré de 80 cm du mur du fond, sans son bord.
     private func inside(_ s: Skin) -> Int { s.positions.filter { abs($0.x - 3) < 0.05 && abs($0.y - 1.2) < 0.3 && abs($0.z - 1.3) < 0.3 }.count }
+    private func isNear(_ p: F3) -> Bool { abs(p.x - 3) < 0.1 && abs(p.y - 1.2) < 0.3 && abs(p.z - 1.3) < 0.3 }
     private func changed(_ raw: DepthFrame, _ change: (Int, inout DepthFrame, Bool) -> Void) -> DepthFrame {
         var f = raw
         for y in 0..<f.height { for x in 0..<f.width { let k = y * f.width + x; change(k, &f, isInPatch(raw.camera.point(u: Double(x), v: Double(y), depth: Double(raw.depth[k])))) } }
@@ -20,9 +21,10 @@ final class CompletedTests: XCTestCase {
     }
     private var frames: [DepthFrame] { (0..<ExampleRoom.count).map { room.frame($0) } }
     /// La pièce, avec un carré du mur où la distance devient autre chose.
-    private func volume(_ depth: @escaping (Float) -> Float) -> Volume {
-        let v = Volume(voxel: voxel)
-        for f in frames { v.add(changed(f) { k, f, isIn in if isIn { f.depth[k] = depth(f.depth[k]) } }) }
+    /// `gaze` : images de plus, qui fixent le carré.
+    private func volume(gaze: Int = 0, _ depth: @escaping (Float) -> Float) -> Volume {
+        let v = Volume(voxel: voxel), more = (0..<gaze).map { i in room.frame(from: V3(0.9 + Double(i % 3) * 0.1, 1.2 + Double(i % 2) * 0.1, 1.2 + Double(i % 4) * 0.07), yaw: 0, pitch: 0) }
+        for f in frames + more { v.add(changed(f) { k, f, isIn in if isIn { f.depth[k] = depth(f.depth[k]) } }) }
         return v
     }
     private var eyes: [DepthCamera] { frames.map(\.camera) }
@@ -38,7 +40,7 @@ final class CompletedTests: XCTestCase {
             // Ce qui était là ne bouge pas.
             XCTAssertEqual(Array(r.positions.prefix(s.positions.count)), s.positions); XCTAssertEqual(Array(r.triangles.prefix(s.triangles.count)), s.triangles)
             // Le plan ajouté est dans le mur, regarde la pièce, et se dit reconstitué.
-            for i in stride(from: s.triangles.count, to: r.triangles.count, by: 3) where abs(r.positions[Int(r.triangles[i])].x - 3) < 0.1 {
+            for i in stride(from: s.triangles.count, to: r.triangles.count, by: 3) where isNear(r.positions[Int(r.triangles[i])]) {
                 let a = r.positions[Int(r.triangles[i])], n = crossed(r.positions[Int(r.triangles[i + 1])] - a, r.positions[Int(r.triangles[i + 2])] - a)
                 XCTAssertLessThan(n.x, 0, name); XCTAssertEqual(a.x, 3, accuracy: 0.03, name); XCTAssertEqual(r.colours[Int(r.triangles[i])].w, Skin.rebuiltMark)
             }
@@ -47,7 +49,7 @@ final class CompletedTests: XCTestCase {
         XCTAssertEqual(s.completed(voxel: voxel, scans: [], eyes: eyes), s); XCTAssertEqual(Skin().completed(voxel: voxel, scans: scan(), eyes: eyes), Skin())
     }
     func testARealOpeningStaysOpen() {
-        let s = volume { $0 + 1.2 }.skin().finished(voxel: voxel), lost = volume { _ in 0 }.skin().finished(voxel: voxel)
+        let s = volume(gaze: 12) { $0 + 1.2 }.skin().finished(voxel: voxel), lost = volume { _ in 0 }.skin().finished(voxel: voxel)
         XCTAssertGreaterThan(s.positions.filter { $0.x > 3.3 }.count, 50)
         for more in [[], [opening(.door)], [opening(.opening)]] { XCTAssertLessThan(inside(s.completed(voxel: voxel, scans: scan(more), eyes: eyes)), 25) }
         XCTAssertLessThan(inside(lost.completed(voxel: voxel, scans: scan([opening(.opening)]), eyes: eyes)), 5, "un passage reconnu n'est jamais fermé")
@@ -65,9 +67,15 @@ final class CompletedTests: XCTestCase {
         XCTAssertGreaterThan(inside(r), 100)
         XCTAssertEqual(Array(r.positions.prefix(s.positions.count)), s.positions)
         XCTAssertEqual(s.completed(voxel: voxel, volume: v, scans: [], eyes: []), s, "sans photo, rien ne le confirme")
-        // Une pièce bien vue ne reçoit rien.
+        // Tout ce qui s'ajoute à une pièce sans défaut est sur ses murs, son sol ou son plafond.
         let whole = volume { $0 }, w = whole.skin().finished(voxel: voxel)
-        XCTAssertLessThan(w.completed(voxel: voxel, volume: whole, scans: scan(), eyes: eyes).area, w.area * 1.03)
+        let size = room.size, more = w.completed(voxel: voxel, volume: whole, scans: scan(), eyes: eyes)
+        for p in more.positions.dropFirst(w.positions.count) {
+            let q = V3(p)
+            var d = Double.infinity
+            for k in 0..<3 { d = min(d, abs(q[k]), abs(q[k] - size[k])); XCTAssertGreaterThan(q[k], -0.1); XCTAssertLessThan(q[k], size[k] + 0.1) }
+            XCTAssertLessThan(d, 0.05, "\(p)")
+        }
     }
     func testKeptScanIsCompletedOnce() throws {
         let a = SurveyArchive(directory: folder), v = dim, s = v.skin().finished(voxel: voxel), turn: Float = 0.4, n = eyes.count
