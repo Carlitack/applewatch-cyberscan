@@ -103,7 +103,7 @@ final class CompletedTests: XCTestCase {
     }
     private var floor: [RoomScan] { [RoomScan(name: nil, surfaces: [.init(kind: .floor, pose: Pose(x: V3(1, 0, 0), y: V3(0, 0, -1), z: V3(0, 1, 0), center: V3(3, 0, 2)), width: 6, height: 4)], objects: [])] }
     func testFloorContinuesUnderFurnitureOnly() {
-        let eye = [DepthCamera(pose: Pose(x: V3(1, 0, 0), y: V3(0, 0, -1), z: V3(0, 1, 0), center: V3(2, 1.6, 2)), fx: 100, fy: 100, cx: 64, cy: 48)]
+        let eye = [DepthCamera(fx: 100, fy: 100, cx: 64, cy: 48, pose: Pose(x: V3(1, 0, 0), y: V3(0, 0, -1), z: V3(0, 1, 0), center: V3(2, 1.6, 2)))]
         func middle(_ s: Skin) -> [Int] { s.positions.indices.filter { abs(s.positions[$0].y) < 0.03 && abs(s.positions[$0].x - 2) < 0.4 && abs(s.positions[$0].z - 2) < 0.4 } }
         let s = ground(hole: 2, table: true) { p in p.x < 2 ? SIMD4(200, 40, 40, 200) : SIMD4(40, 40, 200, 200) }, r = s.completed(voxel: 0.02, scans: floor, eyes: eye)
         XCTAssertEqual(middle(s).count, 0); XCTAssertGreaterThan(middle(r).count, 100, "sous la table")
