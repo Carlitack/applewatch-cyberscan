@@ -153,6 +153,7 @@ struct CaptureRow: View {
 }
 
 struct CaptureView: View {
+    private enum Side: String, CaseIterable { case scan = "Scan", plan = "Plan 3D" }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let id: UUID
@@ -188,10 +189,36 @@ struct CaptureView: View {
     @State private var isDeveloping = false
     @State private var isFilming = false
     @State private var isLight = false
+    @State private var side = Side.scan
+    /// Type de mesure et coupe : utiles de temps en temps, rangés le reste du temps.
+    @AppStorage("scanAdvanced") private var isAdvanced = false
     @AppStorage(Backdrop.key) private var backdrop = Backdrop.system.rawValue
 
     var body: some View {
-        if let c = app.survey.capture(id) { content(c) } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
+        if let c = app.survey.capture(id) {
+            Group { if side == .plan { plan(c) } else { content(c) } }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if !walk.isWalking {
+                        Picker("Vue", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                            .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(CW.background)
+                    }
+                }
+        } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
+    }
+    /// La pièce en volume : murs, portes et meubles reconnus pendant le scan, à mesurer et à retoucher.
+    @ViewBuilder private func plan(_ c: Capture) -> some View {
+        if app.survey.building(id) != nil { HouseView(building: id, storey: nil, isInScan: true).toolbar(.hidden, for: .tabBar) }
+        else {
+            ContentUnavailableView {
+                Label("Pas encore de plan 3D", systemImage: "cube.transparent")
+            } description: {
+                Text(c.voxel < 0.008 ? "Un objet seul n'a pas de murs. Scannez une pièce pour obtenir son plan." : "Les murs et les meubles de ce scan n'ont pas été gardés, ou pas reconnus. Complétez-le en visant chaque mur, du sol au plafond : le plan se fera à la fin.")
+            } actions: {
+                if c.voxel >= 0.008, app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { side = .scan; complete(c) }.buttonStyle(.borderedProminent) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(CW.background)
+            .navigationTitle(c.name).navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
+        }
     }
     private func content(_ c: Capture) -> some View { studied(noted(screen(c), c), c) }
     /// Outils qui partent du scan sans le changer, et le télémètre.
@@ -281,7 +308,7 @@ struct CaptureView: View {
             Button("Régler le scan") { rule() }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Le scan donne \(Units.number(scene.length ?? 0, 3)) m. Tout le scan sera mis à la bonne taille. Choisissez la plus longue distance possible, d'un mur à celui d'en face.") }
-        .confirmationDialog("Supprimer ce scan ? Il n'existe que sur cet iPhone.", isPresented: $isDeleting, titleVisibility: .visible) {
+        .confirmationDialog(app.survey.building(id) == nil ? "Supprimer ce scan ? Il n'existe que sur cet iPhone." : "Supprimer ce scan ? Il n'existe que sur cet iPhone. Son plan 3D reste dans « Mes plans ».", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { app.survey.deleteCapture(id); dismiss() }
         }
     }
@@ -352,19 +379,27 @@ struct CaptureView: View {
                     Button("Retirer") { settle { await app.survey.unrule(id) } }.font(.caption)
                 }
             }
-            Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.short).tag($0) } }.pickerStyle(.segmented)
             if scene.awaitsPhotos {
                 Button { Task { await scene.pose(app.survey, c) } } label: { if scene.isPosing { HStack { ProgressView(); Text("Pose des photos…") } } else { Label("Poser les photos", systemImage: "photo.on.rectangle.angled") } }.buttonStyle(.bordered).disabled(scene.isPosing)
             }
             Picker("Aspect", selection: $scene.look) { ForEach(scene.looks) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
             if scene.look == .photos { Button("Régler l'image", systemImage: "slider.horizontal.3") { isDeveloping = true }.buttonStyle(.bordered) }
             if scene.look == .trust { TrustLegend(quality: scene.quality, shape: c.shape, rebuilt: scene.rebuilt) }
+            Button { withAnimation(.snappy) { isAdvanced.toggle() } } label: {
+                HStack { Label("Options avancées", systemImage: "slider.horizontal.3"); Spacer(); Image(systemName: "chevron.up").rotationEffect(.degrees(isAdvanced ? 180 : 0)).accessibilityHidden(true) }.font(.callout).contentShape(.rect)
+            }.buttonStyle(.plain).foregroundStyle(CW.secondary).accessibilityValue(isAdvanced ? "Ouvertes" : "Fermées")
+            if isAdvanced { advanced(c) }
+        }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
+    }
+    private func advanced(_ c: Capture) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Mesure", selection: $scene.kind) { ForEach(MeasureKind.allCases) { Text($0.short).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 12) {
                 Image(systemName: "scissors").foregroundStyle(CW.secondary).accessibilityHidden(true)
                 Slider(value: $scene.cut, in: 0.02...1).accessibilityLabel("Hauteur de coupe")
                 Text(scene.cut >= 1 ? "Entier" : Units.metres(c.realSize.y * scene.cut)).font(.caption.monospacedDigit()).foregroundStyle(CW.secondary).frame(width: 56, alignment: .trailing)
             }
-        }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
+        }
     }
     private func film(_ c: Capture, _ m: FilmMove, _ ratio: Float) -> (Studio, Film)? {
         guard let s = scene.studio() else { return nil }

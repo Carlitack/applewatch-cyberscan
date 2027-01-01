@@ -156,6 +156,7 @@ final class SurveyModel {
         var c = captures[i]
         c.name = String(n.prefix(60))
         services.attempt { try archive.save(c); captures[i] = c }
+        change(id) { $0.name = c.name }
     }
     /// Pose un scan sur la carte, ou oublie son endroit.
     func setPlace(_ id: UUID, _ g: Georeference?) {
@@ -175,11 +176,22 @@ final class SurveyModel {
     func rule(_ id: UUID, measured: Double, _ points: [V3], _ kind: MeasureKind) async -> Bool {
         if let c = capture(id) { await straighten(c) }
         guard await change(id, { try $0.ruled($1, measured: measured, points, kind) }) else { return false }
+        calibratePlan(id)
         if let c = capture(id), archive.awaitsPainting(id, c.shape) { await dress(c) }
         return true
     }
     /// Revient au scan tel que l'iPhone l'a relevé.
-    func unrule(_ id: UUID) async -> Bool { await change(id) { try $0.unruled($1) } }
+    func unrule(_ id: UUID) async -> Bool {
+        guard await change(id, { try $0.unruled($1) }) else { return false }
+        calibratePlan(id)
+        return true
+    }
+    /// Le plan 3D d'un scan porte le même identifiant, et suit sa taille.
+    private func calibratePlan(_ id: UUID) {
+        guard building(id) != nil else { return }
+        let k = capture(id)?.scale, learned = phoneBias
+        change(id) { $0.plan.calibrate(k, otherwise: learned) }
+    }
     private func change(_ id: UUID, _ body: @escaping @Sendable (SurveyArchive, Capture) throws -> Capture) async -> Bool {
         guard let old = capture(id) else { return false }
         let archive = archive

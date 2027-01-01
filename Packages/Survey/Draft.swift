@@ -291,7 +291,7 @@ extension SurveyArchive {
     public func canExtend(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: keptVolume(id).path) && FileManager.default.fileExists(atPath: keptMap(id).path) }
     /// Range le volume du brouillon avec le scan, puis efface le brouillon.
     public func closeDraft(into id: UUID) throws {
-        for (a, b) in [(draftVolume, keptVolume(id)), (draftMap, keptMap(id))] where FileManager.default.fileExists(atPath: a.path) {
+        for (a, b) in [(draftVolume, keptVolume(id)), (draftMap, keptMap(id)), (draftRooms, keptRooms(id))] where FileManager.default.fileExists(atPath: a.path) {
             if FileManager.default.fileExists(atPath: b.path) { try FileManager.default.removeItem(at: b) }
             try FileManager.default.moveItem(at: a, to: b); try keepLocal(b)
         }
@@ -303,6 +303,7 @@ extension SurveyArchive {
         guard canExtend(c.id) else { throw Volume.FileError.unreadable }
         try startDraft()
         try FileManager.default.copyItem(at: keptVolume(c.id), to: draftVolume); try FileManager.default.copyItem(at: keptMap(c.id), to: draftMap)
+        if FileManager.default.fileExists(atPath: keptRooms(c.id).path) { try FileManager.default.copyItem(at: keptRooms(c.id), to: draftRooms) }
         // Les positions suivent la surface rangée, tournée sur ses murs ; le volume est resté comme au scan.
         let back = viewpoints(c.id).map { v -> Viewpoint in var w = v.turned(-(c.turn ?? 0)); w.gain = 1; w.lift = 0; return w }
         for i in back.indices { try FileManager.default.copyItem(at: photo(c.id, i), to: draftPhoto(i)) }

@@ -265,6 +265,12 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         adjust()
     }
 
+    /// Suit l'échelle du scan d'où vient ce plan, une fois réglé au mètre ruban. Sans réglage, celle apprise de cet iPhone.
+    public mutating func calibrate(_ factor: Double?, otherwise learned: Bias = .unknown) {
+        prior = factor.map { Bias(scale: $0 - 1, sigma: 0.003) } ?? learned
+        adjust()
+    }
+
     /// Oublie l'endroit : les fichiers partagés ensuite ne le portent plus.
     public mutating func forgetPlace() { place = nil }
     /// Pose le plan sur la Terre à la main. Le point zéro du plan est son coin en haut à gauche, au sol du premier niveau.

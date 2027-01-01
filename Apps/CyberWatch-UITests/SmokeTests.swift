@@ -509,7 +509,14 @@ final class SmokeTests: XCTestCase {
         } else {
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'au moins 1 m'")).firstMatch.waitForExistence(timeout: 20)); app.alerts.buttons.firstMatch.tap()
         }
+        // Le plan 3D de la pièce, avec ses murs et ses meubles.
+        app.buttons["Plan 3D"].tap()
+        XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 30), "le scan n'a pas de plan 3D"); sleep(3); shot("83c-scan3d-plan")
+        app.buttons["Toutes les cotes"].tap(); sleep(2); shot("83d-scan3d-plan-cotes")
+        app.buttons["Scan"].firstMatch.tap(); XCTAssertTrue(volume.waitForExistence(timeout: 30))
         // Une surface : trois coins suffisent.
+        XCTAssertFalse(app.buttons["Surface"].exists, "les mesures rares doivent être rangées")
+        app.buttons["Options avancées"].tap()
         app.buttons["Surface"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Touchez chaque coin, dans l'ordre"].waitForExistence(timeout: 20))
         touch(volume, until: app.buttons["Garder"], "aucune surface"); shot("83b-scan3d-surface")

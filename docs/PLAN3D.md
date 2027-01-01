@@ -116,6 +116,10 @@ Un beau rendu demande au moins trois photos de chaque endroit, prises de places 
 
 L'image est travaillée toute seule : lumière égalisée, ombres débouchées, couleurs justes. **Régler l'image** change la lumière, le contraste, la chaleur et les couleurs ; les fichiers partagés suivent, et la baguette, en haut, revient au réglage automatique ou aux photos d'origine.
 
+En haut d'un scan, **Scan** et **Plan 3D** passent de la surface relevée à une maquette de la pièce : murs, portes, fenêtres et meubles reconnus. Les murs y sont remesurés avec toutes les images du scan. On y mesure d'un coin à l'autre, on affiche toutes les cotes, on déplace les meubles, et un bouton ouvre le plan 2D et ses fichiers. Ce plan se trouve aussi dans **Mes plans**. Les scans faits avant cette version n'en ont pas.
+
+Sous le scan, **Options avancées** range la hauteur, la surface, le volume, l'angle, le diamètre et la coupe. Sans l'ouvrir, on mesure une ligne.
+
 Le scan gardé se regarde avec ses photos, en couleurs, en relief ou en points, et chez vous en réalité augmentée (**Plus** › **Voir en réalité augmentée**). Vous pouvez le couper à la hauteur voulue, mesurer entre deux points, le recadrer et gommer ce qui gêne : la version retouchée est une copie.
 
 ### La maquette en direct

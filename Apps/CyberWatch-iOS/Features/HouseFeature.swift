@@ -21,6 +21,8 @@ struct HouseView: View {
     @Environment(\.dismiss) private var dismiss
     let building: UUID
     @State var storey: Int?
+    /// Affichée dans la fiche d'un scan : pas de bouton pour fermer, mais un chemin vers le plan 2D et ses fichiers.
+    var isInScan = false
     @State private var model = HouseModel()
     @State private var past: [FloorPlan.Edits] = []
     @State private var isAdding = false
@@ -48,7 +50,8 @@ struct HouseView: View {
         .safeAreaInset(edge: .bottom) { if let p = plan { panel(p) } }
         .navigationTitle(app.survey.building(building)?.name ?? "Maquette").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+            if isInScan { ToolbarItem(placement: .primaryAction) { NavigationLink { BuildingView(id: building) } label: { Label("Plan 2D et fichiers", systemImage: "doc.text") } } }
+            else { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
             if !past.isEmpty { ToolbarItem(placement: .primaryAction) { Button("Annuler la retouche", systemImage: "arrow.uturn.backward", action: undo) } }
             ToolbarItem(placement: .primaryAction) { share }
         }

@@ -65,6 +65,9 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored let view = ARSCNView(frame: .zero)
     @ObservationIgnored let scenery = LiveRoomScene()
     @ObservationIgnored private let spotter = RoomSpotter { FreeScanModel.configuration() }
+    /// Murs et meubles reconnus avant la dernière reprise, dans le repère du volume.
+    @ObservationIgnored private var earlier: [RoomScan] = []
+    private var rooms: [RoomScan] { RoomScan.gathered(earlier, spotter.scan?.moved(nudge)) }
     @ObservationIgnored private var gaps: SCNNode?
     @ObservationIgnored private let drawing = SCNNode()
     @ObservationIgnored private let outline = SCNNode()
@@ -183,6 +186,8 @@ final class FreeScanModel: SurveyStation {
     /// L'app passe derrière une autre : la caméra revient à nous seuls, pour se repérer au même endroit au retour.
     func leaveFront() {
         spotter.stop()
+        // La reconnaissance repartira de zéro : ce qu'elle sait déjà est mis de côté.
+        earlier = rooms
         view.session.delegate = watcher
     }
     func disappear() {
@@ -215,6 +220,7 @@ final class FreeScanModel: SurveyStation {
             for t in r.tiles { show(t) }
             area = r.area; builder = b; moment = r.moment
         } catch { problem = "Ce scan ne peut pas être relu : \(error.localizedDescription)"; draft = nil; phase = .ready; return }
+        earlier = survey.archive.loadDraftRooms()
         landmarks = await Task.detached(priority: .userInitiated) { Landmarks((try? Data(contentsOf: map)).flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: $0) }) }.value.map
         elapsed = d.elapsed; photos = d.views.count; nudge = d.nudge ?? Nudge(); pins = d.pins ?? []; guide = fineness.guide
         picker = fineness.picker; picker.remember(d.views)
@@ -246,6 +252,7 @@ final class FreeScanModel: SurveyStation {
             d.place = Georeference.best(survey.finder.place, d.place)
             d.pins = pins
             try archive.save(d)
+            try archive.save(draftRooms: rooms)
             // Les repères viennent après : s'ils manquent, le scan peut au moins être terminé.
             guard !isPlacing, let marks = await currentLandmarks() else { return done(d) }
             try await Task.detached(priority: .utility) { if let map = marks.map { try archive.save(draftMap: NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true)) } }.value
@@ -343,6 +350,7 @@ final class FreeScanModel: SurveyStation {
         await shooting?.value
         // Le brouillon contient alors tout : si l'assemblage échoue, rien n'est perdu.
         await save()
+        let found = rooms
         let (skin, turn) = await builder.finish(scan: spotter.scan?.moved(nudge), isRoom: fineness != .object)
         guard skin.triangles.count >= 900 else {
             problem = "Presque rien n'a été relevé. Reprenez, plus lentement et de plus près."
@@ -361,6 +369,7 @@ final class FreeScanModel: SurveyStation {
             gaps?.removeFromParentNode(); gaps = nil; room = nil
             tiles = [:]
             await builder.clear()
+            await layOut(found, for: c)
             let views = await album.views.map { $0.turned(turn) }
             await survey.close(into: c, views: views)
             if !pins.isEmpty {
@@ -378,6 +387,21 @@ final class FreeScanModel: SurveyStation {
                                                                seen: last?.share, holes: last?.holes.count, isHot: [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)), picture)
         }
         phase = .paused
+    }
+
+    /// Le plan 3D de la pièce, aux murs remesurés avec toutes les images du scan. Il porte l'identifiant du scan.
+    private func layOut(_ rooms: [RoomScan], for c: Capture) async {
+        let laid = rooms.filter(\.isLaid)
+        guard fineness != .object, !laid.isEmpty else { return }
+        phase = .working("Plan 3D et mesure des murs")
+        let film = survey.archive.draftFootage, bias = survey.phoneBias, place = draft?.place, scale = c.scale
+        let plan = await Task.detached(priority: .userInitiated) { () -> FloorPlan in
+            let frames = Footage(contentsOf: film)?.keyframes() ?? []
+            var p = Recording(scans: laid, frames: frames).plan(bias: bias, place: place)
+            if let scale { p.calibrate(scale) }
+            return p
+        }.value
+        survey.store(Building(id: c.id, name: c.name, createdAt: c.createdAt, plan: plan))
     }
 
     // MARK: Images

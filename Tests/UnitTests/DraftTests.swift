@@ -74,7 +74,7 @@ final class DraftTests: XCTestCase {
         for i in 0..<ExampleRoom.count { v.add(box.frame(i)) }
         var d = Draft(fineness: "room", elapsed: 12, area: 30, views: (0..<4).map { box.photo($0).view })
         for i in 0..<3 { try Data([UInt8(i)]).write(to: a.draftPhoto(i)) }
-        try v.write(to: a.draftVolume); try Data([7]).write(to: a.draftMap); try a.save(d)
+        try v.write(to: a.draftVolume); try Data([7]).write(to: a.draftMap); try a.save(d); try a.save(draftRooms: [box.scan])
         XCTAssertEqual(a.draft()?.views.count, 3, "la quatrième photo n'a pas eu le temps d'être écrite")
         XCTAssertEqual(try a.load().count, 0); XCTAssertEqual(try a.loadCaptures().count, 0)
         // Terminé.
@@ -90,6 +90,7 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(e.source, c.id); XCTAssertEqual(a.draft()?.views.count, 3)
         for (x, y) in zip(e.views, d.views) { XCTAssertLessThan(norm(x.camera.pose.center - y.camera.pose.center), 1e-5); XCTAssertLessThan(norm(x.camera.pose.x - y.camera.pose.x), 1e-5) }
         XCTAssertEqual(try Volume(contentsOf: a.draftVolume).frames, 36); XCTAssertEqual(try Data(contentsOf: a.draftPhoto(2)), Data([2]))
+        XCTAssertEqual(a.loadDraftRooms().first?.surfaces.count, box.scan.surfaces.count, "les murs reviennent avec le volume")
         try a.deleteDraft()
         XCTAssertTrue(a.canExtend(c.id)); XCTAssertEqual(try a.loadSkin(c.id).positions.count, c.points); XCTAssertEqual(a.viewpoints(c.id).count, 3)
     }
