@@ -23,7 +23,12 @@ final class CompletedTests: XCTestCase {
     /// La pièce, avec un carré du mur où la distance devient autre chose.
     /// `gaze` : images de plus, qui fixent le carré.
     private func volume(gaze: Int = 0, _ depth: @escaping (Float) -> Float) -> Volume {
-        let v = Volume(voxel: voxel), more = (0..<gaze).map { i in room.frame(from: V3(0.9 + Double(i % 3) * 0.1, 1.2 + Double(i % 2) * 0.1, 1.2 + Double(i % 4) * 0.07), yaw: 0, pitch: 0) }
+        let v = Volume(voxel: voxel)
+        var more: [DepthFrame] = []
+        for i in 0..<gaze {
+            let x: Double = 0.9 + Double(i % 3) * 0.1, y: Double = 1.2 + Double(i % 2) * 0.1, z: Double = 1.2 + Double(i % 4) * 0.07
+            more.append(room.frame(from: V3(x, y, z), yaw: 0, pitch: 0))
+        }
         for f in frames + more { v.add(changed(f) { k, f, isIn in if isIn { f.depth[k] = depth(f.depth[k]) } }) }
         return v
     }
