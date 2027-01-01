@@ -153,7 +153,8 @@ final class AppTests: XCTestCase {
         XCTAssertFalse(a.survey.finder.isOn, "l'endroit n'est noté que sur demande")
         a.survey.finder.isOn = true
         await first.appear(); await first.start()
-        try await wait("le scan n'avance pas") { first.photos >= 20 }
+        // La maquette se refait une fois par seconde au plus : selon la machine, elle suit les photos de plus ou moins loin.
+        try await wait("le scan n'avance pas") { first.photos >= 20 && (first.room?.share ?? 0) > 0.3 }
         first.pause(); await first.save(); first.disappear()
         let kept = try XCTUnwrap(a.survey.draft), before = first.area
         XCTAssertGreaterThan(before, 5); XCTAssertEqual(kept.views.count, first.photos); XCTAssertEqual(kept.place, .example); XCTAssertNotNil(first.map)
