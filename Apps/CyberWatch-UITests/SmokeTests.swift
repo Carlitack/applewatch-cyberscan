@@ -46,7 +46,8 @@ final class SmokeTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         open("Scanner"); shot("02-scanner")
         open("Outils"); shot("04-outils")
-        for (i, (tool, title)) in [("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
+        for (i, (tool, title)) in [("Niveau", "Niveau"), ("Détecteur de métal", "Détecteur de métal"), ("Sonomètre", "Sonomètre"), ("Vibrations", "Vibrations"), ("Baromètre", "Baromètre"), ("Boussole", "Boussole"), ("Mesures gardées", "Mesures gardées"), ("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
+            for _ in 0..<3 where !(app.staticTexts[tool].firstMatch.exists && app.staticTexts[tool].firstMatch.isHittable) { app.swipeUp() }
             app.staticTexts[tool].firstMatch.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), tool)
             shot("1\(i)-\(title)")

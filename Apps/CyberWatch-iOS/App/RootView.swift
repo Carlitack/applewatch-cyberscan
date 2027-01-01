@@ -54,6 +54,15 @@ struct ToolsView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         List {
+            Section("Instruments") {
+                NavigationRow(title: "Niveau", detail: "Pente, horizon sur l'image, zéro au choix", symbol: "level") { LevelView() }
+                NavigationRow(title: "Détecteur de métal", detail: "Vis et rails dans un mur, avec repères", symbol: "wave.3.right") { MetalView() }
+                NavigationRow(title: "Sonomètre", detail: "Décibels, graves et aigus, courbe", symbol: "waveform") { SoundView() }
+                NavigationRow(title: "Vibrations", detail: "Force et fréquence d'une machine", symbol: "waveform.path") { VibrationView() }
+                NavigationRow(title: "Baromètre", detail: "Hauteur entre deux étages, météo", symbol: "barometer") { PressureView() }
+                NavigationRow(title: "Boussole", detail: "Cap et visée à la caméra", symbol: "location.north.line") { CompassView() }
+                NavigationRow(title: "Mesures gardées", detail: "Partager en image ou en tableau", symbol: "tray") { JournalView() }
+            }
             NavigationRow(title: "Radar Bluetooth", detail: "Appareils proches, retrouver un objet", symbol: "dot.radiowaves.left.and.right") { BluetoothView() }
             NavigationRow(title: "Réglages", detail: "Face ID, historique, Apple Watch", symbol: "gearshape") { SettingsView() }
             NavigationRow(title: "Diagnostic", detail: "Relevé technique à partager", symbol: "stethoscope") { DiagnosticView() }
