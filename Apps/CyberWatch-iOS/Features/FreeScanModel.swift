@@ -82,7 +82,8 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var album: PhotoAlbum
     @ObservationIgnored private var picker = PhotoPicker()
     @ObservationIgnored private var beat = 0
-    @ObservationIgnored private var shutter = 0, shutAt = Date.distantPast
+    @ObservationIgnored private var shutter = 0
+    @ObservationIgnored private var shutAt = Date.distantPast
     @ObservationIgnored private var draft: Draft?
     @ObservationIgnored private var landmarks: ARWorldMap?
     @ObservationIgnored private var saving: Task<Void, Never>?
