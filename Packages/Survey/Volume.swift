@@ -190,10 +190,12 @@ public final class Volume: @unchecked Sendable {
 
     /// Surface de tout le volume.
     public func skin() -> Skin { skin(Array(keys.indices)) }
+    /// `least` : poids à partir duquel un endroit compte comme vu. Plus bas que d'habitude, la surface à peine entrevue apparaît aussi.
+    func skin(least: UInt16) -> Skin { skin(Array(keys.indices), least: least) }
 
     /// Un sommet par petite cellule que la surface traverse, au milieu des points où elle coupe ses arêtes ; un carré par arête coupée.
-    func skin(_ parts: [Int]) -> Skin {
-        let side = Self.side, minimum: UInt16 = 40
+    func skin(_ parts: [Int], least minimum: UInt16 = 40) -> Skin {
+        let side = Self.side
         var out = Skin(), place: [Key: Int32] = [:]
         place.reserveCapacity(parts.count * 64)
         // Échantillons d'un bloc et de ses voisins, de -1 à 8 dans chaque sens.

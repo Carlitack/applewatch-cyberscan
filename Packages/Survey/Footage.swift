@@ -48,7 +48,11 @@ public struct Footage: Sendable {
         guard let r = Straightener(frames, fresh: Set((1..<max(count, 1)).filter(isFresh)))?.solve(), r.after < r.before else { return nil }
         let v = Volume(voxel: voxel, reach: reach)
         for i in 0..<count { try Task.checkCancellation(); var f = frame(i); f.camera.pose = r.nudges[i].applied(to: f.camera.pose); v.add(f) }
-        return (v.skin().finished(voxel: voxel).cleared(scans, footage: self, nudges: r.nudges).rebuilt(voxel: voxel, footage: self, nudges: r.nudges), r.nudges)
+        let s = v.skin().finished(voxel: voxel).cleared(scans, footage: self, nudges: r.nudges).rebuilt(voxel: voxel, footage: self, nudges: r.nudges)
+        guard !scans.isEmpty else { return (s, r.nudges) }
+        try Task.checkCancellation()
+        let eyes = stride(from: 0, to: count, by: max(1, count / 200)).map { i -> DepthCamera in var c = frame(i).camera; c.pose = r.nudges[i].applied(to: c.pose); return c }
+        return (s.completed(voxel: voxel, volume: v, scans: scans, eyes: eyes), r.nudges)
     }
 }
 

@@ -144,10 +144,12 @@ nonisolated enum Dresser {
         let photos = lock.withLock { $0.compactMap(\.self) }
         guard photos.count == views.count else { throw Unreadable() }
         let painter = Painter(archive.decor(id) ?? skin, photos: photos)
-        if !isAligned { painter.align(); try archive.save(painter.viewpoints(views), for: id, shape) }
+        try Task.checkCancellation()
+        if !isAligned { painter.align(); try Task.checkCancellation(); try archive.save(painter.viewpoints(views), for: id, shape) }
         var pages: [Data] = []
         let p = painter.paint(skin.lightened(tolerance: min(0.008, c.voxel * 0.8)), most: most, picture: { Pixels.read(archive.photo(id, $0))?.rgb ?? [] }, page: { _, rgb in let side = Int(Double(rgb.count / 3).squareRoot()); pages.append(Pixels.jpeg(rgb, side, side) ?? Data()) })
         guard pages.allSatisfy({ !$0.isEmpty }) else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
         try archive.save(p, pages: pages, for: id, shape)
     }
 }
@@ -163,6 +165,37 @@ extension SurveyModel {
             await dress(c, s, isAligned: archive.isRetouched(c.id)) { _ in }
         } catch { report(error.localizedDescription) }
     }
+    /// Améliore seul un scan gardé par une version plus ancienne, ou dont la pose s'est arrêtée : surface complétée, puis photos reposées.
+    /// Vrai si le scan a changé. Un nouveau scan l'interrompt ; il reprendra à la prochaine ouverture.
+    func improve(_ c: Capture) async -> Bool {
+        guard improving == nil, archive.awaitsCraft(c) else { return false }
+        let archive = archive, t = Task.detached(priority: .userInitiated) { () throws -> Capture? in
+            try archive.note(craft: c, isDone: false)
+            let card = try archive.complete(c)
+            try Task.checkCancellation()
+            try Dresser.dress(archive, c, archive.loadSkin(c.id, c.shape), isAligned: archive.isRetouched(c.id))
+            return card
+        }
+        improving = t
+        defer { improving = nil }
+        do {
+            // La fiche a pu changer entre-temps, avec un nouveau nom : seules ses dimensions suivent.
+            if let card = try await t.value, let i = captures.firstIndex(where: { $0.id == c.id }), captures[i].shape == card.shape {
+                var now = captures[i]
+                now.size = card.size; now.area = card.area; now.points = card.points
+                try archive.save(now)
+                captures[i] = now
+            }
+            guard capture(c.id) != nil else { return false }
+            let d = try await Self.painting(archive, c)
+            if let p = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: p, for: c.id) }
+            try archive.note(craft: c, isDone: true)
+            return true
+        } catch is CancellationError { archive.forgetCraft(c) }
+        catch { Logger(subsystem: "com.carlitack.cyberwatch", category: "scan").error("Scan non amélioré : \(error.localizedDescription)") }
+        return false
+    }
+    func stopImproving() async { improving?.cancel(); _ = await improving?.result }
     /// Une copie retouchée reprend les photos de l'original.
     /// `veils` : parties privées. Leurs pixels sont recouverts avant que la photo entre dans la copie.
     func dress(_ c: Capture, _ skin: Skin, from old: Capture, before: Skin, hiding veils: [Veil] = []) async {
@@ -182,6 +215,8 @@ extension SurveyModel {
     }
     /// Cache les visages, puis repose les photos si le scan était déjà habillé. Vide en cas d'échec.
     func hideFaces(_ c: Capture) async -> Int? {
+        // Une pose lancée avant le floutage remettrait les visages.
+        await stopImproving()
         let archive = archive, wasDressed = archive.hasPainting(c.id, c.shape)
         do {
             let n = try await Task.detached(priority: .userInitiated) { try Faces.hide(archive, c.id) }.value
@@ -197,6 +232,7 @@ extension SurveyModel {
         do {
             try await Task.detached(priority: .userInitiated) { try prepare(archive); try Dresser.dress(archive, c, skin, isAligned: isAligned) }.value
             guard archive.hasPainting(c.id, c.shape) else { return }
+            try? archive.note(craft: c, isDone: true)
             let d = try await Self.painting(archive, c)
             if let t = SkinScene.thumbnail(d.painting, d.images, c.finish ?? d.finish) { try archive.save(thumbnail: t, for: c.id) }
         } catch { report("Le scan en couleurs est gardé, mais ses photos n'ont pas pu être posées : \(error.localizedDescription). Vous pourrez recommencer depuis le scan.") }

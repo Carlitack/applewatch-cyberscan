@@ -143,7 +143,8 @@ public final class Painter: @unchecked Sendable {
     public func align(rounds: Int = 18) -> (before: Double, after: Double) {
         depths = Self.gathered(photos.count) { [self] in depth($0) }
         // Un point sur `step` suffit : quelques dizaines de milliers.
-        let gap = max(1, skin.positions.count / 80_000), points = stride(from: 0, to: skin.positions.count, by: gap).map { (skin.positions[$0], skin.normals[$0]) }, n = points.count
+        // Une vitre montre le dehors et un miroir la pièce : ils ne disent rien de la place des photos.
+        let gap = max(1, skin.positions.count / 80_000), points = stride(from: 0, to: skin.positions.count, by: gap).filter { skin.colours[$0].w != Skin.rebuiltMark }.map { (skin.positions[$0], skin.normals[$0]) }, n = points.count
         let seen: [[Int32]] = Self.gathered(photos.count) { [self] k in
             depths[k].withUnsafeBufferPointer { d in
                 let e = eyes[k]

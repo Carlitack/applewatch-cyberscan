@@ -48,10 +48,10 @@ jobs:
         part:
           - { nom: plan, choix: "--filter RefinerTests" }
           - { nom: photos, choix: "--filter PainterTests|QualityTests|DraftTests" }
-          - { nom: scan, choix: "--filter FootageTests|LiveRoomTests|SmoothTests|RebuildTests" }
+          - { nom: scan, choix: "--filter FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests" }
           - { nom: outils, choix: "--filter FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests" }
           - { nom: reseau, choix: "--filter HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
-          - { nom: reste, choix: "--skip RefinerTests|PainterTests|QualityTests|DraftTests|FootageTests|LiveRoomTests|SmoothTests|RebuildTests|FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests|HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
+          - { nom: reste, choix: "--skip RefinerTests|PainterTests|QualityTests|DraftTests|FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests|FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests|HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
     env:
       CHOIX: ${{ matrix.part.choix }}
       # Chaque test s'affiche dès qu'il commence : un test figé se voit.

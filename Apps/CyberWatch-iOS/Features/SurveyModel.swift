@@ -54,6 +54,8 @@ final class SurveyModel {
     @ObservationIgnored var onScan: ((Capture, ScanNote, Data?) -> Void)?
     @ObservationIgnored private var sent: SurveyStatus?
     @ObservationIgnored private var sending: Task<Void, Never>?
+    /// Un seul scan s'améliore à la fois.
+    @ObservationIgnored var improving: Task<Capture?, any Error>?
     @ObservationIgnored private var straightening: (id: UUID, task: Task<Void, Never>)?
     private let services: AppServices
     #if DEBUG
@@ -174,6 +176,7 @@ final class SurveyModel {
     }
     /// Règle un scan sur une longueur prise au mètre ruban entre deux points, et passe au trajet redressé s'il existe. Le relevé d'origine reste intact.
     func rule(_ id: UUID, measured: Double, _ points: [V3], _ kind: MeasureKind) async -> Bool {
+        await stopImproving()
         if let c = capture(id) { await straighten(c) }
         guard await change(id, { try $0.ruled($1, measured: measured, points, kind) }) else { return false }
         calibratePlan(id)
@@ -219,7 +222,7 @@ final class SurveyModel {
         if straightening?.task == t { straightening = nil }
     }
     /// Un nouveau scan a besoin de tout l'iPhone. Le calcul reprendra à l'ouverture de l'ancien.
-    func holdStraightening() { straightening?.task.cancel() }
+    func holdStraightening() { straightening?.task.cancel(); improving?.cancel() }
     /// Garde la réunion de deux scans comme un scan de plus. Les originaux ne sont pas touchés.
     func join(_ a: Capture, _ b: Capture, _ m: Joiner.Match, _ skin: Skin) async -> Bool {
         let c = Capture(name: String("\(a.name.prefix(28)) + \(b.name.prefix(28))"), skin: skin, voxel: max(a.voxel, b.voxel), place: a.place), archive = archive

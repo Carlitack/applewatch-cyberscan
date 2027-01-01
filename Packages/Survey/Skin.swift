@@ -22,9 +22,9 @@ public struct Skin: Sendable, Equatable {
         }
     }
 
-    /// Retire les morceaux qui flottent : moins de `share` du plus grand, et moins de 20 cm.
+    /// Retire les morceaux qui flottent : moins de `share` du plus grand, et moins de `least` mètres.
     /// `faint` : retire aussi ceux de moins de 40 cm dont la qualité moyenne est sous ce seuil, à peine entrevus.
-    public func cleaned(share: Double = 0.01, faint: Int = 0) -> Skin {
+    public func cleaned(share: Double = 0.01, faint: Int = 0, least: Float = 0.2) -> Skin {
         var parent = Array(0..<Int32(positions.count))
         func root(_ i: Int32) -> Int32 {
             var i = i
@@ -44,7 +44,7 @@ public struct Skin: Sendable, Equatable {
         return kept { i in
             let r = Int(root(Int32(i))), span = (high[r] - low[r]).max()
             if faint > 0, span < 0.4, size[r] < most, trust[r] < faint * number[r] { return false }
-            return Double(size[r]) >= share * Double(most) || span >= 0.2
+            return Double(size[r]) >= share * Double(most) || span >= least
         }
     }
 

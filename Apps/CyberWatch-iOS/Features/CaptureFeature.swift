@@ -254,7 +254,7 @@ struct CaptureView: View {
                     .overlay { if walk.isWalking { WalkPad(model: walk) } }
                     .overlay(alignment: .topTrailing) { if !walk.isWalking { visit } }
                     .overlay(alignment: .topLeading) { if !walk.isWalking { notes } }
-                    .overlay { if scene.isPosing, scene.hasPhotos { ProgressView("Pose des photos…").padding().background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
+                    .overlay(alignment: .top) { if scene.isPosing, scene.hasPhotos { HStack(spacing: 8) { ProgressView(); Text("Amélioration du scan…").font(.callout) }.padding(.horizontal, 14).padding(.vertical, 8).background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false) } }
                     .ignoresSafeArea(edges: .horizontal)
             }
             else if let p = scene.problem { ContentUnavailableView("Scan illisible", systemImage: "exclamationmark.triangle", description: Text(p)) }
@@ -279,7 +279,6 @@ struct CaptureView: View {
                 Button("Vues à l'échelle", systemImage: "square.3.layers.3d.top.filled") { isViewing = true }.disabled(!scene.isReady)
                 Button("Volume et relief", systemImage: "mountain.2") { isTerrain = true }.disabled(!scene.isReady)
                 Button("Imprimer en 3D", systemImage: "printer") { isPrinting = true }.disabled(!scene.isReady)
-                if scene.hasPhotos { Button("Refaire les couleurs", systemImage: "paintbrush") { Task { await scene.pose(app.survey, c) } }.disabled(scene.isPosing || isSettling) }
                 if scene.hasPhotos || scene.awaitsPhotos { Button("Flouter les visages", systemImage: "face.dashed") { isHiding = true }.disabled(isSettling) }
                 Button("Endroit sur la carte", systemImage: "map") { isPlacing = true }.disabled(!scene.isReady)
                 Button("Renommer", systemImage: "pencil") { name = c.name; isRenaming = true }
@@ -287,7 +286,7 @@ struct CaptureView: View {
             } label: { Label("Plus", systemImage: "ellipsis") }.disabled(walk.isWalking)
         }
         // Le trajet se redresse pendant qu'on regarde : la version est prête quand on règle la taille au mètre ruban.
-        .task { await scene.load(app.survey.archive, c); if board == nil { board = PinBoard(app.survey.archive, .scan(id)) }; showNotes(); await app.survey.straighten(c) }
+        .task { await scene.load(app.survey.archive, c); if board == nil { board = PinBoard(app.survey.archive, .scan(id)) }; showNotes(); await improve(); await app.survey.straighten(c) }
         .sheet(item: $file) { ShareSheet(file: $0) }
         .quickLookPreview($augmented)
         .fullScreenCover(isPresented: $isEditing) { NavigationStack { CaptureEditView(capture: c) } }
@@ -343,6 +342,12 @@ struct CaptureView: View {
         guard scene.length != nil, let v = Double(actual.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return app.survey.report("Écrivez la longueur en mètres, par exemple 4,25.") }
         let points = scene.points, kind = scene.kind
         settle { await app.survey.rule(id, measured: v, points, kind) }
+    }
+    /// Un scan d'une version plus ancienne s'améliore seul, pendant qu'on le regarde.
+    private func improve() async {
+        guard let c = app.survey.capture(id), !isSettling, await scene.improve(app.survey, c), let now = app.survey.capture(id) else { return }
+        // Une mesure, une visite ou un réglage en cours n'est pas interrompu : les photos changent, la surface suivra.
+        if scene.points.isEmpty, !walk.isWalking, !isSettling { await scene.reload(app.survey.archive, now); showNotes() } else { await scene.refresh(app.survey.archive, now) }
     }
     private func settle(_ change: @escaping () async -> Bool) {
         isSettling = true
@@ -684,6 +689,13 @@ final class SkinScene {
             hasPhotos = true
         }
         awaitsPhotos = archive.awaitsPainting(c.id, c.shape)
+    }
+    func refresh(_ archive: SurveyArchive, _ c: Capture) async { await takePhotos(archive, c) }
+    func improve(_ survey: SurveyModel, _ c: Capture) async -> Bool {
+        guard isReady, !isPosing, survey.archive.awaitsCraft(c) else { return false }
+        isPosing = true
+        defer { isPosing = false }
+        return await survey.improve(c)
     }
     func pose(_ survey: SurveyModel, _ c: Capture) async {
         isPosing = true
