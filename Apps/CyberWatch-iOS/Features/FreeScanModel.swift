@@ -87,6 +87,10 @@ final class FreeScanModel: SurveyStation {
     @ObservationIgnored private var album: PhotoAlbum
     @ObservationIgnored private var picker = PhotoPicker()
     @ObservationIgnored private var beat = 0
+    /// Photo 360° en cours, et celles déjà faites.
+    private(set) var ring: Ring?
+    private(set) var rounds = 0
+    @ObservationIgnored private var dots: [SCNNode] = []
     @ObservationIgnored private var shutter = 0
     @ObservationIgnored private var shutAt = Date.distantPast
     @ObservationIgnored private var draft: Draft?
@@ -304,7 +308,7 @@ final class FreeScanModel: SurveyStation {
                 try? await Task.sleep(for: .milliseconds(33))
                 guard !Task.isCancelled, let self else { return }
                 beat += 1
-                if !isDemonstration { steady(); snap() }
+                if !isDemonstration { steady(); if ring == nil { snap() } else { turnAround() } }
                 guard beat % 3 == 0 else { continue }
                 if !isPlacing { elapsed += 0.1 }
                 if savedAt.timeIntervalSinceNow < -30, saving == nil { Task { await self.save() } }
@@ -319,6 +323,7 @@ final class FreeScanModel: SurveyStation {
         guard phase == .scanning else { return }
         loop?.cancel(); loop = nil
         relax()
+        endRing()
         survey.finder.stop()
         set(nil)
         guide.rest(); aimed = nil; way = nil
@@ -428,15 +433,65 @@ final class FreeScanModel: SurveyStation {
         guard !isBusy, let d = DepthFrame(f) else { return }
         feed(d, at: f.timestamp)
     }
-    /// Garde la photo si elle montre du neuf et qu'elle est assez nette.
-    private func snap() {
-        guard keepsPhotos, !isShooting, !isPlacing, !isFull, phase == .scanning, let f = view.session.currentFrame, case .normal = f.camera.trackingState else { return }
+    // MARK: Photo 360°
+
+    /// Commence sur place : le téléphone ne doit plus changer d'endroit, seulement tourner.
+    func beginRing() {
+        guard phase == .scanning, keepsPhotos, !isPlacing, ring == nil, let f = view.session.currentFrame, case .normal = f.camera.trackingState else { return }
+        let r = Ring(at: Pose(f.camera.transform))
+        ring = r
+        dots = r.targets.map { d in
+            let ball = SCNSphere(radius: 0.03), n = SCNNode(geometry: ball), p = r.center + d * 1.3
+            ball.firstMaterial?.lightingModel = .constant
+            ball.firstMaterial?.readsFromDepthBuffer = false
+            n.simdPosition = SIMD3(Float(p.x), Float(p.y), Float(p.z)); n.renderingOrder = 50
+            view.scene.rootNode.addChildNode(n)
+            return n
+        }
+        mark(Pose(f.camera.transform))
+    }
+    func endRing() {
+        dots.forEach { $0.removeFromParentNode() }
+        dots = []; ring = nil
+    }
+    private func turnAround() {
+        guard var r = ring, let f = view.session.currentFrame, case .normal = f.camera.trackingState else { return }
+        let raw = Pose(f.camera.transform)
+        // La photo précédente est encore en cours d'écriture : on garde la position, sans rien prendre.
+        guard !isShooting else { return }
+        let isReady = r.wants(raw, at: f.timestamp)
+        ring = r
+        if isReady { take(f) }
+        if r.isComplete { rounds += 1; endRing() } else { mark(raw) }
+    }
+    /// Le point à viser est gros et orange ; ceux déjà pris disparaissent.
+    private func mark(_ p: Pose) {
+        guard let r = ring else { return }
+        let next = r.next(from: p)
+        for (i, n) in dots.enumerated() {
+            n.isHidden = r.done.contains(i)
+            n.simdScale = SIMD3(repeating: i == next ? 1.7 : 1)
+            n.geometry?.firstMaterial?.diffuse.contents = i == next ? UIColor.systemOrange : UIColor.white
+        }
+    }
+    private func take(_ f: ARFrame) {
+        let v = viewpoint(f), h = PhotoAlbum.Held(buffer: f.capturedImage)
+        picker.remember([v])
+        shoot { await $0.add(h, v) }
+    }
+    private func viewpoint(_ f: ARFrame) -> Viewpoint {
         let pose = nudge.applied(to: Pose(f.camera.transform)), k = f.camera.intrinsics, size = f.camera.imageResolution
-        guard picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(k.columns.0.x)) else { return }
         // ARKit compte depuis le coin de l'image, le moteur depuis le milieu du premier pixel.
         var v = Viewpoint(camera: DepthCamera(fx: Double(k.columns.0.x), fy: Double(k.columns.1.y), cx: Double(k.columns.2.x) - 0.5, cy: Double(k.columns.2.y) - 0.5, pose: pose), width: Int(size.width), height: Int(size.height))
         v.moment = nextMoment
-        let h = PhotoAlbum.Held(buffer: f.capturedImage)
+        return v
+    }
+    /// Garde la photo si elle montre du neuf et qu'elle est assez nette.
+    private func snap() {
+        guard keepsPhotos, !isShooting, !isPlacing, !isFull, phase == .scanning, let f = view.session.currentFrame, case .normal = f.camera.trackingState else { return }
+        let pose = nudge.applied(to: Pose(f.camera.transform))
+        guard picker.wants(pose, at: f.timestamp, exposure: f.camera.exposureDuration, focal: Double(f.camera.intrinsics.columns.0.x)) else { return }
+        let v = viewpoint(f), h = PhotoAlbum.Held(buffer: f.capturedImage)
         shoot { [v] in await $0.add(h, v) }
     }
     /// Pose courte tant que la lumière suffit : le soir, l'iPhone pose longtemps, et toutes les photos prises en marchant seraient floues.

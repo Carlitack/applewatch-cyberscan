@@ -29,7 +29,7 @@ Une app native iPhone + Apple Watch : plans 3D au LiDAR avec leur marge d'erreur
 
 | Onglet | Ce que vous obtenez |
 |---|---|
-| **Projets** | Vos plans, vos scans 3D et vos mesures. Plan coté et modifiable, maquette meublée à parcourir et à mesurer, fiche par pièce, vraies mesures, métré, estimation à vos prix, dossier PDF à votre nom, vidéo sans marque, PDF à l'échelle, SVG, DXF, IFC, OBJ, CSV, USDZ, et sur la carte en GeoJSON et KML si vous notez l'endroit |
+| **Accueil** | Vos plans, vos scans 3D, vos objets et vos mesures, chacun dans sa liste. Visite d'un scan en photos à 360°. Plan coté et modifiable, maquette meublée à parcourir et à mesurer, fiche par pièce, vraies mesures, métré, estimation à vos prix, dossier PDF à votre nom, vidéo sans marque, PDF à l'échelle, SVG, DXF, IFC, OBJ, CSV, USDZ, et sur la carte en GeoJSON et KML si vous notez l'endroit |
 | **Scanner** | Un bâtiment pièce par pièce et étage par étage ; un scan 3D libre d'une pièce ou d'un objet, habillé de vraies photos ; une mesure seule : longueur, hauteur, surface, volume, angle, diamètre. Un scan se compare à un autre, se dessine à l'échelle, donne le volume d'un tas et se prépare pour l'impression 3D |
 | **Carte** | Plan ou satellite, vos points et trajets, lieux à découvrir, itinéraires et guidage vocal, envoi d'une destination à la montre |
 | **Outils** | Niveau avec horizon sur l'image, détecteur de métal avec repères sur le mur, sonomètre avec graves et aigus, vibrations et leur fréquence, baromètre entre deux étages, boussole avec visée à la caméra ; mesures gardées, partagées en image ou en tableau. Radar Bluetooth avec guide « chaud / froid », réglages, diagnostic |

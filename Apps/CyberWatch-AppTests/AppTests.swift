@@ -108,48 +108,46 @@ final class AppTests: XCTestCase {
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
     }
 
-    /// Visite réaliste : la tache la plus proche cache l'autre, puis on marche dans une pièce faite de taches.
-    func testLifelikeVisitIsDrawnAndWalked() async throws {
-        func middle(_ i: CGImage?) throws -> [Int] {
-            let i = try XCTUnwrap(i), d = try XCTUnwrap(i.dataProvider?.data) as Data, k = (i.height / 2 * i.width + i.width / 2) * 4
-            return [Int(d[k + 2]), Int(d[k + 1]), Int(d[k])]
-        }
-        let two = try Lifelike(data: Lifelike.data(scan: UUID(), [.init(F3(0, 0, -1), radius: 0.2, colour: SIMD3(255, 0, 0)), .init(F3(0, 0, -2), radius: 0.2, colour: SIMD3(0, 255, 0))])), p = try XCTUnwrap(BlotPainter(two))
-        func seen(from e: F3, yaw: Float) throws -> [Int] { p.set(order: two.order(from: e)); return try middle(p.image(BlotPainter.look(from: e, yaw: yaw, pitch: 0, size: SIMD2(64, 128)))) }
-        let front = try seen(from: .zero, yaw: 0), back = try seen(from: F3(0, 0, -3), yaw: .pi), away = try seen(from: .zero, yaw: .pi)
-        XCTAssertGreaterThan(front[0], 200, "\(front)"); XCTAssertLessThan(front[1], 60, "\(front)")
-        XCTAssertGreaterThan(back[1], 200, "\(back)"); XCTAssertLessThan(back[0], 60, "\(back)")
-        XCTAssertEqual(away, [0, 0, 0])
-
+    /// Les photos d'un tour complet deviennent une visite, gardée avec le scan puis rouverte sans calcul.
+    func testTourIsMadeOnceAndShown() async throws {
         let a = try app(), v = Volume(voxel: 0.04), room = ExampleRoom()
         for i in 0..<ExampleRoom.count { v.add(room.frame(i)) }
-        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), file = URL.temporaryDirectory.appending(path: "essai.cwvisite")
+        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), archive = a.survey.archive
         let isKept = await a.survey.store(c, s, thumbnail: nil)
         XCTAssertTrue(isKept)
-        try Lifelike.data(scan: c.id, zip(s.positions, s.colours).map { .init($0, radius: 0.025, colour: SIMD3($1.x, $1.y, $1.z)) }).write(to: file)
-        XCTAssertEqual(try a.survey.archive.take(lifelike: file), c.id)
-        let m = LifelikeModel()
-        await m.open(a.survey.archive, c.id)
-        XCTAssertTrue(m.isReady, m.problem ?? "")
-        let w = try XCTUnwrap(m.walk), whole = try Lifelike(data: Data(contentsOf: file)), q = try XCTUnwrap(BlotPainter(whole))
-        q.set(order: whole.order(from: w.eye))
-        let image = try XCTUnwrap(q.image(BlotPainter.look(from: w.eye, yaw: w.yaw, pitch: -0.3, size: SIMD2(440, 900)))), shown = XCTAttachment(image: UIImage(cgImage: image))
-        shown.name = "visite-realiste.png"; shown.lifetime = .keepAlways
-        add(shown)
-        // La pièce d'essai a des trous : on regarde toute l'image, pas un seul point.
-        let d = try XCTUnwrap(image.dataProvider?.data) as Data
-        var lit = 0, red = 0, green = 0
-        for k in stride(from: 0, to: d.count, by: 4) {
-            let g = Int(d[k + 1]), r = Int(d[k + 2])
-            if max(g, r) > 100 { lit += 1 }
-            if r > 150, g < 80 { red += 1 }
-            if g > 150, r < 80 { green += 1 }
+        let shots = room.photos(width: 320, height: 240)
+        var files: [URL] = []
+        for (i, p) in shots.enumerated() {
+            let u = URL.temporaryDirectory.appending(path: "tour-\(i).jpg")
+            try XCTUnwrap(Pixels.jpeg(p.rgb, p.view.width, p.view.height)).write(to: u)
+            files.append(u)
         }
-        let all = d.count / 4
-        XCTAssertGreaterThan(lit, all * 3 / 10, "la visite est vide"); XCTAssertGreaterThan(red, all / 50, "le sol manque"); XCTAssertGreaterThan(green, all / 10, "les murs manquent")
-        m.turn(left: 1); m.advance()
-        XCTAssertNotEqual(m.walk?.yaw, w.yaw)
-        XCTAssertGreaterThan(simd_distance(m.walk?.feet ?? w.feet, w.feet), 0.1, "on n'avance pas")
+        try archive.take(photos: files, shots.map(\.view), for: c.id)
+        let m = TourModel()
+        await m.open(a.survey, c, width: 1024)
+        XCTAssertEqual(m.state, .ready)
+        let t = try XCTUnwrap(m.tour), first = try XCTUnwrap(t.stations.first)
+        XCTAssertGreaterThan(first.share, 0.5)
+        m.view.frame = CGRect(x: 0, y: 0, width: 440, height: 800)
+        let shown = m.view.snapshot(), pano = try XCTUnwrap(UIImage(contentsOfFile: archive.panorama(c.id, .scanned, 0).path))
+        for (n, i) in [("visite-360", shown), ("visite-360-a-plat", pano)] {
+            let x = XCTAttachment(image: i)
+            x.name = n + ".png"; x.lifetime = .keepAlways
+            add(x)
+        }
+        // Droit devant, à hauteur d'yeux : un mur vert, pas du noir.
+        let pixels = try XCTUnwrap(shown.cgImage.flatMap { Pixels.read($0) })
+        var green = 0
+        for k in stride(from: 0, to: pixels.rgb.count, by: 3) where pixels.rgb[k + 1] > 120 && pixels.rgb[k] < 110 { green += 1 }
+        XCTAssertGreaterThan(green, pixels.rgb.count / 3 / 10, "la visite ne montre pas les murs")
+        let before = m.yaw
+        m.turn(left: 1)
+        XCTAssertNotEqual(m.yaw, before)
+        XCTAssertEqual(archive.tour(c.id), t, "la visite n'est pas gardée")
+        // Une photo floutée après coup : la visite qui montrait l'ancienne disparaît.
+        try archive.replace(photo: 0, of: c.id, with: Data(contentsOf: archive.photo(c.id, 0)))
+        XCTAssertNil(archive.tour(c.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: archive.panorama(c.id, .scanned, 0).path))
         a.survey.deleteCapture(c.id)
     }
 

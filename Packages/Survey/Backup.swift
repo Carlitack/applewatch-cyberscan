@@ -10,7 +10,7 @@ extension SurveyArchive {
         /// Autres fichiers de l'archive, par nom : les points de la carte, par exemple.
         public var others: [String: Data] = [:]
     }
-    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan", pinFile], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin", "visite.cwvisite", pinFile]
+    private static let planFiles: Set = ["plan.json", "batiment.usdz", "releve.cwscan", pinFile], captureFiles: Set = ["scan.ply", "scan.json", "apercu.jpg", "photos.json", "decor.ply", "habillage.bin", pinFile]
     /// Version au trajet redressé, dans son propre dossier.
     private static let straightFiles: Set = ["scan.ply", "photos.json", "habillage.bin"]
     /// « photo-0012.jpg » ou « page-3.jpg » : une lettre de plus, et le fichier est ignoré.

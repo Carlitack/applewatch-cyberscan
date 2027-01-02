@@ -11,7 +11,7 @@ struct RootView: View {
             // Remplace l'interface au lieu de la recouvrir : une feuille ouverte resterait visible au-dessus d'un calque.
             if app.isLocked { LockView() } else {
                 TabView(selection: $app.page) {
-                    Tab("Projets", systemImage: "square.stack.3d.up", value: .projects) { NavigationStack { ProjectsView() } }
+                    Tab("Accueil", systemImage: "house", value: .projects) { NavigationStack { HomeView() } }
                     Tab("Scanner", systemImage: "viewfinder", value: .scanner) { NavigationStack(path: $app.scannerPath) { ScannerView() } }
                     Tab("Carte", systemImage: "map", value: .map) { NavigationStack { MapView() } }
                     Tab("Outils", systemImage: "wrench.and.screwdriver", value: .tools) { NavigationStack { ToolsView() } }

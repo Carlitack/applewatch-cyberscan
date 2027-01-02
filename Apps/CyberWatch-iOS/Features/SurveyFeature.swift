@@ -5,54 +5,6 @@ import QuickLook
 import Survey
 import SwiftUI
 
-/// Tout ce qui a été gardé : plans et mesures.
-struct ProjectsView: View {
-    @Environment(AppModel.self) private var app
-    @State private var search = ""
-    var body: some View {
-        let s = app.survey, found = search.isEmpty ? s.buildings : s.buildings.filter { $0.name.localizedStandardContains(search) }
-        List {
-            Section("Mes plans") {
-                ForEach(found) { b in NavigationLink { BuildingView(id: b.id) } label: { ProjectRow(building: b) }.cyberRow() }
-                if s.buildings.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Aucun plan pour l'instant.").foregroundStyle(CW.secondary)
-                        Button("Scanner un bâtiment", systemImage: "viewfinder") { app.page = .scanner }.buttonStyle(.borderedProminent)
-                    }.padding(.vertical, 6).cyberRow()
-                } else if found.isEmpty { Text("Aucun plan ne porte ce nom.").foregroundStyle(CW.secondary).cyberRow() }
-            }
-            let scans = search.isEmpty ? s.captures : s.captures.filter { $0.name.localizedStandardContains(search) }
-            if !scans.isEmpty {
-                Section("Mes scans 3D") { ForEach(scans) { c in NavigationLink { CaptureView(id: c.id) } label: { CaptureRow(capture: c, thumbnail: s.archive.thumbnail(c.id)) }.cyberRow() } }
-            }
-            if !s.measures.isEmpty { measures(s) }
-        }
-        .searchable(text: $search, prompt: "Nom d'un plan ou d'un scan")
-        .navigationTitle("Projets").cyberScreen()
-        .toolbar { NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") } }
-    }
-    private func measures(_ s: SurveyModel) -> some View {
-        Section {
-            ForEach(s.measures) { m in
-                HStack {
-                    Label(m.name, systemImage: m.measure.kind.symbol)
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text(m.measure.text).font(.body.monospacedDigit().bold()).foregroundStyle(CW.ink)
-                        Text(m.measure.marginText).font(.caption2).foregroundStyle(CW.secondary)
-                    }
-                }.accessibilityElement(children: .combine).cyberRow()
-            }.onDelete { s.deleteMeasures($0) }
-        } header: {
-            HStack {
-                Text("Mes mesures")
-                Spacer()
-                ShareLink(item: s.measures.map { "\($0.name) : \($0.measure.text) (\($0.measure.marginText))" }.joined(separator: "\n")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Partager les mesures")
-            }
-        }
-    }
-}
-
 /// La maquette en petit. Le dessin à plat tient sa place le temps de la calculer.
 struct PlanPicture: View {
     let id: UUID, plan: FloorPlan
@@ -72,7 +24,7 @@ struct PlanPicture: View {
     }
 }
 
-private struct ProjectRow: View {
+struct ProjectRow: View {
     let building: Building
     var body: some View {
         HStack(spacing: 14) {
@@ -80,9 +32,15 @@ private struct ProjectRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(building.name).font(.headline).lineLimit(2)
                 Text(building.plan.summary).font(.subheadline.monospacedDigit()).foregroundStyle(CW.ink)
+                Text(contents).font(.caption).foregroundStyle(CW.secondary).lineLimit(2)
                 Text(building.createdAt.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(CW.secondary)
             }
         }
+    }
+    private var contents: String {
+        let p = building.plan, doors = p.openings.filter { $0.kind == .door }.count, windows = p.openings.filter { $0.kind == .window }.count
+        func n(_ v: Int, _ one: String) -> String? { v == 0 ? nil : "\(v) \(one)\(v > 1 ? "s" : "")" }
+        return [n(doors, "porte"), n(windows, "fenêtre"), n(p.items.count, "meuble")].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -97,7 +55,7 @@ struct ScannerView: View {
                 card("Bâtiment", "Plan coté, pièce par pièce, étage par étage", "house.lodge", .plan)
                 card("Scan 3D libre", "Pièce, meuble ou objet en couleurs, à regarder sous tous les angles", "cube.transparent", .scan)
                 card("Mesurer", "Longueur, hauteur, surface, volume, angle", "ruler", .meter)
-                Text(ScanModel.isSupported ? "La marge d'erreur est toujours affichée : de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. Plans et mesures gardés se retrouvent dans Projets." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles dans Projets.")
+                Text(ScanModel.isSupported ? "La marge d'erreur est toujours affichée : de l'ordre du centimètre pour un objet proche, de quelques centimètres pour un mur. Plans et mesures gardés se retrouvent dans l'Accueil." : "Il faut un iPhone avec LiDAR : modèles Pro. Les plans déjà gardés restent lisibles dans Projets.")
                     .font(.caption).foregroundStyle(CW.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             }.padding()
         }

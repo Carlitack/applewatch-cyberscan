@@ -40,6 +40,7 @@ private struct FreeScanScreen: View {
             Color.black.ignoresSafeArea()
             Hosted(view: model.view).ignoresSafeArea()
             TopShade()
+            if model.ring != nil { Circle().stroke(.white, lineWidth: 3).frame(width: 64, height: 64).shadow(radius: 4).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
             VStack {
                 AdviceBanner(text: model.advice?.text, isUrgent: model.advice?.isUrgent ?? false)
                 HStack(alignment: .top) {
@@ -74,6 +75,8 @@ private struct FreeScanScreen: View {
         .task { await model.appear() }
         .onDisappear { model.disappear(); voice.stop() }
         .onChange(of: model.advice) { _, a in voice.say(a) }
+        .sensoryFeedback(.impact, trigger: model.ring?.done.count ?? 0) { a, b in b > a }
+        .sensoryFeedback(.success, trigger: model.rounds)
         .sensoryFeedback(.warning, trigger: model.advice?.text) { _, new in new != nil && model.advice?.isUrgent == true }
     }
     private func shelter() {
@@ -89,11 +92,13 @@ private struct FreeScanScreen: View {
             VoiceToggle()
             PlaceToggle(finder: model.survey.finder)
             main("Commencer", "viewfinder") { if model.survey.draft != nil { isReplacing = true } else { Task { await model.start() } } }
+        case .scanning where model.ring != nil: turning
         case .scanning:
             progress
             Text(model.isPlacing ? "Je cherche l'endroit exact dans le scan déjà fait. Rien ne s'ajoute avant d'être sûr." : "Orange ou sombre : pas encore vu. Clair : relevé. Avec le quadrillage : relevé avec précision.").font(.caption).foregroundStyle(CW.secondary)
             HStack {
                 side("Pause", "pause.fill") { model.pause() }
+                if model.keepsPhotos, model.fineness != .object, !model.isPlacing { side("360°", "pano") { model.beginRing() }.accessibilityLabel("Photo 360°") }
                 main("Terminer", "checkmark") { Task { await model.finish() } }
             }
         case .paused:
@@ -108,6 +113,19 @@ private struct FreeScanScreen: View {
             }
         case .working(let what):
             HStack(spacing: 12) { ProgressView(); Text("\(what)…").font(.headline) }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
+    }
+    /// Photo 360° : viser les points l'un après l'autre, sans changer de place.
+    @ViewBuilder private var turning: some View {
+        if let r = model.ring {
+            HStack { Text("Photo 360°").font(.headline); Spacer(); Text("\(r.done.count) sur \(r.targets.count)").font(.headline.monospacedDigit()).contentTransition(.numericText()) }
+            ProgressView(value: Double(r.done.count), total: Double(r.targets.count)).tint(CW.orange)
+            switch r.advice {
+            case .aim: Text("Visez le point orange avec le cercle. La photo part toute seule. Tournez autour du téléphone, sans vous déplacer.").font(.callout).foregroundStyle(CW.secondary)
+            case .steady: Text("Ne bougez plus…").font(.callout.bold())
+            case .back: Text("Revenez au point de départ : le téléphone s'est trop éloigné.").font(.callout.bold()).foregroundStyle(CW.orange)
+            }
+            side("Arrêter la photo 360°", "xmark") { model.endRing() }
         }
     }
     private var progress: some View {
@@ -209,7 +227,7 @@ struct CaptureView: View {
             Group {
                 switch side {
                 case .plan: plan(c)
-                case .visit: LifelikeView(capture: c) { chosen = .plan }
+                case .visit: TourView(capture: c, leave: { chosen = .plan }, complete: { chosen = .scan; complete(c) })
                 case .scan: content(c)
                 }
             }

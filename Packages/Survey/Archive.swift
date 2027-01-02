@@ -160,7 +160,7 @@ public struct SurveyArchive: Sendable {
     public func hasPainting(_ id: UUID, _ s: Capture.Shape = .scanned) -> Bool { FileManager.default.fileExists(atPath: painted(id, s).path) }
     /// Oublie les habillages : ils se referont à partir des photos.
     public func forgetPainting(_ id: UUID) throws { for s in [Capture.Shape.scanned, .straight] where hasPainting(id, s) { try FileManager.default.removeItem(at: painted(id, s)) } }
-    public func replace(photo i: Int, of id: UUID, with d: Data) throws { try write(d, to: photo(id, i)); try keepLocal(photo(id, i)) }
+    public func replace(photo i: Int, of id: UUID, with d: Data) throws { try forgetTour(id); try write(d, to: photo(id, i)); try keepLocal(photo(id, i)) }
     /// Photos gardées mais pas encore posées : le calcul a été interrompu.
     public func awaitsPainting(_ id: UUID, _ s: Capture.Shape = .scanned) -> Bool { !hasPainting(id, s) && viewpoints(id, s).count >= Painter.few }
     /// Les images d'abord : l'habillage n'existe que s'il est entier.

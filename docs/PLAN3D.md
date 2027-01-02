@@ -1,6 +1,6 @@
 # Plan 3D et mètre
 
-Onglet **Scanner**, sur un iPhone Pro (LiDAR). Plans et mesures gardés se retrouvent dans **Projets**. Tout reste sur l'iPhone.
+Onglet **Scanner**, sur un iPhone Pro (LiDAR). Plans et mesures gardés se retrouvent dans l'**Accueil**. Tout reste sur l'iPhone.
 
 ## Scanner un bâtiment
 
