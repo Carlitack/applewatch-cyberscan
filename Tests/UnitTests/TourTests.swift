@@ -34,7 +34,7 @@ final class TourTests: XCTestCase {
             for c in 0..<3 { off = max(off, abs(Int(want[c]) - Int(rgb[k + c]))) }
             if off > 50 { wrong += 1 }
         } }
-        XCTAssertLessThan(Double(wrong) / Double(seen), 0.08, "\(wrong) directions fausses sur \(seen)")
+        XCTAssertLessThan(Double(wrong) / Double(seen), 0.04, "\(wrong) directions fausses sur \(seen)")
     }
 
     /// Une seule photo : le reste prend des couleurs plausibles, jamais du noir.

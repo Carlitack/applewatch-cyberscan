@@ -3,11 +3,13 @@ import Foundation
 /// Endroit d'où l'on regarde tout autour de soi, et les photos qui s'y assemblent.
 public struct Station: Codable, Sendable, Equatable {
     public var center: V3, photos: [Int]
+    /// Autres photos prises tout près : elles ne servent qu'à boucher les petits trous.
+    public var spare: [Int]
     /// Part de la sphère photographiée, de 0 à 1. Le reste est flou.
     public var share: Double
     /// Première direction à montrer, comme `Walk.yaw`.
     public var yaw: Float
-    public init(center: V3, photos: [Int], share: Double, yaw: Float) { self.center = center; self.photos = photos; self.share = share; self.yaw = yaw }
+    public init(center: V3, photos: [Int], spare: [Int] = [], share: Double, yaw: Float) { self.center = center; self.photos = photos; self.spare = spare; self.share = share; self.yaw = yaw }
 }
 
 /// Visite en photos à 360° : de vraies photos, assemblées autour de quelques endroits. Rien n'y est inventé.
@@ -59,13 +61,13 @@ public struct Ring: Sendable, Equatable {
                 return V3(sin(a) * cos(t), sin(t), cos(a) * cos(t))
             }
         }
-        targets = turn(9, 0) + turn(6, 50) + [V3(0, 1, 0)] + turn(6, -50)
+        targets = turn(10, 0) + turn(8, 50) + [V3(0, 1, 0)] + turn(8, -50)
     }
     public var isComplete: Bool { done.count == targets.count }
     /// Point à viser : le plus proche, en finissant d'abord le tour commencé.
     public func next(from p: Pose) -> Int? {
         let look = -p.z
-        func cost(_ i: Int) -> Double { acos(max(-1, min(1, dot(look, targets[i])))) + (i < 9 ? 0 : i < 16 ? 1.5 : 3) }
+        func cost(_ i: Int) -> Double { acos(max(-1, min(1, dot(look, targets[i])))) + (i < 10 ? 0 : i < 19 ? 1.5 : 3) }
         return targets.indices.filter { !done.contains($0) }.min { cost($0) < cost($1) }
     }
     /// À chaque image. Vrai s'il faut prendre la photo maintenant.
@@ -76,7 +78,7 @@ public struct Ring: Sendable, Equatable {
         guard let last, t > last.time, t - last.time < 0.5 else { return false }
         func angle(_ a: V3, _ b: V3) -> Double { acos(max(-1, min(1, dot(a, b)))) }
         let look = -p.z
-        guard let i = targets.indices.filter({ !done.contains($0) }).min(by: { angle(look, targets[$0]) < angle(look, targets[$1]) }), angle(look, targets[i]) < 7 * .pi / 180 else { return false }
+        guard let i = targets.indices.filter({ !done.contains($0) }).min(by: { angle(look, targets[$0]) < angle(look, targets[$1]) }), angle(look, targets[i]) < 5 * .pi / 180 else { return false }
         let speed = max(angle(p.z, last.pose.z), angle(p.x, last.pose.x)) / (t - last.time)
         guard speed < 0.14 else { advice = .steady; return false }
         done.insert(i)
@@ -164,7 +166,9 @@ public enum Panorama {
             let p = cells.pick(c.center, views, within: near)
             guard let first = p.photos.first else { continue }
             let z = views[first].camera.pose.z
-            out.append(Station(center: c.center, photos: p.photos, share: p.share, yaw: Float(atan2(z.x, z.z))))
+            let used = Set(p.photos), far = views.map { norm($0.camera.pose.center - c.center) }
+            let spare = views.indices.filter { !used.contains($0) && far[$0] < near }.sorted { far[$0] < far[$1] }
+            out.append(Station(center: c.center, photos: p.photos, spare: Array(spare.prefix(30)), share: p.share, yaw: Float(atan2(z.x, z.z))))
         }
         return out
     }
@@ -267,14 +271,14 @@ public enum Panorama {
         let rgb: [UInt8], w: Int, h: Int, x: F3, y: F3, z: F3, o: F3, fx: Float, fy: Float, cx: Float, cy: Float, near: Float
         static let across = 32
         var low: [Float] = [], lw = 0, lh = 0
-        init?(_ v: Viewpoint, _ p: (rgb: [UInt8], width: Int, height: Int), from m: F3) {
+        init?(_ v: Viewpoint, _ p: (rgb: [UInt8], width: Int, height: Int), from m: F3, weight: Float) {
             guard p.width >= 2, p.height >= 2, p.rgb.count >= p.width * p.height * 3, v.width > 0 else { return nil }
             func f(_ a: V3) -> F3 { F3(Float(a.x), Float(a.y), Float(a.z)) }
             let c = v.camera, k = Double(p.width) / Double(v.width)
             rgb = p.rgb; w = p.width; h = p.height
             x = f(c.pose.x); y = f(c.pose.y); z = f(c.pose.z); o = m - f(c.pose.center)
             fx = Float(c.fx * k); fy = Float(c.fy * k); cx = Float((c.cx + 0.5) * k - 0.5); cy = Float((c.cy + 0.5) * k - 0.5)
-            near = 1 / (0.1 + length(o))
+            near = weight / (0.1 + length(o))
             lw = min(w, Self.across); lh = max(1, min(h, h * lw / w))
             low = [Float](repeating: 0, count: lw * lh * 3)
             var n = [Float](repeating: 0, count: lw * lh)
@@ -315,8 +319,8 @@ public enum Panorama {
         let gw = W / 8, gh = H / 8
         var light = Sheet(gw, gh, 3), sum = [Float](repeating: 0, count: gw * gh * 3), mass = [Float](repeating: 0, count: gw * gh), best = [Float](repeating: 0, count: W * H), fine = [Int16](repeating: 0, count: W * H * 3), count = 0
         let turnF = circle(W), tiltF = arc(H), turnG = circle(gw), tiltG = arc(gh)
-        for i in s.photos where views.indices.contains(i) {
-            guard let raw = picture(i), let p = Picture(views[i], raw, from: m) else { continue }
+        for (i, weight) in s.photos.map({ ($0, Float(1)) }) + s.spare.map({ ($0, Float(0.001)) }) where views.indices.contains(i) {
+            guard let raw = picture(i), let p = Picture(views[i], raw, from: m, weight: weight) else { continue }
             count += 1
             sum.withUnsafeMutableBufferPointer { v in mass.withUnsafeMutableBufferPointer { known in
                 nonisolated(unsafe) let v = v, known = known
