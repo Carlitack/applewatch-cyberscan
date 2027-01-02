@@ -48,7 +48,7 @@ jobs:
         part:
           - { nom: plan, choix: "--filter RefinerTests" }
           # Ces calculs d'image sont cinquante fois plus lents sans optimisation.
-          - { nom: visite, choix: "--filter TourTests", mode: "-c release -Xswiftc -enable-testing" }
+          - { nom: visite, choix: "--filter TourTests", mode: "-Xswiftc -O" }
           - { nom: photos, choix: "--filter PainterTests|QualityTests|DraftTests" }
           - { nom: scan, choix: "--filter FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests" }
           - { nom: outils, choix: "--filter FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests" }
