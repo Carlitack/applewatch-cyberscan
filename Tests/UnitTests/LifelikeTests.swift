@@ -4,7 +4,12 @@ import XCTest
 
 final class LifelikeTests: XCTestCase {
     private let id = UUID()
-    private var blots: [Lifelike.Blot] { (0..<500).map { i in Lifelike.Blot(F3(Float(i % 7), Float(i % 5) * 0.3, Float((i * 37) % 101) * 0.1), radius: 0.02, colour: SIMD3(UInt8(i % 256), 10, 20)) } }
+    private var blots: [Lifelike.Blot] {
+        (0..<500).map { (i: Int) -> Lifelike.Blot in
+            let x = Float(i % 7), y = Float(i % 5) * 0.3, far = (i * 37) % 101, z = Float(far) * 0.1
+            return Lifelike.Blot(F3(x, y, z), radius: 0.02, colour: SIMD3<UInt8>(UInt8(i % 256), 10, 20))
+        }
+    }
 
     func testReadsWhatItWritesAndRefusesTheRest() throws {
         let d = Lifelike.data(scan: id, blots), v = try Lifelike(data: d)
