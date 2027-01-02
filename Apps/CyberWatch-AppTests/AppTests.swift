@@ -136,7 +136,17 @@ final class AppTests: XCTestCase {
         let image = try XCTUnwrap(q.image(BlotPainter.look(from: w.eye, yaw: w.yaw, pitch: -0.3, size: SIMD2(440, 900)))), shown = XCTAttachment(image: UIImage(cgImage: image))
         shown.name = "visite-realiste.png"; shown.lifetime = .keepAlways
         add(shown)
-        XCTAssertGreaterThan(try middle(image).max() ?? 0, 60, "la visite est vide")
+        // La pièce d'essai a des trous : on regarde toute l'image, pas un seul point.
+        let d = try XCTUnwrap(image.dataProvider?.data) as Data
+        var lit = 0, red = 0, green = 0
+        for k in stride(from: 0, to: d.count, by: 4) {
+            let g = Int(d[k + 1]), r = Int(d[k + 2])
+            if max(g, r) > 100 { lit += 1 }
+            if r > 150, g < 80 { red += 1 }
+            if g > 150, r < 80 { green += 1 }
+        }
+        let all = d.count / 4
+        XCTAssertGreaterThan(lit, all * 3 / 10, "la visite est vide"); XCTAssertGreaterThan(red, all / 50, "le sol manque"); XCTAssertGreaterThan(green, all / 10, "les murs manquent")
         m.turn(left: 1); m.advance()
         XCTAssertNotEqual(m.walk?.yaw, w.yaw)
         XCTAssertGreaterThan(simd_distance(m.walk?.feet ?? w.feet, w.feet), 0.1, "on n'avance pas")
