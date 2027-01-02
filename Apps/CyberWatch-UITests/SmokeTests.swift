@@ -46,7 +46,7 @@ final class SmokeTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         open("Scanner"); shot("02-scanner")
         open("Outils"); shot("04-outils")
-        for (i, (tool, title)) in [("Niveau", "Niveau"), ("Détecteur de métal", "Détecteur de métal"), ("Sonomètre", "Sonomètre"), ("Vibrations", "Vibrations"), ("Baromètre", "Baromètre"), ("Boussole", "Boussole"), ("Mesures gardées", "Mesures gardées"), ("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
+        for (i, (tool, title)) in [("Niveau", "Niveau"), ("Détecteur de métal", "Détecteur de métal"), ("Sonomètre", "Sonomètre"), ("Vibrations", "Vibrations"), ("Baromètre", "Baromètre"), ("Boussole", "Boussole"), ("Podomètre", "Podomètre"), ("Secousse", "Secousse"), ("Balayage", "Balayage"), ("Retour au point", "Retour au point"), ("Mesures gardées", "Mesures gardées"), ("Radar Bluetooth", "Radar"), ("Réglages", "Réglages"), ("Diagnostic", "Diagnostic")].enumerated() {
             for _ in 0..<3 where !(app.staticTexts[tool].firstMatch.exists && app.staticTexts[tool].firstMatch.isHittable) { app.swipeUp() }
             app.staticTexts[tool].firstMatch.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), tool)
@@ -474,7 +474,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 20))
         app.buttons["Terminer"].tap()
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
-        XCTAssertTrue(volume.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
+        XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 240), "le scan ne s'ouvre pas sur son plan 3D"); sleep(2); shot("81b-scan3d-ouvert")
+        app.buttons["Scan"].firstMatch.tap()
+        XCTAssertTrue(volume.waitForExistence(timeout: 60), "le scan ne s'ouvre pas")
         for look in ["Photos", "Couleurs", "Relief", "Points"] {
             app.buttons[look].tap()
             var isDrawn = false
@@ -577,7 +579,11 @@ final class SmokeTests: XCTestCase {
         app.buttons["Réunir avec un autre scan"].tap()
         XCTAssertTrue(app.navigationBars["Réunir deux scans"].waitForExistence(timeout: 20)); shot("89-reunir-choix")
         app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["0 sur 2"].waitForExistence(timeout: 60)); sleep(2)
+        // L'app place les deux scans d'après les murs, ou demande deux points.
+        let alone = app.buttons["Placer moi-même"], none = app.staticTexts["0 sur 2"]
+        for _ in 0..<90 where !alone.exists && !none.exists { sleep(1) }
+        if alone.exists { sleep(1); shot("89a-reunir-seul"); alone.tap() }
+        XCTAssertTrue(none.waitForExistence(timeout: 30)); sleep(2)
         touch(copy, until: app.staticTexts["1 sur 2"], "le premier point n'est pas pris"); shot("89b-reunir-points")
     }
 

@@ -12,6 +12,22 @@ final class InstrumentTests: XCTestCase {
         XCTAssertEqual(LevelMath.angle([0, 0, -1], [0, sin(0.05), -cos(0.05)]), 0.05 * 180 / .pi, accuracy: 1e-6)
         XCTAssertEqual(LevelMath.angle([0, 0, 0], [0, 0, -1]), 0)
     }
+    func testKnocksAreCountedOnceAndGiveARhythm() throws {
+        // Un coup toutes les demi-secondes, qui rebondit en s'éteignant.
+        func count(_ at: [Double], _ c: KnockCounter) -> (KnockCounter, Int) {
+            var c = c, n = 0
+            for i in 0..<600 {
+                let t = Double(i) / 100, near = at.last { $0 <= t }.map { t - $0 } ?? 9
+                if c.add(near < 0.1 ? 0.4 * exp(-near * 30) * abs(cos(near * 200)) + 0.005 : 0.005, at: t) { n += 1 }
+            }
+            return (c, n)
+        }
+        let (even, n) = count([1, 1.5, 2, 2.5, 3, 3.5], KnockCounter(threshold: 0.08))
+        XCTAssertEqual(n, 6); XCTAssertEqual(even.knocks.count, 6); XCTAssertEqual(even.strongest, 0.405, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(even.rhythm), 120, accuracy: 2)
+        XCTAssertNil(count([1, 1.3, 2.9, 3.2, 5], KnockCounter(threshold: 0.08)).0.rhythm, "des coups irréguliers n'ont pas de rythme")
+        XCTAssertEqual(count([1, 2], KnockCounter(threshold: 1.2)).1, 0, "trop faibles pour une secousse")
+    }
     /// Passe au-dessus de pièces posées aux instants donnés, chacune d'un écart de `high`.
     private func sweep(_ at: [Double], high: Double = 40, seconds: Double = 10) -> [Double] {
         var s = MetalScan(rate: 50), found: [Double] = []

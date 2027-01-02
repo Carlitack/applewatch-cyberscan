@@ -8,6 +8,8 @@ import UIKit
 enum HouseLook {
     private static var made: [Dollhouse.Matter: SCNMaterial] = [:]
     private static var pictures: [Dollhouse.Matter: CGImage] = [:]
+    private static var raw: [Dollhouse.Matter: [UInt8]] = [:]
+    private static var tinted: [String: SCNMaterial] = [:]
 
     /// Seulement ce qui est montré : une matière jamais choisie ne coûte rien.
     static func prepare(_ used: Set<Dollhouse.Matter>) async {
@@ -20,11 +22,23 @@ enum HouseLook {
             return out
         }
         for m in new {
-            if let p = pixels[m], let i = image(p) { pictures[m] = i }
+            if let p = pixels[m], let i = image(p) { pictures[m] = i; raw[m] = p }
             made[m] = material(m)
         }
     }
     static func look(_ m: Dollhouse.Matter) -> SCNMaterial { made[m] ?? material(m) }
+    /// La même matière, dans la vraie couleur du meuble ou du sol.
+    static func look(_ m: Dollhouse.Matter, _ hue: V3?) -> SCNMaterial {
+        guard let hue else { return look(m) }
+        // Au centième près, l'œil ne voit pas de différence : deux chaises pareilles partagent leur matière.
+        let h = (hue * 64).rounded(.toNearestOrEven) / 64, key = "\(m.rawValue) \(h.x) \(h.y) \(h.z)"
+        if let s = tinted[key] { return s }
+        guard let s = look(m).copy() as? SCNMaterial else { return look(m) }
+        if let p = raw[m] { s.diffuse.contents = image(Grain.tinted(p, m, h)) } else { s.diffuse.contents = UIColor(red: h.x, green: h.y, blue: h.z, alpha: 1) }
+        if tinted.count > 80 { tinted = [:] }
+        tinted[key] = s
+        return s
+    }
     /// Ombre calculée d'avance : nette sur tous les écrans, là où l'effet d'Apple laisse des bords en escalier.
     private static func shade() -> SCNMaterial {
         let p = Grain.shade(), n = Int(Double(p.count / 4).squareRoot()), s = SCNMaterial()
@@ -297,7 +311,7 @@ final class HouseModel: NSObject, UIGestureRecognizerDelegate {
         let spots = p.uvs.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }, corners = p.triangles.withUnsafeBytes { (r: UnsafeRawBufferPointer) in Data(r) }
         let g = SCNGeometry(sources: [source(points, .vertex, 3, MemoryLayout<F3>.stride), source(normals, .normal, 3, MemoryLayout<F3>.stride), source(spots, .texcoord, 2, MemoryLayout<SIMD2<Float>>.stride)],
                             elements: [SCNGeometryElement(data: corners, primitiveType: .triangles, primitiveCount: p.triangles.count / 3, bytesPerIndex: 4)])
-        g.materials = [HouseLook.look(p.matter)]
+        g.materials = [HouseLook.look(p.matter, p.hue)]
         let n = SCNNode(geometry: g)
         n.castsShadow = p.matter != .glass && p.matter != .shade && p.layer != .ceilings && !(isInside && p.layer != .furniture)
         if p.layer == .ceilings { n.categoryBitMask |= ceilingMask }

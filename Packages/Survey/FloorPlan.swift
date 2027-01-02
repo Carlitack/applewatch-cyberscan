@@ -115,6 +115,10 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         /// Place sur le plan, puis hauteur au-dessus du premier niveau.
         public func spot(_ p: V3) -> V3 { V3(p.x * cos(turn) - p.z * sin(turn) - corner.x, p.x * sin(turn) + p.z * cos(turn) - corner.z, p.y - corner.y) }
     }
+    /// Couleurs vues pendant le scan, si elles ont été relevées.
+    public var hues: Hues?
+    /// Le relevé d'origine, dans le repère de `mount`.
+    var scanned: Shape { surveyed }
     /// Erreur d'échelle supposée au départ, et celle déduite des vraies mesures.
     public private(set) var prior = Bias.unknown
     public private(set) var bias = Bias.unknown
@@ -232,7 +236,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
 
     // MARK: Fichiers
 
-    private enum Key: String, CodingKey { case surveyed, precision, reliefs, ceilings, checks, prior, edits, place, mount }
+    private enum Key: String, CodingKey { case surveyed, precision, reliefs, ceilings, checks, prior, edits, place, mount, hues }
     /// Plans enregistrés avant les vraies mesures multiples.
     private enum OldKey: String, CodingKey { case walls, openings, items, rooms, reference }
     /// Seul le plan scanné est gardé, avec ce qui permet de l'ajuster : le reste se recalcule.
@@ -243,6 +247,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
         if !ceilings.isEmpty { try c.encode(ceilings, forKey: .ceilings) }
         try c.encodeIfPresent(place, forKey: .place)
         try c.encodeIfPresent(mount, forKey: .mount)
+        try c.encodeIfPresent(hues, forKey: .hues)
     }
     public init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
@@ -256,6 +261,7 @@ public struct FloorPlan: Codable, Sendable, Equatable {
             edits = (try? c.decodeIfPresent(Edits.self, forKey: .edits)) ?? Edits()
             place = (try? c.decodeIfPresent(Georeference.self, forKey: .place)) ?? nil
             mount = (try? c.decodeIfPresent(Mount.self, forKey: .mount)) ?? nil
+            hues = (try? c.decodeIfPresent(Hues.self, forKey: .hues)) ?? nil
         } else {
             let o = try d.container(keyedBy: OldKey.self)
             surveyed = Shape(walls: try o.decode([Wall].self, forKey: .walls), openings: try o.decode([Opening].self, forKey: .openings), items: try o.decode([Item].self, forKey: .items), rooms: try o.decode([Room].self, forKey: .rooms))

@@ -61,6 +61,10 @@ struct ToolsView: View {
                 NavigationRow(title: "Vibrations", detail: "Force et fréquence d'une machine", symbol: "waveform.path") { VibrationView() }
                 NavigationRow(title: "Baromètre", detail: "Hauteur entre deux étages, météo", symbol: "barometer") { PressureView() }
                 NavigationRow(title: "Boussole", detail: "Cap et visée à la caméra", symbol: "location.north.line") { CompassView() }
+                NavigationRow(title: "Podomètre", detail: "Pas, distance, semaine et trajet", symbol: "figure.walk") { StepView() }
+                NavigationRow(title: "Secousse", detail: "Coups, force et rythme", symbol: "iphone.radiowaves.left.and.right") { ShakeView() }
+                NavigationRow(title: "Balayage", detail: "Balises et caméras Bluetooth d'une pièce", symbol: "sensor.tag.radiowaves.forward") { SweepView() }
+                NavigationRow(title: "Retour au point", detail: "Une flèche vers votre voiture ou l'entrée", symbol: "mappin.and.ellipse") { WaypointView() }
                 NavigationRow(title: "Mesures gardées", detail: "Partager en image ou en tableau", symbol: "tray") { JournalView() }
             }
             NavigationRow(title: "Radar Bluetooth", detail: "Appareils proches, retrouver un objet", symbol: "dot.radiowaves.left.and.right") { BluetoothView() }

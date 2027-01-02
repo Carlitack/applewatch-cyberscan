@@ -37,7 +37,13 @@ struct HouseView: View {
     @State private var shot: MarkupShot?
     @State private var augmented: URL?
 
-    private var plan: FloorPlan? { app.survey.building(building)?.plan }
+    /// Meubles et sols dans les couleurs du scan, ou dans celles de la maquette.
+    @AppStorage("plan.hues") private var showsHues = true
+    private var plan: FloorPlan? {
+        var p = app.survey.building(building)?.plan
+        if !showsHues { p?.hues = nil }
+        return p
+    }
     private struct Key: Equatable { var plan: FloorPlan?, storey: Int? }
 
     var body: some View {
@@ -56,6 +62,7 @@ struct HouseView: View {
             ToolbarItem(placement: .primaryAction) { share }
         }
         .task(id: Key(plan: plan, storey: storey)) { model.isFramed = true; if let p = plan { await model.show(p, storey: storey) } }
+        .task { await app.survey.colour(building) }
         .onChange(of: kept, initial: true) { model.kept = kept }
         .onAppear { model.onMove = { id, p in edit { $0.move(item: id, to: p) } } }
         .quickLookPreview($augmented)
@@ -93,6 +100,7 @@ struct HouseView: View {
                 Toggle("Meubles", systemImage: "sofa", isOn: $model.showsFurniture)
                 Toggle("Portes", systemImage: "door.left.hand.closed", isOn: $model.showsDoors)
                 Toggle("Murs", systemImage: "square.split.2x1", isOn: $model.showsWalls)
+                if app.survey.building(building)?.plan.hues != nil { Toggle("Vraies couleurs", systemImage: "paintpalette", isOn: $showsHues) }
                 Toggle("Plafond", systemImage: "rectangle.tophalf.filled", isOn: $model.showsCeilings)
                 if !kept.isEmpty { Toggle("Mesures gardées", systemImage: "ruler", isOn: $model.showsKept) }
             } label: { round("square.3.layers.3d", false) }.accessibilityLabel("Couches")

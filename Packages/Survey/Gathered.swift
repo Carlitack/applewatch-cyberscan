@@ -5,7 +5,7 @@ import Foundation
 extension RoomScan {
     /// Assez de murs pour dessiner une pièce.
     public var isLaid: Bool { surfaces.filter(\.isWall).count >= 3 }
-    private var weight: Int { surfaces.count + objects.count }
+    var weight: Int { surfaces.count + objects.count }
     /// Rectangle au sol qui contient les murs, et hauteur du sol.
     private var ground: (low: V2, high: V2, level: Double)? {
         let walls = surfaces.filter(\.isWall)
@@ -19,7 +19,7 @@ extension RoomScan {
         return (low, high, level)
     }
     /// Vrai si les deux relevés montrent le même endroit, et pas deux pièces voisines.
-    private func isSamePlace(_ o: RoomScan) -> Bool {
+    func isSamePlace(_ o: RoomScan) -> Bool {
         guard let a = ground, let b = o.ground, abs(a.level - b.level) < 1.5 else { return false }
         let e = pointwiseMin(a.high, b.high) - pointwiseMax(a.low, b.low)
         guard e.x > 0, e.y > 0 else { return false }
@@ -53,6 +53,7 @@ extension SurveyArchive {
     var draftRooms: URL { draftFolder.appending(path: "pieces.json") }
     func keptRooms(_ id: UUID) -> URL { skin(id).deletingLastPathComponent().appending(path: "pieces.json") }
     public func save(draftRooms r: [RoomScan]) throws { try write(JSONEncoder().encode(r), to: draftRooms) }
+    func save(keptRooms r: [RoomScan], for id: UUID) throws { try write(JSONEncoder().encode(r), to: keptRooms(id)) }
     public func loadDraftRooms() -> [RoomScan] { rooms(draftRooms) }
     public func loadKeptRooms(_ id: UUID) -> [RoomScan] { rooms(keptRooms(id)) }
     private func rooms(_ u: URL) -> [RoomScan] { (try? JSONDecoder().decode([RoomScan].self, from: Data(contentsOf: u))) ?? [] }

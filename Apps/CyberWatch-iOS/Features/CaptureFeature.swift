@@ -136,13 +136,16 @@ extension Capture {
 }
 
 struct CaptureRow: View {
+    @Environment(AppModel.self) private var app
     let capture: Capture, thumbnail: URL
     var body: some View {
         HStack(spacing: 14) {
             Group {
-                if let i = UIImage(contentsOfFile: thumbnail.path) { Image(uiImage: i).resizable().scaledToFill() }
+                // La maquette dit mieux de quelle pièce il s'agit que la photo du scan.
+                if let p = app.survey.building(capture.id)?.plan { PlanPicture(id: capture.id, plan: p) }
+                else if let i = UIImage(contentsOfFile: thumbnail.path) { Image(uiImage: i).resizable().scaledToFill() }
                 else { Image(systemName: "cube.transparent").font(.title).foregroundStyle(CW.tint) }
-            }.frame(width: 76, height: 76).background(CW.background).clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
+            }.frame(width: 104, height: 84).background(CW.background).clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(capture.name).font(.headline).lineLimit(2)
                 Text(capture.dimensions).font(.subheadline.monospacedDigit()).foregroundStyle(CW.ink)
@@ -191,7 +194,12 @@ struct CaptureView: View {
     @State private var isDeveloping = false
     @State private var isFilming = false
     @State private var isLight = false
-    @State private var side = Side.scan
+    /// Le plan d'abord, quand il existe : c'est lui qui montre le mieux la pièce.
+    @State private var chosen: Side?
+    private var side: Side { chosen ?? (app.survey.building(id) == nil ? .scan : .plan) }
+    /// Un autre scan de la même pièce, trouvé par l'app.
+    @State private var twin: Capture?
+    @State private var isUniting = false
     /// Type de mesure et coupe : utiles de temps en temps, rangés le reste du temps.
     @AppStorage("scanAdvanced") private var isAdvanced = false
     @AppStorage(Backdrop.key) private var backdrop = Backdrop.system.rawValue
@@ -201,11 +209,32 @@ struct CaptureView: View {
             Group { if side == .plan { plan(c) } else { content(c) } }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isInside {
-                        Picker("Vue", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                        Picker("Vue", selection: Binding { side } set: { chosen = $0 }) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(CW.background)
+                        if let twin { same(c, twin) }
                     }
                 }
+                // Le choix ne change pas tout seul si le plan arrive pendant qu'on regarde.
+                .onAppear { if chosen == nil { chosen = side } }
+                .task { await findTwin(c) }
+                .fullScreenCover(isPresented: $isUniting, onDismiss: { if app.survey.capture(id) != nil { twin = nil } }) { NavigationStack { JoinView(c, with: twin) } }
         } else { ContentUnavailableView("Scan supprimé", systemImage: "cube.transparent").background(CW.background) }
+    }
+    private func same(_ c: Capture, _ o: Capture) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "square.on.square").font(.title3).foregroundStyle(CW.tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) { Text("Même pièce que « \(o.name) »").font(.subheadline.bold()).lineLimit(2); Text("Réunis, les deux scans se complètent.").font(.caption).foregroundStyle(CW.secondary) }
+            Spacer(minLength: 0)
+            Button("Réunir") { isUniting = true }.buttonStyle(.borderedProminent)
+            Button("Ignorer", systemImage: "xmark") { app.survey.settle(c, o); twin = nil }.labelStyle(.iconOnly).foregroundStyle(CW.secondary)
+        }.padding(12).background(CW.surface, in: .rect(cornerRadius: 16)).padding(.horizontal).padding(.bottom, 8)
+    }
+    /// Après l'amélioration du scan, qui a besoin de tout l'iPhone.
+    private func findTwin(_ c: Capture) async {
+        repeat { try? await Task.sleep(for: .seconds(4)) } while !Task.isCancelled && app.survey.improving != nil
+        guard !Task.isCancelled, twin == nil else { return }
+        let found = await app.survey.twin(of: c)
+        if !Task.isCancelled { withAnimation { twin = found } }
     }
     /// La pièce en volume : murs, portes et meubles reconnus pendant le scan, à mesurer et à retoucher.
     @ViewBuilder private func plan(_ c: Capture) -> some View {
@@ -216,7 +245,7 @@ struct CaptureView: View {
             } description: {
                 Text(c.voxel < 0.008 ? "Un objet seul n'a pas de murs. Scannez une pièce pour obtenir son plan." : "Les murs et les meubles de ce scan n'ont pas été gardés, ou pas reconnus. Complétez-le en visant chaque mur, du sol au plafond : le plan se fera à la fin.")
             } actions: {
-                if c.voxel >= 0.008, app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { side = .scan; complete(c) }.buttonStyle(.borderedProminent) }
+                if c.voxel >= 0.008, app.survey.archive.canExtend(id) { Button("Compléter ce scan", systemImage: "plus.viewfinder") { chosen = .scan; complete(c) }.buttonStyle(.borderedProminent) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(CW.background)
             .navigationTitle(c.name).navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)

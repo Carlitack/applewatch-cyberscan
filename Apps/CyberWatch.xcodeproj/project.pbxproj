@@ -637,7 +637,7 @@
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, photographier ce que vous notez, et viser avec le niveau et la boussole. Les photos restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Mesurer le niveau sonore, sans rien enregistrer, et garder un mémo vocal dans une note quand vous le demandez. Il reste sur cet iPhone.";
-				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages, pendant un scan ou avec l'outil Baromètre.";
+				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages, pendant un scan ou avec l'outil Baromètre, et compter vos pas avec le podomètre.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};
@@ -667,7 +667,7 @@
 				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription" = "Vous situer sur la carte, vous guider, enregistrer vos trajets, et noter l'endroit d'un scan si vous le demandez.";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "Scanner et mesurer avec le LiDAR, photographier ce que vous notez, et viser avec le niveau et la boussole. Les photos restent sur cet iPhone.";
 				"INFOPLIST_KEY_NSMicrophoneUsageDescription" = "Mesurer le niveau sonore, sans rien enregistrer, et garder un mémo vocal dans une note quand vous le demandez. Il reste sur cet iPhone.";
-				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages, pendant un scan ou avec l'outil Baromètre.";
+				"INFOPLIST_KEY_NSMotionUsageDescription" = "Estimer au baromètre la hauteur entre deux étages, pendant un scan ou avec l'outil Baromètre, et compter vos pas avec le podomètre.";
 				"INFOPLIST_KEY_NSFaceIDUsageDescription" = "Déverrouiller l’app.";
 			};
 		};

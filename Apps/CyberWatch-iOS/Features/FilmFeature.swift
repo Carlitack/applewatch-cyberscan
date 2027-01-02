@@ -196,14 +196,14 @@ extension Dollhouse {
         return Studio(scene: scene, camera: camera, low: h.bounds.min, high: h.bounds.max, watch: watch)
     }
     /// Image de la maquette pour un document, sans passer par l'écran.
-    @MainActor static func picture(_ plan: FloorPlan, size: CGSize) async -> UIImage? {
+    @MainActor static func picture(_ plan: FloorPlan, size: CGSize, on ground: UIColor = .white) async -> UIImage? {
         guard !plan.rooms.isEmpty else { return nil }
         let s = await studio(plan, storey: nil, isInside: false), m = (s.low + s.high) / 2, wide = s.high - s.low
         let half = tan(Film.field / 2 * .pi / 180), ratio = Float(size.width / size.height), far = max(wide.z / 2, wide.x / 2 / ratio) / half * 1.12 + wide.y
         let eye = m + simd_normalize(F3(0.34, 1.15, 0.8)) * far
         s.look(Film.Shot(eye: eye, target: m))
         s.watch?.settle(from: eye)
-        s.scene.background.contents = UIColor.white
+        s.scene.background.contents = ground
         SCNTransaction.flush()
         return s.renderer().snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
     }

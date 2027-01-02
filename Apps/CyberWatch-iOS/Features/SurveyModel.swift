@@ -237,9 +237,44 @@ final class SurveyModel {
         do { try await Task.detached(priority: .userInitiated) { try archive.save(c, skin, joining: a, b, m.motion) }.value }
         catch { try? archive.deleteCapture(c.id); report("Le scan réuni n'a pas pu être gardé : \(error.localizedDescription)"); return false }
         if let t = SkinScene.thumbnail(skin) { try? archive.save(thumbnail: t, for: c.id) }
+        // Un seul plan 3D pour les deux, avec les meubles vus dans l'un ou l'autre.
+        let plan = await Task.detached(priority: .userInitiated) { () -> FloorPlan? in
+            let rooms = ((try? archive.unite(rooms: a, b, m.motion, for: c.id)) ?? []).filter(\.isLaid)
+            return rooms.isEmpty ? nil : FloorPlan(scans: rooms, place: a.place)
+        }.value
+        if let plan { store(Building(id: c.id, name: c.name, createdAt: c.createdAt, plan: plan)) }
         captures.insert(c, at: 0)
+        settle(a, b)
         if archive.awaitsPainting(c.id) { await dress(c, skin) }
         return true
+    }
+
+    /// Donne au plan d'un scan les vraies couleurs de ses meubles et de ses sols. Fait une fois.
+    func colour(_ id: UUID) async {
+        guard let c = capture(id), let p = building(id)?.plan, p.hues == nil else { return }
+        let archive = archive
+        let found = await Task.detached(priority: .userInitiated) { (try? archive.loadSkin(c.id, c.shape)).flatMap { p.hues(from: $0, turn: Double(c.turn ?? 0)) } }.value
+        // Le plan a pu être retouché pendant le calcul : seules les couleurs s'ajoutent.
+        if let found { change(id) { $0.plan.hues = found } }
+    }
+
+    // MARK: Scans d'une même pièce
+
+    /// Paires déjà réunies ou refusées : l'app n'en reparle plus.
+    private func pair(_ a: Capture, _ b: Capture) -> String { [a.id.uuidString, b.id.uuidString].sorted().joined(separator: "+") }
+    func settle(_ a: Capture, _ b: Capture) {
+        let d = UserDefaults.standard
+        d.set((d.stringArray(forKey: "scans.settled") ?? []).suffix(400) + [pair(a, b)], forKey: "scans.settled")
+    }
+    /// Un autre scan qui montre la même pièce. Cherché une fois, parmi les plus récents.
+    func twin(of c: Capture) async -> Capture? {
+        guard c.voxel >= 0.008, !archive.isRetouched(c.id) else { return nil }
+        let past = Set(UserDefaults.standard.stringArray(forKey: "scans.settled") ?? [])
+        let others = Array(captures.filter { $0.id != c.id && $0.voxel >= 0.008 && !archive.isRetouched($0.id) && !past.contains(pair(c, $0)) }.prefix(5))
+        let archive = archive, search = Task.detached(priority: .utility) { try archive.twin(of: c, among: others)?.other }
+        let found = await withTaskCancellationHandler { try? await search.value } onCancel: { search.cancel() }
+        if !Task.isCancelled, found == nil { for o in others { settle(c, o) } }
+        return found
     }
     func deleteCapture(_ id: UUID) { services.attempt { try archive.deleteCapture(id); captures.removeAll { $0.id == id } } }
 

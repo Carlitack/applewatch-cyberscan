@@ -23,6 +23,8 @@ public struct Dollhouse: Sendable {
         public var screen: Screen?
         /// Trois points par triangle, en mètres. `uvs` : en mètres aussi, le long de la surface.
         public var positions: [F3], normals: [F3], uvs: [SIMD2<Float>], triangles: [UInt32]
+        /// Vraie couleur, vue pendant le scan. Vide : celle de la matière.
+        public var hue: V3? = nil
     }
     public private(set) var pieces: [Piece] = []
     /// Épaisseur dessinée pour un mur dont l'autre côté n'a pas été scanné.
@@ -32,20 +34,28 @@ public struct Dollhouse: Sendable {
         for s in plan.storeys where storey == nil || s == storey {
             var floors = Shaper(), ceilings = Shaper(), shades = Shaper()
             for r in plan.rooms where r.storey == s {
-                floors.sheet(plan.floor(of: r), r.outline, y: r.base)
-                Rampart(plan, r).build(into: &self, &floors, &shades)
+                // Un sol choisi à la main l'emporte sur celui du scan.
+                if let hue = plan.hues?.floors[r.id], plan.decor(of: r.id).floor == nil {
+                    var own = Shaper()
+                    own.sheet(plan.floor(of: r), r.outline, y: r.base)
+                    Rampart(plan, r).build(into: &self, &own, &shades)
+                    take(own, .floors, s, owner: r.id) { _ in hue }
+                } else {
+                    floors.sheet(plan.floor(of: r), r.outline, y: r.base)
+                    Rampart(plan, r).build(into: &self, &floors, &shades)
+                }
             }
             take(floors, .floors, s); take(shades, .shades, s)
             let t = plan.ceilingTriangles(storey: s)
             for i in stride(from: 0, to: t.count, by: 3) { ceilings.triangle(.ceiling, t[i], t[i + 1], t[i + 2]) }
             take(ceilings, .ceilings, s)
             let items = plan.items.filter { $0.storey == s }
-            for i in items { take(Furniture(i, plan, among: items).shape(), .furniture, s, owner: i.id) }
+            for i in items { take(Furniture(i, plan, among: items).shape(), .furniture, s, owner: i.id) { m in plan.hues?.items[i.id].flatMap { m.hue($0, i.kind) } } }
         }
     }
     init(empty: Void) {}
-    mutating func take(_ s: Shaper, _ l: Layer, _ storey: Int, owner: UUID? = nil, outward: V3? = nil, screen: Screen? = nil) {
-        for m in Matter.allCases { if let p = s.parts[m], !p.triangles.isEmpty { pieces.append(Piece(layer: l, matter: m, storey: storey, owner: owner, outward: outward, screen: screen, positions: p.positions, normals: p.normals, uvs: p.uvs, triangles: p.triangles)) } }
+    mutating func take(_ s: Shaper, _ l: Layer, _ storey: Int, owner: UUID? = nil, outward: V3? = nil, screen: Screen? = nil, hue: (Matter) -> V3? = { _ in nil }) {
+        for m in Matter.allCases { if let p = s.parts[m], !p.triangles.isEmpty { pieces.append(Piece(layer: l, matter: m, storey: storey, owner: owner, outward: outward, screen: screen, positions: p.positions, normals: p.normals, uvs: p.uvs, triangles: p.triangles, hue: hue(m))) } }
     }
 
     /// Carrelage là où il y a de l'eau, parquet ailleurs : le scan ne dit pas la nature du sol.

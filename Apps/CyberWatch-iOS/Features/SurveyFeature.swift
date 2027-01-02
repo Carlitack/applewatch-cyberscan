@@ -53,12 +53,30 @@ struct ProjectsView: View {
     }
 }
 
+/// La maquette en petit. Le dessin à plat tient sa place le temps de la calculer.
+struct PlanPicture: View {
+    let id: UUID, plan: FloorPlan
+    @State private var image: UIImage?
+    private static var made: [UUID: (plan: FloorPlan, image: UIImage)] = [:]
+    var body: some View {
+        Group {
+            if let image { Image(uiImage: image).resizable().scaledToFill() }
+            else { PlanCanvas(plan: plan, storey: plan.storeys.first ?? 0, style: .thumbnail) }
+        }
+        .task(id: plan) {
+            if let m = Self.made[id], m.plan == plan { image = m.image; return }
+            guard let i = await Dollhouse.picture(plan, size: CGSize(width: 312, height: 252), on: .clear), !Task.isCancelled else { return }
+            if Self.made.count > 40 { Self.made = [:] }
+            Self.made[id] = (plan, i); image = i
+        }
+    }
+}
+
 private struct ProjectRow: View {
     let building: Building
     var body: some View {
         HStack(spacing: 14) {
-            PlanCanvas(plan: building.plan, storey: building.plan.storeys.first ?? 0, style: .thumbnail)
-                .frame(width: 76, height: 76).background(CW.background, in: .rect(cornerRadius: 12)).accessibilityHidden(true)
+            PlanPicture(id: building.id, plan: building.plan).frame(width: 104, height: 84).background(CW.background).clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(building.name).font(.headline).lineLimit(2)
                 Text(building.plan.summary).font(.subheadline.monospacedDigit()).foregroundStyle(CW.ink)

@@ -6,7 +6,7 @@ import SwiftUI
 
 @Observable
 final class PressureModel {
-    struct Stop: Identifiable { let id = UUID(), number: Int, height: Double }
+    struct Stop: Identifiable { let id = UUID(); let number: Int; let height: Double }
     private(set) var pressure: Double?
     private(set) var altitude = 0.0
     private(set) var zero = 0.0
