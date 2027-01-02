@@ -28,11 +28,11 @@ final class TourTests: XCTestCase {
         for y in stride(from: 4, to: h, by: 8) { for x in stride(from: 4, to: w, by: 8) {
             let u: Double = (Double(x) + 0.5) / Double(w) - 0.5, v: Double = 0.5 - (Double(y) + 0.5) / Double(h)
             let lo: Double = u * 2 * Double.pi, la: Double = v * Double.pi
-            let way = V3(sin(lo) * cos(la), sin(la), -cos(lo) * cos(la)), want: [UInt8] = Self.room.hit(s.center, way).1, k = (y * w + x) * 3
+            let way = V3(sin(lo) * cos(la), sin(la), -cos(lo) * cos(la)), met = Self.room.hit(s.center, way), want: [UInt8] = Self.room.paint(s.center + way * met.0, met.1), k = (y * w + x) * 3
             seen += 1
             var off = 0
             for c in 0..<3 { off = max(off, abs(Int(want[c]) - Int(rgb[k + c]))) }
-            if off > 70 { wrong += 1 }
+            if off > 50 { wrong += 1 }
         } }
         XCTAssertLessThan(Double(wrong) / Double(seen), 0.08, "\(wrong) directions fausses sur \(seen)")
     }
@@ -60,9 +60,10 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(r.next(from: start), 0)
         XCTAssertFalse(r.wants(start, at: t), "première image : on ne sait pas encore si le téléphone est immobile")
         XCTAssertFalse(r.wants(pose(V3(0, 0, -1), V3(0.5, 0, 0)), at: 0.03)); XCTAssertEqual(r.advice, .back)
+        r = Ring(at: start)
         let fast = pose(V3(sin(0.05), 0, -cos(0.05)))
-        _ = r.wants(start, at: 0.06)
-        XCTAssertFalse(r.wants(fast, at: 0.09)); XCTAssertEqual(r.advice, .steady)
+        _ = r.wants(start, at: 0)
+        XCTAssertFalse(r.wants(fast, at: 0.03)); XCTAssertEqual(r.advice, .steady); XCTAssertTrue(r.done.isEmpty)
         t = 1
         for _ in r.targets {
             let i = try XCTUnwrap(r.next(from: pose(V3(0, 0, -1))))
