@@ -3,9 +3,20 @@ import SceneKit
 import Survey
 import SwiftUI
 
+/// Ce que commandent le doigt et les boutons d'une visite à pied.
+@MainActor
+protocol Walker: AnyObject {
+    func drag(_ t: CGSize, in size: CGSize)
+    func release()
+    func touch(_ p: CGPoint)
+    func advance()
+    func turn(left: Float)
+    func stop()
+}
+
 /// Visite à hauteur d'yeux d'un scan ou d'un plan.
 @Observable
-final class WalkModel {
+final class WalkModel: Walker {
     private(set) var isWalking = false
     private(set) var isPreparing = false
     var problem: String?
@@ -83,7 +94,7 @@ final class WalkModel {
 
 /// Par-dessus la vue 3D : un doigt pour regarder, une touche pour avancer.
 struct WalkPad: View {
-    let model: WalkModel
+    let model: any Walker
     var body: some View {
         GeometryReader { g in
             Color.clear.contentShape(.rect)
@@ -95,7 +106,8 @@ struct WalkPad: View {
 }
 
 struct WalkPanel: View {
-    let model: WalkModel
+    let model: any Walker
+    var leave: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Glissez pour regarder. Touchez le sol pour y aller.").font(.callout).foregroundStyle(CW.secondary)
@@ -104,7 +116,7 @@ struct WalkPanel: View {
                 button("Avancer d'un pas", "arrow.up") { model.advance() }
                 button("Tourner à droite", "arrow.turn.up.right") { model.turn(left: -.pi / 6) }
                 Spacer()
-                Button("Quitter") { model.stop() }.buttonStyle(.bordered).controlSize(.large).fixedSize().accessibilityLabel("Quitter la visite")
+                Button("Quitter") { model.stop(); leave() }.buttonStyle(.bordered).controlSize(.large).fixedSize().accessibilityLabel("Quitter la visite")
             }
         }.padding().background(CW.surface, in: .rect(cornerRadius: 22)).padding([.horizontal, .bottom])
     }

@@ -108,6 +108,41 @@ final class AppTests: XCTestCase {
         a.survey.deleteCapture(c.id); XCTAssertTrue(a.survey.captures.isEmpty)
     }
 
+    /// Visite réaliste : la tache la plus proche cache l'autre, puis on marche dans une pièce faite de taches.
+    func testLifelikeVisitIsDrawnAndWalked() async throws {
+        func middle(_ i: CGImage?) throws -> [Int] {
+            let i = try XCTUnwrap(i), d = try XCTUnwrap(i.dataProvider?.data) as Data, k = (i.height / 2 * i.width + i.width / 2) * 4
+            return [Int(d[k + 2]), Int(d[k + 1]), Int(d[k])]
+        }
+        let two = try Lifelike(data: Lifelike.data(scan: UUID(), [.init(F3(0, 0, -1), radius: 0.2, colour: SIMD3(255, 0, 0)), .init(F3(0, 0, -2), radius: 0.2, colour: SIMD3(0, 255, 0))])), p = try XCTUnwrap(BlotPainter(two))
+        func seen(from e: F3, yaw: Float) throws -> [Int] { p.set(order: two.order(from: e)); return try middle(p.image(BlotPainter.look(from: e, yaw: yaw, pitch: 0, size: SIMD2(64, 128)))) }
+        let front = try seen(from: .zero, yaw: 0), back = try seen(from: F3(0, 0, -3), yaw: .pi), away = try seen(from: .zero, yaw: .pi)
+        XCTAssertGreaterThan(front[0], 200, "\(front)"); XCTAssertLessThan(front[1], 60, "\(front)")
+        XCTAssertGreaterThan(back[1], 200, "\(back)"); XCTAssertLessThan(back[0], 60, "\(back)")
+        XCTAssertEqual(away, [0, 0, 0])
+
+        let a = try app(), v = Volume(voxel: 0.04), room = ExampleRoom()
+        for i in 0..<ExampleRoom.count { v.add(room.frame(i)) }
+        let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), file = URL.temporaryDirectory.appending(path: "essai.cwvisite")
+        let isKept = await a.survey.store(c, s, thumbnail: nil)
+        XCTAssertTrue(isKept)
+        try Lifelike.data(scan: c.id, zip(s.positions, s.colours).map { .init($0, radius: 0.025, colour: SIMD3($1.x, $1.y, $1.z)) }).write(to: file)
+        XCTAssertEqual(try a.survey.archive.take(lifelike: file), c.id)
+        let m = LifelikeModel()
+        await m.open(a.survey.archive, c.id)
+        XCTAssertTrue(m.isReady, m.problem ?? "")
+        let w = try XCTUnwrap(m.walk), whole = try Lifelike(data: Data(contentsOf: file)), q = try XCTUnwrap(BlotPainter(whole))
+        q.set(order: whole.order(from: w.eye))
+        let image = try XCTUnwrap(q.image(BlotPainter.look(from: w.eye, yaw: w.yaw, pitch: -0.3, size: SIMD2(440, 900)))), shown = XCTAttachment(image: UIImage(cgImage: image))
+        shown.name = "visite-realiste.png"; shown.lifetime = .keepAlways
+        add(shown)
+        XCTAssertGreaterThan(try middle(image).max() ?? 0, 60, "la visite est vide")
+        m.turn(left: 1); m.advance()
+        XCTAssertNotEqual(m.walk?.yaw, w.yaw)
+        XCTAssertGreaterThan(simd_distance(m.walk?.feet ?? w.feet, w.feet), 0.1, "on n'avance pas")
+        a.survey.deleteCapture(c.id)
+    }
+
     /// GitHub simulé : retient ce qu'on lui envoie.
     private actor FakeGitHub: HTTPClient {
         let isPrivate: Bool

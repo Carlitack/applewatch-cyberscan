@@ -156,7 +156,7 @@ struct CaptureRow: View {
 }
 
 struct CaptureView: View {
-    private enum Side: String, CaseIterable { case scan = "Scan", plan = "Plan 3D" }
+    private enum Side: String, CaseIterable { case plan = "Plan 3D", visit = "Visite", scan = "Scan" }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let id: UUID
@@ -206,12 +206,18 @@ struct CaptureView: View {
 
     var body: some View {
         if let c = app.survey.capture(id) {
-            Group { if side == .plan { plan(c) } else { content(c) } }
+            Group {
+                switch side {
+                case .plan: plan(c)
+                case .visit: LifelikeView(capture: c) { chosen = .plan }
+                case .scan: content(c)
+                }
+            }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isInside {
                         Picker("Vue", selection: Binding { side } set: { chosen = $0 }) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(CW.background)
-                        if let twin { same(c, twin) }
+                        if let twin, side != .visit { same(c, twin) }
                     }
                 }
                 // Le choix ne change pas tout seul si le plan arrive pendant qu'on regarde.
