@@ -41,17 +41,19 @@ jobs:
     name: Moteurs (${{ matrix.part.nom }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 12
-    # Six parts en même temps. La dernière prend tout ce que les autres ne nomment pas : aucun test n'est oublié.
+    # Sept parts en même temps. La dernière prend tout ce que les autres ne nomment pas : aucun test n'est oublié.
     strategy:
       fail-fast: false
       matrix:
         part:
           - { nom: plan, choix: "--filter RefinerTests" }
+          # Ces calculs d'image sont cinquante fois plus lents sans optimisation.
+          - { nom: visite, choix: "--filter TourTests", mode: "-c release -Xswiftc -enable-testing" }
           - { nom: photos, choix: "--filter PainterTests|QualityTests|DraftTests" }
           - { nom: scan, choix: "--filter FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests" }
           - { nom: outils, choix: "--filter FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests" }
           - { nom: reseau, choix: "--filter HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
-          - { nom: reste, choix: "--skip RefinerTests|PainterTests|QualityTests|DraftTests|FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests|FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests|HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
+          - { nom: reste, choix: "--skip TourTests|RefinerTests|PainterTests|QualityTests|DraftTests|FootageTests|LiveRoomTests|SmoothTests|RebuildTests|CompletedTests|FitTests|GeoTests|GuideTests|JoinTests|PartitionTests|PinTests|PlacingTests|PremiumTests|HTTPTests|LiveSourceTests|SensorKitTests|BluetoothTests|CoreTests|DatabaseTests" }
     env:
       CHOIX: ${{ matrix.part.choix }}
       # Chaque test s'affiche dès qu'il commence : un test figé se voit.
@@ -61,7 +63,7 @@ jobs:
       - name: Tests, dont SwiftData et Wikipédia en direct
         run: |
           set -o pipefail
-          CW_LIVE=1 swift test ${CHOIX%% *} "${CHOIX#* }" 2>&1 | tee test.log | grep --line-buffered -E 'error:|warning: |skipped|Executed|failed|Test Case .*(started|passed)' || { tail -40 test.log; exit 1; }
+          CW_LIVE=1 swift test ${{ matrix.part.mode }} ${CHOIX%% *} "${CHOIX#* }" 2>&1 | tee test.log | grep --line-buffered -E 'error:|warning: |skipped|Executed|failed|Test Case .*(started|passed)' || { tail -40 test.log; exit 1; }
 
   apps:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || contains(fromJSON('["apps","essais-app","un-ecran","jumeles"]'), inputs.quoi) }}
