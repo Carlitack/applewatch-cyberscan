@@ -33,6 +33,16 @@ final class SmokeTests: XCTestCase {
 
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
+    /// Un scan s'ouvre sur son plan : passe à la surface, après un tour par la visite si `visit` donne un nom de capture.
+    private func showScan(visit: String? = nil) {
+        XCTAssertTrue(app.buttons["Visite"].waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
+        if let visit {
+            app.buttons["Visite"].tap()
+            XCTAssertTrue(app.buttons["Quitter la visite"].waitForExistence(timeout: 240), "la visite ne s'ouvre pas"); sleep(2); shot(visit)
+        }
+        app.buttons["Scan"].firstMatch.tap()
+    }
+
     func testEveryScreenOpens() {
         XCTAssertTrue(app.staticTexts["Bâtiment d'essai"].waitForExistence(timeout: 30)); shot("01-projets")
         app.navigationBars.buttons["Réglages"].tap()
@@ -87,6 +97,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Commencer"].waitForExistence(timeout: 30)); app.buttons["Commencer"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9].* m² relevés'")).firstMatch.waitForExistence(timeout: 90)); shot("s8-scan")
         app.buttons["Terminer"].tap()
+        showScan(visit: "s9-visite")
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
         XCTAssertTrue(volume.waitForExistence(timeout: 240), "le scan ne s'ouvre pas"); sleep(4); shot("s9-photos")
         app.buttons["Relief"].tap(); sleep(3); shot("s9-relief")
@@ -434,6 +445,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Reprendre"].tap()
         XCTAssertTrue(app.staticTexts["Sombre : pas encore vu. Clair : relevé. Avec le quadrillage : relevé avec précision."].waitForExistence(timeout: 90), "la suite ne retrouve pas sa place"); shot("89d-scan3d-place")
         app.buttons["Terminer"].tap()
+        showScan()
         XCTAssertTrue(app.descendants(matching: .any)["Vue 3D du scan"].firstMatch.waitForExistence(timeout: 240), "le scan ne s'ouvre pas")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Scanner"].waitForExistence(timeout: 20))
@@ -474,6 +486,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 20))
         app.buttons["Terminer"].tap()
+        showScan()
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
         XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 240), "le scan ne s'ouvre pas sur son plan 3D"); sleep(2); shot("81b-scan3d-ouvert")
         app.buttons["Scan"].firstMatch.tap()

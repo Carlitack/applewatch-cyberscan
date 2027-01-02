@@ -96,9 +96,11 @@ private struct FreeScanScreen: View {
         case .scanning:
             progress
             Text(model.isPlacing ? "Je cherche l'endroit exact dans le scan déjà fait. Rien ne s'ajoute avant d'être sûr." : "Orange ou sombre : pas encore vu. Clair : relevé. Avec le quadrillage : relevé avec précision.").font(.caption).foregroundStyle(CW.secondary)
+            if model.keepsPhotos, model.fineness != .object, !model.isPlacing {
+                side(model.rounds == 0 ? "Photo 360° pour la visite" : "Encore une photo 360° (\(model.rounds) faite\(model.rounds > 1 ? "s" : ""))", "pano") { model.beginRing() }.tint(.white)
+            }
             HStack {
                 side("Pause", "pause.fill") { model.pause() }
-                if model.keepsPhotos, model.fineness != .object, !model.isPlacing { side("360°", "pano") { model.beginRing() }.accessibilityLabel("Photo 360°") }
                 main("Terminer", "checkmark") { Task { await model.finish() } }
             }
         case .paused:

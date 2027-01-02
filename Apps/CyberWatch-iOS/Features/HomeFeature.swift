@@ -23,7 +23,7 @@ struct HomeView: View {
                     tile(.scans, "Mes scans 3D", scans.isEmpty ? "Aucun pour l'instant" : "Dernier : " + scans[0].createdAt.formatted(.dateTime.day().month()), scans.count, "cube.transparent") {
                         if let c = scans.first { Photo(url: s.archive.thumbnail(c.id)) }
                     }
-                    tile(.objects, "Mes objets", things.isEmpty && furniture == 0 ? "Aucun pour l'instant" : "\(things.count) scannés, \(furniture) meubles", things.count + furniture, "shippingbox") {
+                    tile(.objects, "Mes objets", things.isEmpty && furniture == 0 ? "Aucun pour l'instant" : counted(things.count, furniture), things.count + furniture, "shippingbox") {
                         if let c = things.first { Photo(url: s.archive.thumbnail(c.id)) }
                     }
                     tile(.measures, "Mes mesures", s.measures.first.map { "\($0.name) : \($0.measure.text)" } ?? "Aucune pour l'instant", s.measures.count, "ruler") { EmptyView() }
@@ -42,6 +42,10 @@ struct HomeView: View {
             case .measures: MeasuresView()
             }
         }
+    }
+    private func counted(_ things: Int, _ furniture: Int) -> String {
+        let a = things == 0 ? nil : "\(things) scanné\(things > 1 ? "s" : "")", b = furniture == 0 ? nil : "\(furniture) meuble\(furniture > 1 ? "s" : "")"
+        return [a, b].compactMap { $0 }.joined(separator: ", ")
     }
     private var resume: some View {
         Button { app.page = .scanner } label: {

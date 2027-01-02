@@ -221,7 +221,7 @@ struct TourView: View {
             case .empty:
                 ContentUnavailableView {
                     Label("Pas encore de visite", systemImage: "pano")
-                } description: { Text("Il faut des photos. Pendant un scan, touchez « 360° » au milieu de chaque pièce.") } actions: { if canAdd { Button("Ajouter une photo 360°", systemImage: "pano", action: complete).buttonStyle(.borderedProminent) } }
+                } description: { Text("Il faut des photos. Pendant un scan, touchez « Photo 360° » au milieu de chaque pièce.") } actions: { if canAdd { Button("Ajouter une photo 360°", systemImage: "pano", action: complete).buttonStyle(.borderedProminent) } }
             case .failed(let p): ContentUnavailableView("Visite impossible", systemImage: "exclamationmark.triangle", description: Text(p))
             }
         }
