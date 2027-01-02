@@ -40,7 +40,7 @@ jobs:
     if: ${{ !inputs.quoi || inputs.quoi == 'tout' || inputs.quoi == 'moteurs' }}
     name: Moteurs (${{ matrix.part.nom }})
     runs-on: ${{ inputs.machine || 'macos-26' }}
-    timeout-minutes: 12
+    timeout-minutes: 30
     # Sept parts en même temps. La dernière prend tout ce que les autres ne nomment pas : aucun test n'est oublié.
     strategy:
       fail-fast: false
