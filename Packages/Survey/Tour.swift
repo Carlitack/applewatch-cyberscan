@@ -158,7 +158,9 @@ public enum Panorama {
         let top = shares.max() ?? 0
         for j in tries.indices.sorted(by: { shares[$0] > shares[$1] }) where out.count < most {
             let c = views[tries[j]].camera.pose
-            guard shares[j] >= max(0.2, top * 0.5), out.allSatisfy({ norm($0.center - c.center) >= 1 }) else { continue }
+            let apart = out.map { norm($0.center - c.center) }.min() ?? .infinity
+            // Un endroit à moitié flou n'apporte rien à côté d'un bon ; loin de tout, il vaut mieux que rien.
+            guard shares[j] >= max(0.2, top * 0.75) ? apart >= 1 : shares[j] >= 0.4 && apart >= 2.5 else { continue }
             let p = cells.pick(c.center, views, within: near)
             guard let first = p.photos.first else { continue }
             let z = views[first].camera.pose.z

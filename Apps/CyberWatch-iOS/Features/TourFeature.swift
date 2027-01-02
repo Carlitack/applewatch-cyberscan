@@ -87,8 +87,9 @@ final class TourModel: Walker {
         let across = 96, down = 48
         var at: [SCNVector3] = [], uv: [CGPoint] = [], faces: [Int32] = []
         for j in 0...down { for i in 0...across {
-            let u = Double(i) / Double(across), v = Double(j) / Double(down), lo = (u - 0.5) * 2 * Double.pi, la = (0.5 - v) * Double.pi
-            at.append(SCNVector3(sin(lo) * cos(la), sin(la), -cos(lo) * cos(la))); uv.append(CGPoint(x: u, y: v))
+            let u: Double = Double(i) / Double(across), v: Double = Double(j) / Double(down), lo: Double = (u - 0.5) * 2 * Double.pi, la: Double = (0.5 - v) * Double.pi
+            let x: Double = sin(lo) * cos(la), z: Double = -cos(lo) * cos(la)
+            at.append(SCNVector3(x, sin(la), z)); uv.append(CGPoint(x: u, y: v))
         } }
         for j in 0..<down { for i in 0..<across {
             let a = Int32(j * (across + 1) + i), b = a + Int32(across + 1)
@@ -107,8 +108,10 @@ final class TourModel: Walker {
         marks.forEach { $0.node.removeFromParentNode() }
         marks = []
         guard let t = tour else { return }
-        let c = t.stations[here].center, near = t.stations.indices.filter { $0 != here }.map { i in (i, t.stations[i].center - c) }.filter { $0.1.x * $0.1.x + $0.1.z * $0.1.z < 36 }
-        for (i, d) in near {
+        let c: V3 = t.stations[here].center
+        for (i, s) in t.stations.enumerated() where i != here {
+            let d: V3 = s.center - c, far: Double = d.x * d.x + d.z * d.z
+            guard far < 36 else { continue }
             let ring = SCNTorus(ringRadius: 0.2, pipeRadius: 0.018), disc = SCNCylinder(radius: 0.15, height: 0.004), n = SCNNode()
             for (g, a) in [(ring as SCNGeometry, 0.95), (disc as SCNGeometry, 0.45)] {
                 let m = SCNMaterial()
