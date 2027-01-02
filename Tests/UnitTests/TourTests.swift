@@ -26,10 +26,12 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(rgb.count, w * h * 3)
         var wrong = 0, seen = 0
         for y in stride(from: 4, to: h, by: 8) { for x in stride(from: 4, to: w, by: 8) {
-            let lo = ((Double(x) + 0.5) / Double(w) - 0.5) * 2 * Double.pi, la = (0.5 - (Double(y) + 0.5) / Double(h)) * Double.pi
-            let want = Self.room.hit(s.center, V3(sin(lo) * cos(la), sin(la), -cos(lo) * cos(la))).1, k = (y * w + x) * 3
+            let u: Double = (Double(x) + 0.5) / Double(w) - 0.5, v: Double = 0.5 - (Double(y) + 0.5) / Double(h)
+            let lo: Double = u * 2 * Double.pi, la: Double = v * Double.pi
+            let way = V3(sin(lo) * cos(la), sin(la), -cos(lo) * cos(la)), want: [UInt8] = Self.room.hit(s.center, way).1, k = (y * w + x) * 3
             seen += 1
-            let off = (0..<3).map { abs(Int(want[$0]) - Int(rgb[k + $0])) }.max() ?? 0
+            var off = 0
+            for c in 0..<3 { off = max(off, abs(Int(want[c]) - Int(rgb[k + c]))) }
             if off > 70 { wrong += 1 }
         } }
         XCTAssertLessThan(Double(wrong) / Double(seen), 0.08, "\(wrong) directions fausses sur \(seen)")
@@ -39,7 +41,11 @@ final class TourTests: XCTestCase {
     func testHolesAreFilled() throws {
         let views = [Self.shots[18].view], s = Station(center: views[0].camera.pose.center, photos: [0], share: 0.1, yaw: 0)
         let rgb = try XCTUnwrap(Panorama.assemble(s, views, skin: Self.skin, width: 256) { _ in (Self.shots[18].rgb, 240, 180) })
-        let dark = stride(from: 0, to: rgb.count, by: 3).filter { Int(rgb[$0]) + Int(rgb[$0 + 1]) + Int(rgb[$0 + 2]) < 60 }.count
+        var dark = 0
+        for k in stride(from: 0, to: rgb.count, by: 3) {
+            let sum: Int = Int(rgb[k]) + Int(rgb[k + 1]) + Int(rgb[k + 2])
+            if sum < 60 { dark += 1 }
+        }
         XCTAssertLessThan(dark, rgb.count / 3 / 50)
         XCTAssertNil(Panorama.assemble(s, views, skin: Self.skin, width: 256) { _ in nil })
     }
