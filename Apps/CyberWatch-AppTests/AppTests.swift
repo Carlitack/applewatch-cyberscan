@@ -115,7 +115,12 @@ final class AppTests: XCTestCase {
         let s = v.skin().cleaned(), c = Capture(name: "Pièce", skin: s, voxel: 0.04), archive = a.survey.archive
         let isKept = await a.survey.store(c, s, thumbnail: nil)
         XCTAssertTrue(isKept)
-        let shots = room.photos(width: 320, height: 240)
+        var shots: [(view: Viewpoint, rgb: [UInt8])] = []
+        for eye in [V3(0.7, 1.3, 0.7), V3(2.2, 1.3, 1.9)] {
+            for tilt in [-1.1, -0.55, 0, 0.55, 1.1] {
+                for k in 0..<9 { shots.append(room.photo(from: eye, yaw: Double(k) * 2 * Double.pi / 9, pitch: tilt, width: 320, height: 240)) }
+            }
+        }
         var files: [URL] = []
         for (i, p) in shots.enumerated() {
             let u = URL.temporaryDirectory.appending(path: "tour-\(i).jpg")
@@ -127,10 +132,17 @@ final class AppTests: XCTestCase {
         await m.open(a.survey, c, width: 1024)
         XCTAssertEqual(m.state, .ready)
         let t = try XCTUnwrap(m.tour), first = try XCTUnwrap(t.stations.first)
-        XCTAssertGreaterThan(first.share, 0.5)
-        m.view.frame = CGRect(x: 0, y: 0, width: 440, height: 800)
-        let shown = m.view.snapshot(), pano = try XCTUnwrap(UIImage(contentsOfFile: archive.panorama(c.id, .scanned, 0).path))
-        for (n, i) in [("visite-360", shown), ("visite-360-a-plat", pano)] {
+        XCTAssertGreaterThan(first.share, 0.9); XCTAssertEqual(t.stations.count, 2)
+        let eyes = SCNRenderer(device: nil)
+        eyes.scene = m.view.scene; eyes.pointOfView = m.view.pointOfView
+        func look() -> UIImage { eyes.snapshot(atTime: 0, with: CGSize(width: 440, height: 800), antialiasingMode: .none) }
+        let shown = look()
+        m.step(1)
+        for _ in 0..<50 where m.here != 1 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(m.here, 1, "on ne passe pas au deuxième endroit")
+        m.view.scene?.rootNode.enumerateChildNodes { n, _ in n.removeAllAnimations() }
+        let after = look(), pano = try XCTUnwrap(UIImage(contentsOfFile: archive.panorama(c.id, .scanned, 0).path))
+        for (n, i) in [("visite-360", shown), ("visite-360-ensuite", after), ("visite-360-a-plat", pano)] {
             let x = XCTAttachment(image: i)
             x.name = n + ".png"; x.lifetime = .keepAlways
             add(x)
@@ -140,6 +152,7 @@ final class AppTests: XCTestCase {
         var green = 0
         for k in stride(from: 0, to: pixels.rgb.count, by: 3) where pixels.rgb[k + 1] > 120 && pixels.rgb[k] < 110 { green += 1 }
         XCTAssertGreaterThan(green, pixels.rgb.count / 3 / 10, "la visite ne montre pas les murs")
+        XCTAssertGreaterThan(pixels.width, 400)
         let before = m.yaw
         m.turn(left: 1)
         XCTAssertNotEqual(m.yaw, before)
