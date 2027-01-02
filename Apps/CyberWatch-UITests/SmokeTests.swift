@@ -486,7 +486,6 @@ final class SmokeTests: XCTestCase {
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 20))
         app.buttons["Terminer"].tap()
-        showScan()
         let volume = app.descendants(matching: .any)["Vue 3D du scan"].firstMatch
         XCTAssertTrue(app.buttons["Toutes les cotes"].waitForExistence(timeout: 240), "le scan ne s'ouvre pas sur son plan 3D"); sleep(2); shot("81b-scan3d-ouvert")
         app.buttons["Scan"].firstMatch.tap()
