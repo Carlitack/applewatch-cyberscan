@@ -7,10 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 build=${1:-1}; out=$PWD/CyberWatch.ipa; work=$PWD/build
 rm -rf "$work" "$out"; mkdir -p "$work/Payload"
+"$PWD/Scripts/watch-compiler.sh" & guard=$!; trap 'kill $guard 2>/dev/null || true' EXIT
 xcodebuild archive -project Apps/CyberWatch.xcodeproj -scheme CyberWatch -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/CyberWatch.xcarchive" -derivedDataPath "$work/dd" \
-  CURRENT_PROJECT_VERSION="$build" CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+  CURRENT_PROJECT_VERSION="$build" CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=40" \
   > "$work/archive.log" 2>&1 || { grep -E 'error:' "$work/archive.log" | sort -u; tail -40 "$work/archive.log"; exit 1; }
+kill $guard 2>/dev/null || true
 cp -R "$work/CyberWatch.xcarchive/Products/Applications/CyberWatch.app" "$work/Payload/"
 app="$work/Payload/CyberWatch.app"
 watch="$app/Watch/CyberWatchRemote.app"

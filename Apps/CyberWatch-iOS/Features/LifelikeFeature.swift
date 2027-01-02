@@ -34,10 +34,16 @@ final class BlotPainter {
         count = order == nil ? 0 : o.count
     }
     static func look(from eye: F3, yaw: Float, pitch: Float, size: SIMD2<Float>) -> Look {
-        let q = simd_quatf(angle: yaw, axis: F3(0, 1, 0)) * simd_quatf(angle: pitch, axis: F3(1, 0, 0)), r = q.act(F3(1, 0, 0)), u = q.act(F3(0, 1, 0)), b = q.act(F3(0, 0, 1))
-        let m = simd_float4x4(columns: (SIMD4(r.x, u.x, b.x, 0), SIMD4(r.y, u.y, b.y, 0), SIMD4(r.z, u.z, b.z, 0), SIMD4(-simd_dot(r, eye), -simd_dot(u, eye), -simd_dot(b, eye), 1)))
-        // 75° dans le grand sens de l'écran.
-        return Look(view: m, size: size, focal: max(size.x, size.y) / 2 / tan(37.5 * .pi / 180))
+        // Étape par étape et avec les types écrits : en une seule ligne, le compilateur ne s'en sort pas.
+        let side = simd_quatf(angle: yaw, axis: F3(0, 1, 0)), lift = simd_quatf(angle: pitch, axis: F3(1, 0, 0))
+        let q: simd_quatf = simd_mul(side, lift)
+        let r: F3 = q.act(F3(1, 0, 0)), u: F3 = q.act(F3(0, 1, 0)), b: F3 = q.act(F3(0, 0, 1))
+        let x = SIMD4<Float>(r.x, u.x, b.x, 0), y = SIMD4<Float>(r.y, u.y, b.y, 0), z = SIMD4<Float>(r.z, u.z, b.z, 0)
+        let away = F3(simd_dot(r, eye), simd_dot(u, eye), simd_dot(b, eye))
+        let place = SIMD4<Float>(-away.x, -away.y, -away.z, 1)
+        // 75° dans le grand sens de l'écran : tan 37,5°.
+        let half: Float = max(size.x, size.y) / 2, slope: Float = 0.767327
+        return Look(view: simd_float4x4(columns: (x, y, z, place)), size: size, focal: half / slope)
     }
     /// `done` reçoit la durée du dessin, en secondes.
     func draw(_ look: Look, in pass: MTLRenderPassDescriptor, show drawable: (any MTLDrawable)? = nil, done: (@Sendable (Double) -> Void)? = nil) -> (any MTLCommandBuffer)? {
@@ -171,9 +177,10 @@ final class LifelikeModel: NSObject, MTKViewDelegate, Walker {
         fit()
         guard let w = walk, let painter else { return }
         if let p = path {
-            let t = min(1, (CACurrentMediaTime() - p.begin) / p.length), e = Float(t * t * (3 - 2 * t))
-            eye = p.from + (w.eye - p.from) * e
-            yaw = p.turn + (w.yaw - p.turn).remainder(dividingBy: 2 * .pi) * e
+            let t: Double = min(1, (CACurrentMediaTime() - p.begin) / p.length), smooth: Double = t * t * (3 - 2 * t), e = Float(smooth)
+            let way: F3 = w.eye - p.from, left: Float = (w.yaw - p.turn).remainder(dividingBy: 2 * Float.pi)
+            eye = p.from + way * e
+            yaw = p.turn + left * e
             if t >= 1 { path = nil; eye = w.eye; yaw = w.yaw }
         } else { eye = w.eye; yaw = w.yaw }
         sort()
@@ -210,8 +217,8 @@ final class LifelikeModel: NSObject, MTKViewDelegate, Walker {
     }
     func drag(_ t: CGSize, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
-        let left = Float((t.width - dragged.width) / size.width) * 1.1
-        walk?.look(left: left, up: Float((t.height - dragged.height) / size.height) * 1.5)
+        let left: Float = Float((t.width - dragged.width) / size.width) * 1.1, up: Float = Float((t.height - dragged.height) / size.height) * 1.5
+        walk?.look(left: left, up: up)
         // On peut regarder autour de soi en marchant.
         path?.turn += left
         dragged = t
@@ -222,12 +229,16 @@ final class LifelikeModel: NSObject, MTKViewDelegate, Walker {
         let s = view.bounds.size
         guard let w = walk, let skin, let g = ground, s.width > 0, s.height > 0 else { return }
         let l = BlotPainter.look(from: eye, yaw: yaw, pitch: w.pitch, size: SIMD2(Float(s.width), Float(s.height)))
-        let seen = SIMD4(Float(p.x - s.width / 2) / l.focal, Float(s.height / 2 - p.y) / l.focal, -1, 0), d = l.view.transpose * seen
-        guard let h = skin.hit(from: eye, towards: F3(d.x, d.y, d.z) * 50), let far = walk?.visit(h, on: g) else { return }
+        let across = Float(p.x) - Float(s.width) / 2, upward = Float(s.height) / 2 - Float(p.y)
+        let seen = SIMD4<Float>(across / l.focal, upward / l.focal, -1, 0)
+        let d: SIMD4<Float> = simd_mul(l.view.transpose, seen), far50 = F3(d.x, d.y, d.z) * Float(50)
+        guard let h = skin.hit(from: eye, towards: far50), let far = walk?.visit(h, on: g) else { return }
         move(over: min(2.2, 0.35 + Double(far) * 0.5))
     }
     func advance() {
-        guard let w = walk, let g = ground, let far = walk?.go(to: w.feet + F3(-sin(w.yaw), 0, -cos(w.yaw)) * 0.7, on: g) else { return }
+        guard let w = walk, let g = ground else { return }
+        let ahead = simd_quatf(angle: w.yaw, axis: F3(0, 1, 0)).act(F3(0, 0, -0.7)), goal: F3 = w.feet + ahead
+        guard let far = walk?.go(to: goal, on: g) else { return }
         move(over: 0.2 + Double(far) * 0.5)
     }
     func turn(left: Float) {

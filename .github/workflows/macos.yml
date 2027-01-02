@@ -80,7 +80,8 @@ jobs:
         run: |
           set -o pipefail
           # Le moteur 3D est optimisé comme sur un vrai iPhone : sans cela, une machine lente met une minute à calculer quelques images.
-          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O \
+          Scripts/watch-compiler.sh & guard=$!; trap 'kill $guard 2>/dev/null || true' EXIT
+          xcodebuild build-for-testing -project Apps/CyberWatch.xcodeproj -scheme CyberWatch SWIFT_OPTIMIZATION_LEVEL=-O "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=40" \
             -destination "$DEST" -derivedDataPath dd 2>&1 | grep -E '(error|warning): |BUILD' | grep -v SourcePackages | sort -u
       # Même en cas de faute les tests passent ensuite : ils disent ce qu'elle abîme.
       - name: Mémoire réservée aux fonctions asynchrones
