@@ -270,11 +270,19 @@ final class SurveyModel {
     func twin(of c: Capture) async -> Capture? {
         guard c.voxel >= 0.008, !archive.isRetouched(c.id) else { return nil }
         let past = Set(UserDefaults.standard.stringArray(forKey: "scans.settled") ?? [])
-        let others = Array(captures.filter { $0.id != c.id && $0.voxel >= 0.008 && !archive.isRetouched($0.id) && !past.contains(pair(c, $0)) }.prefix(5))
-        let archive = archive, search = Task.detached(priority: .utility) { try archive.twin(of: c, among: others)?.other }
-        let found = await withTaskCancellationHandler { try? await search.value } onCancel: { search.cancel() }
+        var others: [Capture] = []
+        for o in captures where others.count < 5 {
+            if o.id == c.id || o.voxel < 0.008 || past.contains(pair(c, o)) || archive.isRetouched(o.id) { continue }
+            others.append(o)
+        }
+        guard !others.isEmpty else { return nil }
+        let found = await Self.search(archive, c, others)
         if !Task.isCancelled, found == nil { for o in others { settle(c, o) } }
         return found
+    }
+    /// Hors de l'écran, et arrêtée avec lui. À part : réunies, ces deux fonctions font planter le compilateur (Swift 6.3).
+    @concurrent private nonisolated static func search(_ archive: SurveyArchive, _ c: Capture, _ others: [Capture]) async -> Capture? {
+        do { return try archive.twin(of: c, among: others)?.other } catch { return nil }
     }
     func deleteCapture(_ id: UUID) { services.attempt { try archive.deleteCapture(id); captures.removeAll { $0.id == id } } }
 

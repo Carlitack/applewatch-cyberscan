@@ -11,7 +11,7 @@ rm -rf "$work" "$out"; mkdir -p "$work/Payload"
 xcodebuild archive -project Apps/CyberWatch.xcodeproj -scheme CyberWatch -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/CyberWatch.xcarchive" -derivedDataPath "$work/dd" \
   CURRENT_PROJECT_VERSION="$build" CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=40" \
-  > "$work/archive.log" 2>&1 || { grep -E 'error:' "$work/archive.log" | sort -u; tail -40 "$work/archive.log"; exit 1; }
+  > "$work/archive.log" 2>&1 || { grep -E 'error:|While running pass|^ for ' "$work/archive.log" | sort -u || true; tail -40 "$work/archive.log"; exit 1; }
 kill $guard 2>/dev/null || true
 cp -R "$work/CyberWatch.xcarchive/Products/Applications/CyberWatch.app" "$work/Payload/"
 app="$work/Payload/CyberWatch.app"
