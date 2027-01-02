@@ -217,7 +217,7 @@ final class LifelikeModel: NSObject, MTKViewDelegate, Walker {
         dragged = t
         view.setNeedsDisplay()
     }
-    func release() { dragged = .zero }
+    func lift() { dragged = .zero }
     func touch(_ p: CGPoint) {
         let s = view.bounds.size
         guard let w = walk, let skin, let g = ground, s.width > 0, s.height > 0 else { return }

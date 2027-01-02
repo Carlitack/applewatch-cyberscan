@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 protocol Walker: AnyObject {
     func drag(_ t: CGSize, in size: CGSize)
-    func release()
+    func lift()
     func touch(_ p: CGPoint)
     func advance()
     func turn(left: Float)
@@ -67,7 +67,7 @@ final class WalkModel: Walker {
         dragged = t
         place(over: 0)
     }
-    func release() { dragged = .zero }
+    func lift() { dragged = .zero }
     /// Va vers l'endroit touché.
     func touch(_ p: CGPoint) {
         guard let view, let skin else { return }
@@ -98,7 +98,7 @@ struct WalkPad: View {
     var body: some View {
         GeometryReader { g in
             Color.clear.contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 6).onChanged { model.drag($0.translation, in: g.size) }.onEnded { _ in model.release() })
+                .gesture(DragGesture(minimumDistance: 6).onChanged { model.drag($0.translation, in: g.size) }.onEnded { _ in model.lift() })
                 .simultaneousGesture(SpatialTapGesture().onEnded { model.touch($0.location) })
         }
         .accessibilityElement().accessibilityLabel("Visite à pied").accessibilityHint("Les boutons du bas avancent et tournent.")
