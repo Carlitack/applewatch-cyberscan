@@ -6,6 +6,7 @@ public struct Joiner: Sendable {
     /// Rotation autour de la verticale, comme `Skin.turned`, puis déplacement.
     public struct Motion: Sendable, Equatable {
         public var yaw = 0.0, shift = V3.zero
+        public init(yaw: Double = 0, shift: V3 = .zero) { self.yaw = yaw; self.shift = shift }
         public func applied(to p: V3) -> V3 { turned(p) + shift }
         func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return V3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) }
         public func applied(to v: Viewpoint) -> Viewpoint { var o = v.turned(Float(yaw)); o.camera.pose.center += shift; o.moment = nil; return o }
