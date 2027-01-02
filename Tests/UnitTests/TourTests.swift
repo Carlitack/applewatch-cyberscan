@@ -11,18 +11,18 @@ final class TourTests: XCTestCase {
     private static func picture(_ i: Int) -> (rgb: [UInt8], width: Int, height: Int)? { (shots[i].rgb, shots[i].view.width, shots[i].view.height) }
 
     func testOneTurnMakesOneFullStation() throws {
-        let views = Self.shots.map(\.view), all = Panorama.stations(views, skin: Self.skin)
+        let views = Self.shots.map(\.view), all = Panorama.stations(Panorama.Sights(views, skin: Self.skin))
         XCTAssertEqual(all.count, 1, "des endroits trop proches restent séparés")
         let s = try XCTUnwrap(all.first)
         XCTAssertGreaterThan(s.share, 0.9); XCTAssertLessThan(s.photos.count, views.count, "toutes les photos servent, même inutiles")
         XCTAssertEqual(Panorama.floor(Self.skin), 0, accuracy: 0.06)
-        XCTAssertTrue(Panorama.stations([]).isEmpty)
+        XCTAssertTrue(Panorama.stations(Panorama.Sights([], skin: Skin())).isEmpty)
     }
 
     /// Chaque direction de l'image montre ce qu'un rayon tiré de l'endroit rencontre vraiment.
     func testPanoramaShowsWhatIsThere() throws {
-        let views = Self.shots.map(\.view), s = try XCTUnwrap(Panorama.stations(views, skin: Self.skin).first), w = 512, h = 256
-        let rgb = try XCTUnwrap(Panorama.assemble(s, views, skin: Self.skin, width: w, picture: Self.picture))
+        let views = Self.shots.map(\.view), s = try XCTUnwrap(Panorama.stations(Panorama.Sights(views, skin: Self.skin)).first), w = 512, h = 256
+        let rgb = try XCTUnwrap(Panorama.assemble(s, Panorama.Sights(views, skin: Self.skin), width: w, picture: Self.picture))
         XCTAssertEqual(rgb.count, w * h * 3)
         var wrong = 0, seen = 0
         for y in stride(from: 4, to: h, by: 8) { for x in stride(from: 4, to: w, by: 8) {
@@ -40,14 +40,14 @@ final class TourTests: XCTestCase {
     /// Une seule photo : le reste prend des couleurs plausibles, jamais du noir.
     func testHolesAreFilled() throws {
         let views = [Self.shots[18].view], s = Station(center: views[0].camera.pose.center, photos: [0], share: 0.1, yaw: 0)
-        let rgb = try XCTUnwrap(Panorama.assemble(s, views, skin: Self.skin, width: 256) { _ in (Self.shots[18].rgb, 240, 180) })
+        let rgb = try XCTUnwrap(Panorama.assemble(s, Panorama.Sights(views, skin: Self.skin), width: 256) { _ in (Self.shots[18].rgb, 240, 180) })
         var dark = 0
         for k in stride(from: 0, to: rgb.count, by: 3) {
             let sum: Int = Int(rgb[k]) + Int(rgb[k + 1]) + Int(rgb[k + 2])
             if sum < 60 { dark += 1 }
         }
         XCTAssertLessThan(dark, rgb.count / 3 / 50)
-        XCTAssertNil(Panorama.assemble(s, views, skin: Self.skin, width: 256) { _ in nil })
+        XCTAssertNil(Panorama.assemble(s, Panorama.Sights(views, skin: Self.skin), width: 256) { _ in nil })
     }
 
     func testRingWaitsForStillnessAndPlace() throws {

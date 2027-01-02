@@ -47,13 +47,13 @@ final class TourModel: Walker {
     nonisolated private static func make(_ archive: SurveyArchive, _ id: UUID, _ shape: Capture.Shape, width: Int, step: (Int, Int) -> Void) throws -> Tour? {
         let views = archive.viewpoints(id, shape)
         guard !views.isEmpty else { return nil }
-        let skin = try archive.loadSkin(id, shape), found = Panorama.stations(views, skin: skin)
+        let skin = try archive.loadSkin(id, shape), sights = Panorama.Sights(views, skin: skin), found = Panorama.stations(sights)
         var kept: [Station] = []
         for (i, s) in found.enumerated() {
             try Task.checkCancellation()
             step(i + 1, found.count)
             try autoreleasepool {
-                guard let rgb = Panorama.assemble(s, views, skin: skin, width: width, picture: { Pixels.read(archive.photo(id, $0)) }), let d = Pixels.jpeg(rgb, width, width / 2) else { return }
+                guard let rgb = Panorama.assemble(s, sights, width: width, picture: { i in autoreleasepool { Pixels.read(archive.photo(id, i)) } }), let d = Pixels.jpeg(rgb, width, width / 2) else { return }
                 try archive.save(panorama: d, id, shape, kept.count)
                 kept.append(s)
             }
